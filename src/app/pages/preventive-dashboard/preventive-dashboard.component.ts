@@ -3,13 +3,17 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { NgApexchartsModule } from 'ng-apexcharts';
-import { Subject, takeUntil, catchError, of, Subject as RxSubject, debounceTime, distinctUntilChanged } from 'rxjs';
+import { Subject, takeUntil, catchError, of, Subject as RxSubject, debounceTime, distinctUntilChanged, Subscription } from 'rxjs';
 import { PreventiveDashboardService } from './preventive-dashboard.service';
 import { ToastService } from '../../core/services/toast.service';
 import { ChartMemo } from '../../shared/chart-memo';
 import { SkeletonComponent } from '../../shared/skeleton/skeleton';
 import { MexaPagerComponent } from '../../shared/mexa-pager/mexa-pager';
 import { ReportDateDirective, reportMinDate, plantToday } from '../../shared/report-date.directive';
+import { FilterPanelDirective } from '../../shared/filter-panel.directive';
+import { AutoApplyDirective } from '../../shared/auto-apply.directive';
+import { updatedLabel } from '../../shared/updated-label';
+import { SEVERITY } from '../../shared/severity';
 
 /* ─────────────────────────────────────────────────────────────
    Phase 2 · Screen 3 — Preventive Maintenance Dashboard
@@ -27,7 +31,7 @@ import { ReportDateDirective, reportMinDate, plantToday } from '../../shared/rep
 @Component({
   selector: 'app-preventive-dashboard',
   standalone: true,
-  imports: [ReportDateDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent, MexaPagerComponent],
+  imports: [AutoApplyDirective, FilterPanelDirective, ReportDateDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent, MexaPagerComponent],
   templateUrl: './preventive-dashboard.component.html'
 })
 export class PreventiveDashboardComponent implements OnInit, OnDestroy {
@@ -73,6 +77,8 @@ export class PreventiveDashboardComponent implements OnInit, OnDestroy {
   reasonCategories: string[] = [];
 
   private destroy$ = new Subject<void>();
+  /** The request on its way; a newer filter choice replaces it, so an older answer can never land last. */
+  private loadSub?: Subscription;
   private search$  = new RxSubject<string>();
 
   constructor(
@@ -149,7 +155,8 @@ export class PreventiveDashboardComponent implements OnInit, OnDestroy {
     this.errorMsg = '';
     this.cdr.markForCheck();
 
-    this.svc.getPreventive({
+    this.loadSub?.unsubscribe();
+    this.loadSub = this.svc.getPreventive({
       from: this.fromDate,
       to: this.toDate,
       machine_id: this.selectedMachine,
@@ -175,9 +182,7 @@ export class PreventiveDashboardComponent implements OnInit, OnDestroy {
     }
 
     const d = this.data = this.normalise(res.data);
-    this.updatedAt = d.updated_at
-      ? new Date(d.updated_at).toLocaleString('en-IN', { hour12: true })
-      : '';
+    this.updatedAt = updatedLabel(d.updated_at);
 
     this.trendCategories = (d.alarm_trend || []).map((t: any) =>
       new Date(t.day).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }));
@@ -349,7 +354,7 @@ export class PreventiveDashboardComponent implements OnInit, OnDestroy {
   get trendChart(): any {
     return this.charts.memo('trendChart', () => {
     return {
-      chart:  { type: 'area', height: 240, toolbar: { show: false }, fontFamily: 'inherit' },
+      chart:  { type: 'area', height: 200, toolbar: { show: false }, fontFamily: 'inherit' },
       stroke: { width: 2, curve: 'smooth' },
       fill:   { type: 'gradient', gradient: { shadeIntensity: 0.3, opacityFrom: 0.4, opacityTo: 0.05 } },
       colors: ['#dc2626'],
@@ -368,7 +373,7 @@ export class PreventiveDashboardComponent implements OnInit, OnDestroy {
   get machineChart(): any {
     return this.charts.memo('machineChart', () => {
     return {
-      chart:  { type: 'bar', height: 240, toolbar: { show: false }, fontFamily: 'inherit' },
+      chart:  { type: 'bar', height: 200, toolbar: { show: false }, fontFamily: 'inherit' },
       plotOptions: { bar: { borderRadius: 4, columnWidth: '55%', distributed: true } },
       colors: this.palette,
       dataLabels: { enabled: false },
@@ -419,12 +424,14 @@ export class PreventiveDashboardComponent implements OnInit, OnDestroy {
     return v ? v.charAt(0) + v.slice(1).toLowerCase() : '--';
   }
 
+  readonly SEV = SEVERITY;
+
   get severityDonut(): any {
     return this.charts.memo('severityDonut', () => {
     return {
       chart: { type: 'donut', height: 240, fontFamily: 'inherit' },
-      labels: ['Critical', 'Non critical', 'Information'],
-      colors: ['#e03131', '#17b3a3', '#f5a623'],
+      labels: [SEVERITY.critical.label, SEVERITY.noncritical.label, SEVERITY.info.label],
+      colors: [SEVERITY.critical.color, SEVERITY.noncritical.color, SEVERITY.info.color],
       plotOptions: {
         pie: { donut: { size: '62%', labels: {
           show: true,
@@ -444,14 +451,14 @@ export class PreventiveDashboardComponent implements OnInit, OnDestroy {
   get reasonChart(): any {
     return this.charts.memo('reasonChart', () => {
     return {
-      chart: { type: 'bar', height: 240, toolbar: { show: false }, fontFamily: 'inherit' },
-      plotOptions: { bar: { horizontal: true, borderRadius: 3, barHeight: '62%', distributed: true } },
+      chart: { type: 'bar', height: 200, toolbar: { show: false }, fontFamily: 'inherit' },
+      plotOptions: { bar: { horizontal: true, borderRadius: 3, barHeight: '80%', distributed: true } },
       colors: this.palette,
-      dataLabels: { enabled: true, style: { fontSize: '.72rem', fontWeight: 700, colors: ['#fff'] } },
+      dataLabels: { enabled: true, offsetY: 7, style: { fontSize: '.72rem', fontWeight: 700, colors: ['#fff'] } },
       legend: { show: false },
       xaxis: { categories: this.reasonCategories, title: { text: 'Occurrences' } },
       grid:  { borderColor: 'rgba(148,163,184,.25)' },
-      tooltip: { theme: 'dark' },
+      tooltip: { theme: 'light' },
       noData: { text: 'No critical alarms in this period' }
     };
   });

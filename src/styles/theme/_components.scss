@@ -382,7 +382,7 @@ html .mat-mdc-table tr.mat-mdc-row:hover > td:first-child { box-shadow: inset 3p
   .tx-appbar, .tx-footer, .no-print { display: none !important; }
   .tx-titlebar, .mexa-titlebar, .bg-top-bar { background: none !important; color: #000 !important; box-shadow: none !important; animation: none !important; margin: 0 0 1rem !important; padding: 0 !important; }
   .tx-titlebar::after, .mexa-titlebar::after, .bg-top-bar::after, .tx-titlebar::before, .mexa-titlebar::before, .bg-top-bar::before { display: none !important; }
-  .tx-title, .mexa-title, .bg-top-bar h2 { color: #000 !important; text-shadow: none; }
+  .tx-title, .mexa-title, .bg-top-bar :is(h1, h2) { color: #000 !important; text-shadow: none; }
   .tx-card, .mexa-card, .mexa-kpi { box-shadow: none !important; }
 }
 

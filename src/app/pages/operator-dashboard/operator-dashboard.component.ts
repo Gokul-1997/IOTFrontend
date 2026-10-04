@@ -3,13 +3,17 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { NgApexchartsModule } from 'ng-apexcharts';
-import { Subject, takeUntil, catchError, of, Subject as RxSubject, debounceTime, distinctUntilChanged } from 'rxjs';
+import { Subject, takeUntil, catchError, of, Subject as RxSubject, debounceTime, distinctUntilChanged, Subscription } from 'rxjs';
 import { OperatorDashboardService } from './operator-dashboard.service';
 import { ToastService } from '../../core/services/toast.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ChartMemo } from '../../shared/chart-memo';
 import { SkeletonComponent } from '../../shared/skeleton/skeleton';
 import { ReportDateDirective } from '../../shared/report-date.directive';
+import { FilterPanelDirective } from '../../shared/filter-panel.directive';
+import { AutoApplyDirective } from '../../shared/auto-apply.directive';
+import { updatedLabel } from '../../shared/updated-label';
+import { MetricHelpComponent } from '../../shared/metric-help/metric-help.component';
 
 /* ─────────────────────────────────────────────────────────────
    Phase 2 · Screen 7 — Operator Performance
@@ -30,7 +34,7 @@ type Board = 'score' | 'rejection' | 'downtime' | 'oee';
 @Component({
   selector: 'app-operator-dashboard',
   standalone: true,
-  imports: [ReportDateDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent],
+  imports: [MetricHelpComponent, AutoApplyDirective, FilterPanelDirective, ReportDateDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent],
   templateUrl: './operator-dashboard.component.html'
 })
 export class OperatorDashboardComponent implements OnInit, OnDestroy {
@@ -58,6 +62,8 @@ export class OperatorDashboardComponent implements OnInit, OnDestroy {
   which: Record<Board, Which> = { score: 'top', rejection: 'top', downtime: 'top', oee: 'top' };
 
   private destroy$ = new Subject<void>();
+  /** The request on its way; a newer filter choice replaces it, so an older answer can never land last. */
+  private loadSub?: Subscription;
   private search$ = new RxSubject<string>();
 
   /** The table's columns, in the mock's order. `key` is what the server sorts by. */
@@ -65,18 +71,18 @@ export class OperatorDashboardComponent implements OnInit, OnDestroy {
     { key: 'operator_code',      label: 'ID' },
     { key: 'operator_name',      label: 'Name' },
     { key: 'shift_name',         label: 'Shift' },
-    { key: 'machine_names',      label: 'Machine Name' },
-    { key: 'score',              label: 'Performance' },
-    { key: 'run_seconds',        label: 'Run Time' },
-    { key: 'downtime_seconds',   label: 'Down Time' },
-    { key: 'utilization_pct',    label: 'Utilization (%)' },
-    { key: 'produced',           label: 'Prod Qty' },
-    { key: 'good',               label: 'Good Qty' },
-    { key: 'rejected',           label: 'Rej Qty' },
-    { key: 'quality_rate_pct',   label: 'Qly Rate' },
-    { key: 'alarm_count',        label: 'Alarms' },
-    { key: 'oee_pct',            label: 'OEE (%)' },
-    { key: 'efficiency_pct',     label: 'Efficiency' }
+    { key: 'machine_names',      label: 'Machines', cls: 'wrap' },
+    { key: 'score',              label: 'Performance', cls: 'qty' },
+    { key: 'run_seconds',        label: 'Run time', cls: 'qty' },
+    { key: 'downtime_seconds',   label: 'Downtime', cls: 'qty' },
+    { key: 'utilization_pct',    label: 'Utilization (%)', cls: 'qty' },
+    { key: 'produced',           label: 'Produced', cls: 'qty' },
+    { key: 'good',               label: 'Good', cls: 'qty' },
+    { key: 'rejected',           label: 'Rejected', cls: 'qty' },
+    { key: 'quality_rate_pct',   label: 'Quality (%)', cls: 'qty' },
+    { key: 'alarm_count',        label: 'Alarms', cls: 'qty' },
+    { key: 'oee_pct',            label: 'OEE (%)', cls: 'qty' },
+    { key: 'efficiency_pct',     label: 'Efficiency', cls: 'qty' }
   ];
 
   constructor(
@@ -156,7 +162,8 @@ export class OperatorDashboardComponent implements OnInit, OnDestroy {
     this.errorMsg = '';
     this.cdr.markForCheck();
 
-    this.svc.getOperators({ ...this.f, sort: this.sort, dir: this.dir, page: this.page, limit: this.limit })
+    this.loadSub?.unsubscribe();
+    this.loadSub = this.svc.getOperators({ ...this.f, sort: this.sort, dir: this.dir, page: this.page, limit: this.limit })
       .pipe(takeUntil(this.destroy$), catchError(err => {
         this.errorMsg = err?.error?.message || 'Unable to load operator performance.';
         return of(null);
@@ -174,7 +181,7 @@ export class OperatorDashboardComponent implements OnInit, OnDestroy {
     }
     const d = this.data = this.normalise(res.data);
     this.operatorList = d.operator_list;
-    this.updatedAt = d.updated_at ? new Date(d.updated_at).toLocaleString('en-IN', { hour12: true }) : '';
+    this.updatedAt = updatedLabel(d.updated_at);
     this.cdr.markForCheck();
   }
 
@@ -267,7 +274,7 @@ export class OperatorDashboardComponent implements OnInit, OnDestroy {
                  labels: { formatter: (v: any) => board === 'downtime' ? `${Math.round(Number(v))}h` : `${Math.round(Number(v))}` } },
         yaxis: { labels: { maxWidth: 110 }, title: { text: 'Operator name' } },
         grid: { borderColor: 'rgba(148,163,184,.25)', padding: { right: 12 } },
-        tooltip: { theme: 'dark', y: { formatter: (v: number) => fmt(v) } },
+        tooltip: { theme: 'light', y: { formatter: (v: number) => fmt(v) } },
         noData: { text: 'Nothing measured for this period' }
       };
     });
@@ -288,16 +295,17 @@ export class OperatorDashboardComponent implements OnInit, OnDestroy {
           { name: 'P', data: col('efficiency_pct') },
           { name: 'Q', data: col('quality_rate_pct') }
         ],
-        chart: { type: 'bar', height: 260, toolbar: { show: false }, fontFamily: 'inherit', animations: { enabled: false } },
+        chart: { type: 'bar', height: 220, toolbar: { show: false }, fontFamily: 'inherit', animations: { enabled: false } },
         plotOptions: { bar: { borderRadius: 2, columnWidth: '62%' } },
         colors: ['#2f2d8f', '#4a76c8', '#9b7ec8'],
         dataLabels: { enabled: false },
         legend: { position: 'bottom', markers: { shape: 'circle' } },
-        xaxis: { categories: rows.map((r: any) => r.operator_name), labels: { rotate: -30, trim: true } },
+        xaxis: { categories: rows.map((r: any) => r.operator_name), 
+          labels: { rotate: -30, trim: true } },
         yaxis: { min: 0, max: 100, tickAmount: 5, labels: { formatter: (v: number) => `${Math.round(v)}%` } },
         grid: { borderColor: 'rgba(148,163,184,.25)' },
         tooltip: {
-          theme: 'dark', shared: true, intersect: false,
+          theme: 'light', shared: true, intersect: false,
           y: { formatter: (v: number | null) => v == null ? '--' : `${v}%` },
           // the OEE itself, which the three bars multiply to
           x: { formatter: (_: any, o: any) => {

@@ -14,6 +14,7 @@ import { Router, RouterModule } from '@angular/router';
 import { DashboardService } from './dashboard.service';
 import { SocketService } from '../../core/services/socket.service';
 import { AuthService } from '../../core/services/auth.service';
+import { MetricHelpComponent } from '../../shared/metric-help/metric-help.component';
 import {
   Subject,
   EMPTY,
@@ -48,7 +49,7 @@ const AUTO_PAGE_MS          = 10_000;
 @Component({
   standalone: true,
   selector: 'app-dashboard',
-  imports: [CommonModule, RouterModule, MatIconModule, CncMachineComponent],
+  imports: [CommonModule, RouterModule, MatIconModule, CncMachineComponent, MetricHelpComponent],
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -581,10 +582,17 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
+  /* Someone is reading this page: keyboard focus on a card, or a metric's
+     (i) panel open. Turning the page now would pull it away from them. */
+  private get holdPage(): boolean {
+    return !!document.querySelector('.mh-panel') || !!document.activeElement?.closest('.floor-grid');
+  }
+
   private startAutoPageTimer(): void {
     if (!this.autoRotate) return;
     this.pageTurn++;
     this.autoPageTimer = setInterval(() => {
+      if (this.holdPage) return;
       this.zone.run(() => {
         this.currentPage = this.currentPage >= this.totalPages ? 1 : this.currentPage + 1;
         this.pageTurn++;

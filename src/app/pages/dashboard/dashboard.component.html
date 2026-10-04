@@ -13,21 +13,25 @@
     </div>
 
     <!-- the floor at a glance: one ring, each machine's state a share of it -->
-    <div class="floor-pulse" *ngIf="auth.hasWidget('dashboard', 'status')" role="img" [attr.aria-label]="pulseLabel">
-      <svg viewBox="0 0 132 132" aria-hidden="true">
-        <circle class="pulse-orbit" cx="66" cy="66" r="62"/>
-        <circle class="pulse-track" cx="66" cy="66" r="50"/>
-        <g transform="rotate(-90 66 66)">
-          <circle *ngFor="let s of floorSegments; trackBy: trackBySegment" class="pulse-seg" [ngClass]="s.state" cx="66" cy="66" r="50" pathLength="100"
-                  [attr.stroke-dasharray]="s.dash" [attr.stroke-dashoffset]="s.offset"/>
-        </g>
-      </svg>
-      <div class="pulse-core">
-        <ng-container *ngIf="floorUtilisation !== null && auth.hasWidget('dashboard', 'utilization'); else runningCore">
-          <strong>{{ floorUtilisation | number:'1.0-0' }}<small>%</small></strong><span>floor utilisation</span>
-        </ng-container>
-        <ng-template #runningCore><strong>{{ runningCount }}<small>/{{ machines.length }}</small></strong><span>running now</span></ng-template>
+    <div class="floor-pulse" *ngIf="auth.hasWidget('dashboard', 'status')">
+      <div class="pulse-dial" role="img" [attr.aria-label]="pulseLabel">
+        <svg viewBox="0 0 132 132" aria-hidden="true">
+          <circle class="pulse-orbit" cx="66" cy="66" r="62"/>
+          <circle class="pulse-track" cx="66" cy="66" r="50"/>
+          <g transform="rotate(-90 66 66)">
+            <circle *ngFor="let s of floorSegments; trackBy: trackBySegment" class="pulse-seg" [ngClass]="s.state" cx="66" cy="66" r="50" pathLength="100"
+                    [attr.stroke-dasharray]="s.dash" [attr.stroke-dashoffset]="s.offset"/>
+          </g>
+        </svg>
+        <div class="pulse-core">
+          <ng-container *ngIf="floorUtilisation !== null && auth.hasWidget('dashboard', 'utilization'); else runningCore">
+            <strong>{{ floorUtilisation | number:'1.0-0' }}<small>%</small></strong><span>floor utilisation</span>
+          </ng-container>
+          <ng-template #runningCore><strong>{{ runningCount }}<small>/{{ machines.length }}</small></strong><span>running now</span></ng-template>
+        </div>
       </div>
+      <!-- what utilisation means, beside the ring (the ring itself is an image) -->
+      <app-metric-help *ngIf="floorUtilisation !== null && auth.hasWidget('dashboard', 'utilization')" class="pulse-help" topic="utilization" basis="shift"></app-metric-help>
     </div>
 
     <div class="tx-filters floor-actions">

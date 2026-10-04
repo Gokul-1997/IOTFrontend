@@ -32,7 +32,10 @@
 /* the ring: every machine's state as a share of the floor */
 /* the ring reaches up into the header's top margin, beside the label, so the header stays low */
 .floor-pulse { position: relative; width: 8.75rem; height: 8.75rem; flex: none; margin: -1.9rem 0 -.9rem; }
+.floor-pulse .pulse-dial { position: absolute; inset: 0; }
 .floor-pulse svg { width: 100%; height: 100%; overflow: visible; display: block; }
+.floor-pulse .pulse-help { position: absolute; top: .25rem; right: 0; color: var(--on-hero-2); }
+.floor-pulse .pulse-help:hover, .floor-pulse .pulse-help:focus-within { color: #fff; }
 .pulse-orbit { stroke: rgba(255, 255, 255, .22); stroke-width: 1; stroke-dasharray: 2 6; transform-box: fill-box; transform-origin: center; animation: tx-orbit 50s linear infinite; }
 .pulse-track { stroke: rgba(255, 255, 255, .08); stroke-width: 11; }
 .pulse-seg {
@@ -195,8 +198,16 @@ html .machine-panel.alarm-blink, html.dark .machine-panel.alarm-blink { box-shad
   .machine-alarm li span { color: var(--ink-3); }
   .machine-alarm p { margin: .35rem 0 0; }
 }
-.machine-hero { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 1.1rem; margin-bottom: 1.1rem; align-items: stretch; }
-@media (max-width: 1100px) { .machine-hero { grid-template-columns: minmax(0, 1fr); } }
+/* the twin, its shift under it, and the spindle panel beside both on a wide
+   screen; one column — twin, shift, spindle — on a narrower one */
+.machine-hero { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.1rem; margin-bottom: 1.1rem; align-items: stretch; }
+@media (min-width: 1201px) {
+  .machine-hero:has(> .machine-spindle) { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .machine-hero:has(> .machine-spindle) > .machine-panel { grid-column: 1; grid-row: 1; }
+  .machine-hero:has(> .machine-spindle) > .machine-timeline { grid-column: 1; grid-row: 2; }
+  .machine-hero > .machine-spindle { grid-column: 2; grid-row: 1 / span 2; }
+}
+.machine-workspace .machine-hero > app-shift-timeline { margin-bottom: 0; }
 .machine-panel { display: flex; flex-direction: column; position: relative; }
 .machine-panel .twin-stage { flex: 1 1 auto; }
 .twin-head-right { display: inline-flex; align-items: center; gap: .6rem; }
@@ -211,8 +222,8 @@ html .machine-panel.alarm-blink, html.dark .machine-panel.alarm-blink { box-shad
 .twin-stage {
   --state: var(--st-disc);
   position: relative; isolation: isolate; margin: 0 0 1rem; padding: 1.2rem 1rem; border-radius: 18px; overflow: hidden;
-  display: grid; grid-template-columns: minmax(8.5rem, 1fr) minmax(0, 2.6fr) minmax(8.5rem, 1fr); grid-template-rows: 1fr 1fr;
-  grid-template-areas: "a m b" "c m d"; gap: .8rem 1rem; align-items: center;
+  display: grid; grid-template-columns: minmax(8.5rem, 1fr) minmax(0, 2.6fr) minmax(8.5rem, 1fr); grid-template-rows: auto auto;
+  grid-template-areas: "a m b" "c m d"; gap: .8rem 1rem; align-items: center; align-content: center;
   background:
     radial-gradient(55% 60% at 50% 88%, color-mix(in srgb, var(--state) 20%, transparent), transparent 70%),
     radial-gradient(60% 70% at 50% 40%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 75%),
@@ -267,11 +278,30 @@ html .machine-panel.alarm-blink, html.dark .machine-panel.alarm-blink { box-shad
 
 .machine-panel .context-grid { border-top: 1px dashed var(--rule); padding-top: .9rem; margin: 0; grid-template-columns: repeat(3, auto minmax(0, 1fr)); font-size: .84rem; }
 @media (max-width: 900px) { .machine-panel .context-grid { grid-template-columns: auto minmax(0, 1fr); } }
-.machine-dials { display: grid; gap: 1.1rem; grid-template-rows: 1fr 1fr; }
-@media (max-width: 1100px) { .machine-dials { grid-template-columns: 1fr 1fr; grid-template-rows: none; } }
-@media (max-width: 640px) { .machine-dials { grid-template-columns: minmax(0, 1fr); } }
-.telemetry-panel { display: flex; flex-direction: column; }
-.telemetry-panel app-needle-gauge.dial { display: block; width: 100%; max-width: 260px; margin: -.3rem auto 0; }
+/* spindle and feed (spindle-panel): its now cards, trend and range figures in
+   the Axis card */
+.machine-spindle { display: block; min-width: 0; }
+.machine-spindle > section.mexa-lift {
+  height: 100%; padding: 1.2rem 1.3rem !important; border-radius: var(--radius) !important;
+  background: var(--card) !important; box-shadow: var(--shadow) !important; border: 1px solid var(--rule);
+}
+/* the panel brings its own styles, injected after this sheet: one more class
+   in each selector puts the theme ahead of them */
+.machine-hero > .machine-spindle {
+  .sp-title { font-family: var(--font-display); font-size: 1rem; font-weight: 600; letter-spacing: -.01em; color: var(--ink); }
+  .sp-card { border-color: var(--rule); border-radius: 14px; background: var(--card-2); }
+  .sp-value { font-family: var(--font-display); font-weight: 600; letter-spacing: -.02em; }
+  .sp-stat { background: var(--card-2); border-radius: 12px; }
+  .sp-stat dd { font-family: var(--font-display); font-weight: 600; }
+  .sp-meter { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+  /* the speed bar is drawn in the STM navy; here it takes the accent */
+  .sp-meter > i[style*="2b3990"] { --bar: var(--accent) !important; }
+}
+
+/* the energy meter under everything (meter-panel): nothing at all for a
+   machine without one */
+.machine-meter { display: block; margin-top: 1.1rem; }
+.machine-meter:empty { display: none; }
 .machine-workspace .metric-caption { font-size: .78rem; color: var(--ink-3); margin: .45rem 0 0; line-height: 1.5; text-align: center; }
 .machine-kpis .time-values b { color: var(--ink-2); font-weight: 600; font-variant-numeric: tabular-nums; }
 .machine-workspace app-shift-timeline { display: block; margin-bottom: 1.1rem; }

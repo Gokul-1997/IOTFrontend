@@ -357,7 +357,8 @@ for (const s of screens) {
 
     // no card may be left standing empty: every one needs a heading
     const cards = page.locator('.mexa-card');
-    expect(await cards.count()).toBeGreaterThan(0);
+    // waits for the data: a screen with no KPI row passes the count above before it loads
+    await expect(cards.first()).toBeVisible();
 
     await page.waitForTimeout(2500);
     await page.screenshot({ path: s.file, fullPage: true });
@@ -479,7 +480,7 @@ test('Alarm Report: a card click narrows the table to that card', async ({ authe
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/alarm-report');
 
-  const critical = page.locator('button.mexa-kpi').filter({ hasText: 'Critical' });
+  const critical = page.locator('button.mexa-kpi').filter({ hasText: /^\s*Critical Alarms/ });
   await expect(critical).toHaveAttribute('aria-pressed', 'false');
   await critical.click();
   await expect(critical).toHaveAttribute('aria-pressed', 'true');
@@ -517,21 +518,24 @@ test('Preventive: a From–To range, checked before it is sent', async ({ authed
   const span = (Date.parse(first.searchParams.get('to')!) - Date.parse(first.searchParams.get('from')!)) / 86_400_000;
   expect(span).toBe(6);
 
-  /* The two ends cannot cross: a To typed before the From is pulled up to
-     it (the three-month window, ReportDateDirective), so an inverted range
-     is never sent. Dates relative to today, so the test does not age out. */
+  /* Each change applies itself once the date has settled. The two ends
+     cannot cross: a To typed before the From is pulled up to it (the
+     three-month window, ReportDateDirective), so an inverted range is never
+     sent. Dates relative to today, so the test does not age out. */
   const day = (back: number) => new Date(Date.now() + 330 * 60000 - back * 86_400_000).toISOString().slice(0, 10);
-  const before = seen.length;
   await page.getByLabel('From date').fill(day(3));
+  await expect.poll(() => seen.at(-1)).toContain(`from=${day(3)}`);
   await page.getByLabel('To date').fill(day(20));
   await page.getByLabel('To date').blur();
   await expect(page.getByLabel('To date')).toHaveValue(day(3));
-  expect(seen.length).toBe(before);
+  await expect.poll(() => seen.at(-1)).toContain(`to=${day(3)}`);
+  const inverted = (u: string) => { const q = new URL(u).searchParams; return q.get('from')! > q.get('to')!; };
+  expect(seen.some(inverted)).toBe(false);
 
   await page.getByLabel('From date').fill(day(23));
   await page.getByLabel('To date').fill(day(0));
-  await page.getByRole('button', { name: 'Submit' }).click();
   await expect.poll(() => seen.at(-1)).toContain(`from=${day(23)}`);
   expect(seen.at(-1)).toContain(`to=${day(0)}`);
+  expect(seen.some(inverted)).toBe(false);
   await expect(page.locator('#pvRangeError')).toHaveCount(0);
 });

@@ -8,6 +8,12 @@ import { FactoryService } from './factory.service';
 import { ChartMemo } from '../../shared/chart-memo';
 import { SkeletonComponent } from '../../shared/skeleton/skeleton';
 import { ReportDateDirective } from '../../shared/report-date.directive';
+import { FilterPanelDirective } from '../../shared/filter-panel.directive';
+import { AutoApplyDirective } from '../../shared/auto-apply.directive';
+import { updatedLabel } from '../../shared/updated-label';
+import { MetricHelpComponent } from '../../shared/metric-help/metric-help.component';
+import { compactQty, qty } from '../../shared/format-number';
+import { SEVERITY } from '../../shared/severity';
 
 /* ─────────────────────────────────────────────────────────────
    Phase 2 · Screen 1 — Factory Overall Dashboard
@@ -23,7 +29,7 @@ const POLL_MS = 60_000;
 @Component({
   selector: 'app-factory',
   standalone: true,
-  imports: [ReportDateDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent],
+  imports: [MetricHelpComponent, AutoApplyDirective, FilterPanelDirective, ReportDateDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent],
   templateUrl: './factory.component.html'
 })
 export class FactoryComponent implements OnInit, OnDestroy {
@@ -60,6 +66,8 @@ export class FactoryComponent implements OnInit, OnDestroy {
   alarmSeries:      number[] = [];
 
   private destroy$ = new Subject<void>();
+  /** A filter change: fetch now, and start the minute's polling again from here. */
+  private refresh$ = new Subject<void>();
 
   constructor(
     private svc: FactoryService,
@@ -75,10 +83,14 @@ export class FactoryComponent implements OnInit, OnDestroy {
         this.cdr.markForCheck();
       });
 
-    /* poll so a wall-mounted board stays live without a reload */
-    interval(POLL_MS)
+    /* Poll so a wall-mounted board stays live without a reload. A filter
+       change fetches at once and restarts the clock; a request still on its
+       way is dropped for the newer one (switchMap), so a slow answer for the
+       old filters can never land on top of the new. */
+    this.refresh$
       .pipe(
-        startWith(0),
+        startWith(undefined),
+        switchMap(() => interval(POLL_MS).pipe(startWith(0))),
         switchMap(() => this.fetch$()),
         takeUntil(this.destroy$)
       )
@@ -90,9 +102,9 @@ export class FactoryComponent implements OnInit, OnDestroy {
     this.destroy$.complete();
   }
 
-  /** Submit re-runs the query immediately with the current filters. */
+  /** The filters changed (they apply themselves): fetch now with them. */
   submit(): void {
-    this.fetch$().pipe(takeUntil(this.destroy$)).subscribe(res => this.apply(res));
+    this.refresh$.next();
   }
 
   private fetch$() {
@@ -123,9 +135,7 @@ export class FactoryComponent implements OnInit, OnDestroy {
 
     const d = res.data;
     this.data = d;
-    this.updatedAt = d.updated_at
-      ? new Date(d.updated_at).toLocaleString('en-IN', { hour12: true })
-      : '';
+    this.updatedAt = updatedLabel(d.updated_at);
 
     /* shift-wise production, each shift labelled with its hours as the mock does */
     this.shiftCategories = (d.shiftwise || []).map((s: any) =>
@@ -276,13 +286,16 @@ export class FactoryComponent implements OnInit, OnDestroy {
       colors: ['#9b7ec8'],
       markers: { size: 4 },
       dataLabels: { enabled: false },
-      xaxis:  { categories: this.trendCategories, title: { text: 'Hour' }, labels: { rotate: -45, hideOverlappingLabels: true } },
-      yaxis:  { min: 0, title: { text: 'Units' } },
+      // a small chart: every fourth hour, level, instead of 24 slanted labels on top of each other
+      xaxis:  { categories: this.trendCategories, tickAmount: 6, title: { text: 'Hour' }, labels: { rotate: 0, hideOverlappingLabels: true } },
+      yaxis:  { min: 0, title: { text: 'Units' }, labels: { formatter: compactQty } },
       grid:   { borderColor: 'rgba(148,163,184,.25)' },
-      tooltip:{ theme: 'dark', y: { formatter: (v: number) => `${v} kWh` } }
+      tooltip:{ theme: 'dark', y: { formatter: (v: number) => `${qty(v, 2)} kWh` } }
     };
   });
   }
+
+  readonly qty = qty;
 
   /** "08:00:00" → "08:00". */
   hhmm(t: string | null | undefined): string { return t ? String(t).slice(0, 5) : ''; }
@@ -376,12 +389,14 @@ export class FactoryComponent implements OnInit, OnDestroy {
   });
   }
 
+  readonly SEV = SEVERITY;
+
   get alarmDonut(): any {
     return this.charts.memo('alarmDonut', () => {
     return {
-      chart: { type: 'donut', height: 200, fontFamily: 'inherit' },
-      labels: ['Critical', 'Non critical', 'Information'],
-      colors: ['#f43f5e', '#22c55e', '#f5a623'],
+      chart: { type: 'donut', height: 180, fontFamily: 'inherit' },
+      labels: [SEVERITY.critical.label, SEVERITY.noncritical.label, SEVERITY.info.label],
+      colors: [SEVERITY.critical.color, SEVERITY.noncritical.color, SEVERITY.info.color],
       dataLabels: { enabled: true, formatter: (_v: number, o: any) => o.w.config.series[o.seriesIndex] },
       plotOptions: {
         pie: { donut: { size: '62%', labels: {

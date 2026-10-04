@@ -9,10 +9,38 @@
   </button>
 </div>
 
-<div class="mexa-pills" role="tablist" aria-label="Downtime views">
-  <button type="button" role="tab" class="mexa-pill" [attr.aria-selected]="activeTab === 'events'" (click)="setTab('events')">Events</button>
-  <button type="button" role="tab" class="mexa-pill" [attr.aria-selected]="activeTab === 'reasons'" (click)="setTab('reasons')">Reason codes</button>
-  <button type="button" role="tab" class="mexa-pill" [attr.aria-selected]="activeTab === 'summary'" (click)="setTab('summary')">Summary</button>
+<div class="ui-tabs ui-tabs-center" role="tablist" uiTabs aria-label="Downtime views">
+
+  <button type="button"
+          role="tab"
+          class="ui-tab"
+          [class.is-active]="activeTab === 'events'"
+          [attr.aria-selected]="activeTab === 'events'"
+          [attr.tabindex]="activeTab === 'events' ? 0 : -1"
+          (click)="setTab('events')">
+    Events
+  </button>
+
+  <button type="button"
+          role="tab"
+          class="ui-tab"
+          [class.is-active]="activeTab === 'reasons'"
+          [attr.aria-selected]="activeTab === 'reasons'"
+          [attr.tabindex]="activeTab === 'reasons' ? 0 : -1"
+          (click)="setTab('reasons')">
+    Reason codes
+  </button>
+
+  <button type="button"
+          role="tab"
+          class="ui-tab"
+          [class.is-active]="activeTab === 'summary'"
+          [attr.aria-selected]="activeTab === 'summary'"
+          [attr.tabindex]="activeTab === 'summary' ? 0 : -1"
+          (click)="setTab('summary')">
+    Summary
+  </button>
+
 </div>
 
 <!-- Events -->
@@ -26,7 +54,7 @@
           <th scope="col">Reason</th>
           <th scope="col">Category</th>
           <th scope="col">Started</th>
-          <th scope="col">Duration</th>
+          <th class="qty" scope="col">Duration</th>
           <th scope="col">Entered by</th>
         </tr>
       </thead>
@@ -36,8 +64,8 @@
             <td class="strong">{{ e.machine_serial_no }}</td>
             <td>{{ e.reason_name || '--' }}</td>
             <td><span class="mexa-badge" [ngClass]="categoryClass(e.category)">{{ e.category || '--' }}</span></td>
-            <td class="num">{{ e.started_at | date:'short' }}</td>
-            <td class="num">{{ e.duration_seconds ? ((e.duration_seconds / 60) | number:'1.0-0') + ' min' : '--' }}</td>
+            <td class="num">{{ e.started_at | date:'d MMM y, h:mm a' }}</td>
+            <td class="num qty">{{ e.duration_seconds ? ((e.duration_seconds / 60) | number:'1.0-0') + ' min' : '--' }}</td>
             <td>{{ e.entered_by_name || '--' }}</td>
           </tr>
         </ng-container>
@@ -50,7 +78,7 @@
 </div>
 
 <!-- Reason codes -->
-<div *ngIf="activeTab === 'reasons'" role="tabpanel">
+<div *ngIf="activeTab === 'reasons'" role="tabpanel" class="mexa-card">
   <div *ngIf="showReasonForm" class="mexa-card reason-form">
     <h2 class="mexa-card-title mexa-card-title-left">New reason code</h2>
     <div class="reason-grid">
@@ -95,8 +123,8 @@
         <tr>
           <th scope="col">Reason</th>
           <th scope="col">Category</th>
-          <th scope="col" class="num-col">Events</th>
-          <th scope="col" class="num-col">Total time</th>
+          <th scope="col" class="qty">Events</th>
+          <th scope="col" class="qty">Total time</th>
         </tr>
       </thead>
       <tbody>
@@ -104,8 +132,8 @@
           <tr *ngFor="let s of summary">
             <td class="strong">{{ s.reason_name || 'Unknown' }} ({{ s.code }})</td>
             <td><span class="mexa-badge" [ngClass]="categoryClass(s.category)">{{ s.category }}</span></td>
-            <td class="num num-col">{{ s.event_count }}</td>
-            <td class="num num-col">{{ (s.total_seconds / 3600 | number:'1.1-1') }} hrs</td>
+            <td class="num qty">{{ s.event_count }}</td>
+            <td class="num qty">{{ (s.total_seconds / 3600 | number:'1.1-1') }} hrs</td>
           </tr>
         </ng-container>
         <ng-template #noSummary>

@@ -40,7 +40,7 @@
         </span>
       </div>
       <!-- the digital twin: the machine as it runs, its live readings called out around it
-           (the same readings the dials and tiles below carry for assistive technology) -->
+           (the spindle panel beside it and the tiles below carry the same readings for assistive technology) -->
       <div class="machine-stage twin-stage" [ngClass]="'st-' + (alarmActive ? 'alarm' : (liveStatus | lowercase))">
         <app-cnc-machine [status]="liveStatus" [alarm]="alarmActive" [code]="machine?.machine_serial_no || ''" [load]="liveSpindleLoad" [parts]="livePartCount"></app-cnc-machine>
         <span class="twin-hud hud-load" aria-hidden="true" [class.warn]="(liveSpindleLoad ?? 0) > 80" [class.bad]="(liveSpindleLoad ?? 0) > 100"><small>Spindle load</small><b>{{ spindleText(liveSpindleLoad) }}</b><i [style.width.%]="boundedPercent((liveSpindleLoad ?? 0) / 1.5)"></i></span>
@@ -58,47 +58,37 @@
       </dl>
     </section>
 
-    <div class="machine-dials">
-      <section *ngIf="auth.hasWidget('dashboard:live', 'spindle-speed-chart')" class="tx-card telemetry-panel" aria-labelledby="spindle-heading">
-        <div class="tx-card-head"><h2 class="tx-card-title" id="spindle-heading"><mat-icon aria-hidden="true">speed</mat-icon>Spindle load</h2><span class="tx-chip">Live</span></div>
-        <app-needle-gauge class="dial"
-          [value]="liveSpindleLoad" [min]="0" [max]="150" [majorStep]="25" [minorPerMajor]="5"
-          [zones]="SPINDLE_ZONES" [tickLabel]="pctTick" [valueText]="spindleText"
-          [ariaLabel]="liveSpindleLoad === null ? 'Spindle load not reported' : 'Spindle load ' + (liveSpindleLoad | number:'1.0-0') + ' percent, ' + spindleState.word"></app-needle-gauge>
-        <p class="metric-caption"><b [ngClass]="spindleState.cls">{{ spindleState.word }}</b> · amber above 80%, red past 100% (overload)</p>
-      </section>
-      <section *ngIf="auth.hasWidget('dashboard:live', 'feed-override-chart')" class="tx-card telemetry-panel" aria-labelledby="feed-heading">
-        <div class="tx-card-head"><h2 class="tx-card-title" id="feed-heading"><mat-icon aria-hidden="true">swap_horiz</mat-icon>Feed rate</h2><span class="tx-chip">mm/min</span></div>
-        <app-needle-gauge class="dial"
-          [value]="liveFeed" [min]="0" [max]="FEED_SCALE" [majorStep]="1000" [minorPerMajor]="4"
-          fill="var(--series-1)" [tickLabel]="kTick" [valueText]="feedText"
-          [ariaLabel]="'Feed rate ' + feedText(liveFeed)"></app-needle-gauge>
-        <p class="metric-caption">{{ liveFeed === null ? 'Feed rate has not been reported' : liveFeed > FEED_SCALE ? 'Above the ' + (FEED_SCALE | number) + ' mm/min scale' : 'Actual feed · Feed override % is not reported by the controller' }}</p>
-      </section>
-    </div>
-  </div>
+    <!-- the shift so far, straight under the machine: running / idle / alarm / off, breaks marked -->
+    <app-shift-timeline class="machine-timeline" [machineId]="machineId"></app-shift-timeline>
 
-  <!-- the shift so far, straight under the machine: running / idle / alarm / off, breaks marked -->
-  <app-shift-timeline [machineId]="machineId"></app-shift-timeline>
+    <!-- spindle and feed: what they are now, with their units and when each was
+         read, and how they moved over a chosen range (spindle-panel); beside
+         the machine and its shift on a wide screen, under them on a narrow one -->
+    <app-spindle-panel *ngIf="auth.hasWidget('dashboard:live', 'spindle-speed-chart') || auth.hasWidget('dashboard:live', 'feed-override-chart')"
+      class="machine-spindle" [machineId]="machineId"
+      [liveLoad]="liveSpindleLoad" [liveFeed]="liveFeed" [liveAt]="liveAt"
+      [showLoad]="auth.hasWidget('dashboard:live', 'spindle-speed-chart')"
+      [showFeed]="auth.hasWidget('dashboard:live', 'feed-override-chart')"></app-spindle-panel>
+  </div>
 
   <div class="tx-kpis machine-kpis">
     <div class="tx-kpi">
-      <div class="tx-kpi-head"><span class="tx-kpi-label">Made this shift</span><span class="tx-kpi-icon" aria-hidden="true"><mat-icon>inventory_2</mat-icon></span></div>
+      <div class="tx-kpi-head"><span class="tx-kpi-label">Made this shift <app-metric-help topic="produced" basis="shift"></app-metric-help></span><span class="tx-kpi-icon" aria-hidden="true"><mat-icon>inventory_2</mat-icon></span></div>
       <div class="tx-kpi-value output-number">{{ livePartCount === null ? '—' : (livePartCount | number) }}<small>parts</small></div>
       <div class="tx-kpi-sub">{{ target === null ? 'No shift target set' : 'Target ' + (target | number) + ' · ' + (attainment | number:'1.0-0') + '% made' }}</div>
     </div>
     <div class="tx-kpi">
-      <div class="tx-kpi-head"><span class="tx-kpi-label">Overall OEE</span><span class="tx-kpi-icon" aria-hidden="true"><mat-icon>speed</mat-icon></span></div>
+      <div class="tx-kpi-head"><span class="tx-kpi-label">Overall OEE <app-metric-help topic="oee" basis="shift"></app-metric-help></span><span class="tx-kpi-icon" aria-hidden="true"><mat-icon>speed</mat-icon></span></div>
       <div class="tx-kpi-value"><span class="oee-number">{{ number(oee?.oee) === null ? '—' : (oee.oee | number:'1.0-1') + '%' }}</span></div>
       <div class="tx-kpi-sub">Availability × performance × quality</div>
     </div>
     <div class="tx-kpi">
-      <div class="tx-kpi-head"><span class="tx-kpi-label">Running this shift</span><span class="tx-kpi-icon run" aria-hidden="true"><mat-icon>play_arrow</mat-icon></span></div>
+      <div class="tx-kpi-head"><span class="tx-kpi-label">Running this shift <app-metric-help topic="running_share" basis="shift"></app-metric-help></span><span class="tx-kpi-icon run" aria-hidden="true"><mat-icon>play_arrow</mat-icon></span></div>
       <div class="tx-kpi-value">{{ timeComplete && recordedSeconds > 0 ? (runningShare | number:'1.0-1') + '%' : '—' }}</div>
       <div class="tx-kpi-sub time-values"><span>Run <b>{{ formatDuration(runTime) }}</b></span> · <span>idle <b>{{ formatDuration(idleTime) }}</b></span></div>
     </div>
     <div class="tx-kpi">
-      <div class="tx-kpi-head"><span class="tx-kpi-label">Quality</span><span class="tx-kpi-icon" aria-hidden="true"><mat-icon>verified</mat-icon></span></div>
+      <div class="tx-kpi-head"><span class="tx-kpi-label">Quality <app-metric-help topic="quality" basis="shift"></app-metric-help></span><span class="tx-kpi-icon" aria-hidden="true"><mat-icon>verified</mat-icon></span></div>
       <div class="tx-kpi-value">{{ qualityTotal === null ? '—' : qualityTotal > 0 ? (acceptedShare | number:'1.0-1') + '%' : '—' }}</div>
       <div class="tx-kpi-sub">{{ qualityTotal === null ? 'Not reported' : qualityTotal > 0 ? 'accepted of ' + (qualityTotal | number) + ' inspected' : 'No inspected parts' }}</div>
     </div>
@@ -126,7 +116,7 @@
       <div class="tx-card-head"><h2 class="tx-card-title" id="efficiency-heading"><mat-icon aria-hidden="true">insights</mat-icon>Overall effectiveness</h2><span class="tx-chip">OEE</span></div>
       <div class="efficiency-metrics">
         <div *ngFor="let factor of oeeFactors">
-          <div class="metric-line"><span>{{ factor.label }}</span><strong>{{ factor.value === null ? '—' : (factor.value | number:'1.0-1') + '%' }}</strong></div>
+          <div class="metric-line"><span>{{ factor.label }} <app-metric-help [topic]="factor.topic" basis="shift"></app-metric-help></span><strong>{{ factor.value === null ? '—' : (factor.value | number:'1.0-1') + '%' }}</strong></div>
           <div class="tx-meter" role="img" [attr.aria-label]="factor.label + ': ' + (factor.value === null ? 'not reported' : factor.value + '%')"><span [style.width.%]="boundedPercent(factor.value)" [style.background]="factor.color"></span></div>
         </div>
       </div>
@@ -146,8 +136,8 @@
         <div class="metric-line"><span>Quality result</span><strong>{{ qualityTotal === null ? 'Not reported' : qualityTotal > 0 ? (acceptedShare | number:'1.0-1') + '% accepted' : 'No inspected parts' }}</strong></div>
         <div class="quality-track" aria-hidden="true"><span class="accepted" [style.width.%]="acceptedShare"></span><span class="rejected" [style.width.%]="qualityTotal ? 100 - acceptedShare : 0"></span></div>
         <div class="quality-row">
-          <div><span><i class="tx-legend-dot run" aria-hidden="true"></i>Accepted</span><strong>{{ number(quality?.accepted) === null ? '—' : (quality.accepted | number) }}</strong></div>
-          <div><span><i class="tx-legend-dot alarm-static" aria-hidden="true"></i>Rejected</span><strong>{{ number(quality?.rejected) === null ? '—' : (quality.rejected | number) }}</strong></div>
+          <div><span><i class="tx-legend-dot run" aria-hidden="true"></i>Accepted <app-metric-help topic="accepted" basis="shift"></app-metric-help></span><strong>{{ number(quality?.accepted) === null ? '—' : (quality.accepted | number) }}</strong></div>
+          <div><span><i class="tx-legend-dot alarm-static" aria-hidden="true"></i>Rejected <app-metric-help topic="rejected" basis="shift"></app-metric-help></span><strong>{{ number(quality?.rejected) === null ? '—' : (quality.rejected | number) }}</strong></div>
         </div>
       </div>
     </section>
@@ -169,4 +159,8 @@
 
     </div>
   </div>
+
+  <!-- the energy meter: every value the machine's meter sends, and nothing at
+       all for a machine without one (meter-panel) -->
+  <app-meter-panel mode="machine" [machineId]="machineId" class="machine-meter"></app-meter-panel>
 </div>

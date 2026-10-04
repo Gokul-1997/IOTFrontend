@@ -9,6 +9,10 @@ import { ChartMemo } from '../../shared/chart-memo';
 import { SkeletonComponent } from '../../shared/skeleton/skeleton';
 import { ReportDateDirective } from '../../shared/report-date.directive';
 import { ConditionGaugeComponent, ConditionZone } from './condition-gauge.component';
+import { FilterPanelDirective } from '../../shared/filter-panel.directive';
+import { AutoApplyDirective } from '../../shared/auto-apply.directive';
+import { updatedLabel } from '../../shared/updated-label';
+import { SEVERITY } from '../../shared/severity';
 
 /* ─────────────────────────────────────────────────────────────
    Phase 2 · Screen 2 — Maintenance Dashboard
@@ -51,7 +55,7 @@ const SIGNAL_LABELS: Record<string, string> = {
 @Component({
   selector: 'app-maintenance-dashboard',
   standalone: true,
-  imports: [ReportDateDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent, ConditionGaugeComponent],
+  imports: [AutoApplyDirective, FilterPanelDirective, ReportDateDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent, ConditionGaugeComponent],
   templateUrl: './maintenance-dashboard.component.html',
   styleUrl: './maintenance-dashboard.component.scss'
 })
@@ -108,6 +112,8 @@ export class MaintenanceDashboardComponent implements OnInit, OnDestroy {
   fansReported = false;
 
   private destroy$ = new Subject<void>();
+  /** A filter change: fetch now, and start the minute's polling again from here. */
+  private refresh$ = new Subject<void>();
 
   constructor(
     private svc: MaintenanceDashboardService,
@@ -159,8 +165,15 @@ export class MaintenanceDashboardComponent implements OnInit, OnDestroy {
   private startPolling(): void {
     if (this.polling) return;
     this.polling = true;
-    interval(POLL_MS)
-      .pipe(startWith(0), switchMap(() => this.fetch$()), takeUntil(this.destroy$))
+    /* A filter change fetches at once and restarts the clock; a request
+       still on its way is dropped for the newer one (switchMap). */
+    this.refresh$
+      .pipe(
+        startWith(undefined),
+        switchMap(() => interval(POLL_MS).pipe(startWith(0))),
+        switchMap(() => this.fetch$()),
+        takeUntil(this.destroy$)
+      )
       .subscribe(res => this.apply(res));
   }
 
@@ -169,8 +182,11 @@ export class MaintenanceDashboardComponent implements OnInit, OnDestroy {
     this.destroy$.complete();
   }
 
+  /** The filters changed (they apply themselves): fetch now with them.
+   *  Before the first machine is chosen there is nothing to refresh yet;
+   *  polling starts with whatever the filters say by then. */
   submit(): void {
-    this.fetch$().pipe(takeUntil(this.destroy$)).subscribe(res => this.apply(res));
+    this.refresh$.next();
   }
 
   reset(): void {
@@ -207,9 +223,7 @@ export class MaintenanceDashboardComponent implements OnInit, OnDestroy {
     }
 
     const d = this.data = res.data;
-    this.updatedAt = d.updated_at
-      ? new Date(d.updated_at).toLocaleString('en-IN', { hour12: true })
-      : '';
+    this.updatedAt = updatedLabel(d.updated_at);
 
     /* Donuts and gauges take a flat number array; the {name,data} series
        shape renders an empty chart with no error. */
@@ -364,12 +378,14 @@ export class MaintenanceDashboardComponent implements OnInit, OnDestroy {
     return s ? s.charAt(0) + s.slice(1).toLowerCase() : '--';
   }
 
+  readonly SEV = SEVERITY;
+
   get alarmDonut(): any {
     return this.charts.memo('alarmDonut', () => {
     return {
-      chart: { type: 'donut', height: 240, fontFamily: 'inherit' },
-      labels: ['Critical', 'Non critical', 'Information'],
-      colors: ['#e03131', '#22c55e', '#f5a623'],
+      chart: { type: 'donut', height: 180, fontFamily: 'inherit' },
+      labels: [SEVERITY.critical.label, SEVERITY.noncritical.label, SEVERITY.info.label],
+      colors: [SEVERITY.critical.color, SEVERITY.noncritical.color, SEVERITY.info.color],
       plotOptions: {
         pie: { donut: { size: '64%', labels: {
           show: true,

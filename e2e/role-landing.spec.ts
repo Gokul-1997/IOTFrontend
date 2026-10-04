@@ -82,7 +82,7 @@ test('a role with no master data has no Master menu, and finds 2FA in the accoun
   await expect(page.getByRole('button', { name: 'Master' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Settings', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: /Account menu/ }).click();
-  await expect(page.getByRole('link', { name: 'Security (2FA)' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Security (2-step sign-in)' })).toBeVisible();
 });
 
 /* Reports is one page: each role sees the tabs it holds, and opens on the

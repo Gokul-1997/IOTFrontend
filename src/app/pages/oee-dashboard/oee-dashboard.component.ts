@@ -3,12 +3,16 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { NgApexchartsModule } from 'ng-apexcharts';
-import { Subject, takeUntil, catchError, of } from 'rxjs';
+import { Subject, takeUntil, catchError, of, Subscription } from 'rxjs';
 import { OeeDashboardService } from './oee-dashboard.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { ChartMemo } from '../../shared/chart-memo';
 import { SkeletonComponent } from '../../shared/skeleton/skeleton';
 import { ReportDateDirective } from '../../shared/report-date.directive';
+import { FilterPanelDirective } from '../../shared/filter-panel.directive';
+import { AutoApplyDirective } from '../../shared/auto-apply.directive';
+import { updatedLabel } from '../../shared/updated-label';
+import { MetricHelpComponent } from '../../shared/metric-help/metric-help.component';
 
 /* ─────────────────────────────────────────────────────────────
    Phase 2 · Screen 8 — OEE Dashboard
@@ -35,7 +39,7 @@ interface Loss { key: 'a' | 'p' | 'q'; name: string; label: string; note: string
 @Component({
   selector: 'app-oee-dashboard',
   standalone: true,
-  imports: [ReportDateDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent],
+  imports: [MetricHelpComponent, AutoApplyDirective, FilterPanelDirective, ReportDateDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent],
   templateUrl: './oee-dashboard.component.html'
 })
 export class OeeDashboardComponent implements OnInit, OnDestroy {
@@ -67,6 +71,8 @@ export class OeeDashboardComponent implements OnInit, OnDestroy {
   loss: { oee: number; items: Loss[]; biggest: Loss } | null = null;
 
   private destroy$ = new Subject<void>();
+  /** The request on its way; a newer filter choice replaces it, so an older answer can never land last. */
+  private loadSub?: Subscription;
 
   constructor(
     private svc: OeeDashboardService,
@@ -108,7 +114,8 @@ export class OeeDashboardComponent implements OnInit, OnDestroy {
     this.errorMsg = '';
     this.cdr.markForCheck();
 
-    this.svc.getOee({ ...this.f, page: this.page, limit: this.limit })
+    this.loadSub?.unsubscribe();
+    this.loadSub = this.svc.getOee({ ...this.f, page: this.page, limit: this.limit })
       .pipe(takeUntil(this.destroy$), catchError(err => {
         this.errorMsg = err?.error?.message || 'Unable to load OEE data.';
         return of(null);
@@ -126,7 +133,7 @@ export class OeeDashboardComponent implements OnInit, OnDestroy {
     }
 
     const d = this.data = this.normalise(res.data);
-    this.updatedAt = d.updated_at ? new Date(d.updated_at).toLocaleString('en-IN', { hour12: true }) : '';
+    this.updatedAt = updatedLabel(d.updated_at);
 
     this.trendCategories = (d.trend || []).map((t: any) =>
       new Date(t.day).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }));
@@ -324,7 +331,7 @@ export class OeeDashboardComponent implements OnInit, OnDestroy {
         xaxis:  { categories: this.trendCategories },
         yaxis:  { min: 0, max: 100, tickAmount: 5, labels: { formatter: (v: number) => `${v?.toFixed(0)}%` } },
         grid:   { borderColor: 'rgba(148,163,184,.25)' },
-        tooltip:{ theme: 'dark', shared: true, intersect: false, y: { formatter: fmt } },
+        tooltip:{ theme: 'light', shared: true, intersect: false, y: { formatter: fmt } },
         noData: { text: 'No production recorded for this period' }
       };
     });

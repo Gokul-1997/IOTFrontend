@@ -4,13 +4,18 @@ import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { RouterModule } from '@angular/router';
 import { NgApexchartsModule } from 'ng-apexcharts';
-import { Subject, takeUntil, catchError, of, Subject as RxSubject, debounceTime, distinctUntilChanged } from 'rxjs';
+import { Subject, takeUntil, catchError, of, Subject as RxSubject, debounceTime, distinctUntilChanged, Subscription } from 'rxjs';
 import { EnergyDashboardService } from './energy-dashboard.service';
 import { ToastService } from '../../core/services/toast.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ChartMemo } from '../../shared/chart-memo';
 import { SkeletonComponent } from '../../shared/skeleton/skeleton';
 import { ReportDateDirective } from '../../shared/report-date.directive';
+import { FilterPanelDirective } from '../../shared/filter-panel.directive';
+import { AutoApplyDirective } from '../../shared/auto-apply.directive';
+import { updatedLabel } from '../../shared/updated-label';
+import { compactQty, qty } from '../../shared/format-number';
+import { MeterPanelComponent } from '../../shared/meter-panel/meter-panel.component';
 
 /* ─────────────────────────────────────────────────────────────
    Phase 2 · Screen 9 — Energy Monitoring
@@ -24,7 +29,7 @@ import { ReportDateDirective } from '../../shared/report-date.directive';
 @Component({
   selector: 'app-energy-dashboard',
   standalone: true,
-  imports: [ReportDateDirective, CommonModule, RouterModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent],
+  imports: [AutoApplyDirective, FilterPanelDirective, ReportDateDirective, CommonModule, RouterModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent, MeterPanelComponent],
   templateUrl: './energy-dashboard.component.html'
 })
 export class EnergyDashboardComponent implements OnInit, OnDestroy {
@@ -54,6 +59,8 @@ export class EnergyDashboardComponent implements OnInit, OnDestroy {
   monthCategories: string[] = [];
 
   private destroy$ = new Subject<void>();
+  /** The request on its way; a newer filter choice replaces it, so an older answer can never land last. */
+  private loadSub?: Subscription;
   private search$ = new RxSubject<string>();
 
   constructor(
@@ -104,7 +111,8 @@ export class EnergyDashboardComponent implements OnInit, OnDestroy {
     this.errorMsg = '';
     this.cdr.markForCheck();
 
-    this.svc.getEnergy({ ...this.f, page: this.page, limit: this.limit })
+    this.loadSub?.unsubscribe();
+    this.loadSub = this.svc.getEnergy({ ...this.f, page: this.page, limit: this.limit })
       .pipe(takeUntil(this.destroy$), catchError(err => {
         this.errorMsg = err?.error?.message || 'Unable to load energy data.';
         return of(null);
@@ -122,7 +130,7 @@ export class EnergyDashboardComponent implements OnInit, OnDestroy {
     }
 
     const d = this.data = this.normalise(res.data);
-    this.updatedAt = d.updated_at ? new Date(d.updated_at).toLocaleString('en-IN', { hour12: true }) : '';
+    this.updatedAt = updatedLabel(d.updated_at);
 
     this.trendCategories = (d.trend || []).map((t: any) =>
       new Date(t.day).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }));
@@ -197,7 +205,7 @@ export class EnergyDashboardComponent implements OnInit, OnDestroy {
 
   /** Unknown shows as a dash, never 0 — they are different claims. */
   num(v: number | null | undefined, unit = ''): string {
-    return v === null || v === undefined ? '--' : `${v}${unit}`;
+    return v === null || v === undefined ? '--' : `${qty(v, 3)}${unit}`;
   }
 
   hours(seconds: number | null | undefined): string {
@@ -221,7 +229,7 @@ export class EnergyDashboardComponent implements OnInit, OnDestroy {
       colors: ['#b45309'],
       dataLabels: { enabled: false },
       xaxis:  { categories: this.trendCategories },
-      yaxis:  { title: { text: 'kWh' }, labels: { formatter: (v: number) => v?.toFixed(1) } },
+      yaxis:  { title: { text: 'kWh' }, labels: { formatter: compactQty } },
       grid:   { borderColor: 'rgba(148,163,184,.25)' },
       tooltip:{ theme: 'dark' },
       noData: { text: 'No machine is reporting an energy counter yet' }

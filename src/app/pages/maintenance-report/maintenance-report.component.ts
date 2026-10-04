@@ -3,13 +3,17 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { NgApexchartsModule } from 'ng-apexcharts';
-import { Subject, takeUntil, catchError, of, Subject as RxSubject, debounceTime, distinctUntilChanged } from 'rxjs';
+import { Subject, takeUntil, catchError, of, Subject as RxSubject, debounceTime, distinctUntilChanged, Subscription } from 'rxjs';
 import { MaintenanceReportService } from './maintenance-report.service';
 import { ToastService } from '../../core/services/toast.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ChartMemo } from '../../shared/chart-memo';
 import { SkeletonComponent } from '../../shared/skeleton/skeleton';
 import { ReportDateDirective } from '../../shared/report-date.directive';
+import { FilterPanelDirective } from '../../shared/filter-panel.directive';
+import { AutoApplyDirective } from '../../shared/auto-apply.directive';
+import { updatedLabel } from '../../shared/updated-label';
+import { MetricHelpComponent } from '../../shared/metric-help/metric-help.component';
 
 /* ─────────────────────────────────────────────────────────────
    Maintenance Report
@@ -24,7 +28,7 @@ import { ReportDateDirective } from '../../shared/report-date.directive';
 @Component({
   selector: 'app-maintenance-report',
   standalone: true,
-  imports: [ReportDateDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent],
+  imports: [MetricHelpComponent, AutoApplyDirective, FilterPanelDirective, ReportDateDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent],
   templateUrl: './maintenance-report.component.html'
 })
 export class MaintenanceReportComponent implements OnInit, OnDestroy {
@@ -51,6 +55,8 @@ export class MaintenanceReportComponent implements OnInit, OnDestroy {
   typeSeries: number[] = [];    typeLabels: string[] = [];
 
   private destroy$ = new Subject<void>();
+  /** The request on its way; a newer filter choice replaces it, so an older answer can never land last. */
+  private loadSub?: Subscription;
   private search$ = new RxSubject<string>();
 
   constructor(
@@ -102,7 +108,8 @@ export class MaintenanceReportComponent implements OnInit, OnDestroy {
     this.errorMsg = '';
     this.cdr.markForCheck();
 
-    this.svc.getReport({ ...this.f, page: this.page, limit: this.limit })
+    this.loadSub?.unsubscribe();
+    this.loadSub = this.svc.getReport({ ...this.f, page: this.page, limit: this.limit })
       .pipe(takeUntil(this.destroy$), catchError(err => {
         this.errorMsg = err?.error?.message || 'Unable to load the maintenance report.';
         return of(null);
@@ -120,7 +127,7 @@ export class MaintenanceReportComponent implements OnInit, OnDestroy {
     }
 
     const d = this.data = this.normalise(res.data);
-    this.updatedAt = d.updated_at ? new Date(d.updated_at).toLocaleString('en-IN', { hour12: true }) : '';
+    this.updatedAt = updatedLabel(d.updated_at);
 
     const trend = d.trend || [];
     this.trendCategories = trend.map((t: any) => this.dayLabel(t.day));
@@ -233,7 +240,7 @@ export class MaintenanceReportComponent implements OnInit, OnDestroy {
 
   get trendChart(): any {
     return this.charts.memo('trendChart', () => ({
-      chart:  { type: 'line', height: 280, toolbar: { show: false }, fontFamily: 'inherit' },
+      chart:  { type: 'line', height: 200, toolbar: { show: false }, fontFamily: 'inherit' },
       stroke: { width: 3, curve: 'smooth' },
       colors: ['#c8384b', '#2f9e6f'],
       dataLabels: { enabled: false },
@@ -263,7 +270,7 @@ export class MaintenanceReportComponent implements OnInit, OnDestroy {
 
   get typeChart(): any {
     return this.charts.memo('typeChart', () => ({
-      chart:  { type: 'donut', height: 280, fontFamily: 'inherit' },
+      chart:  { type: 'donut', height: 200, fontFamily: 'inherit' },
       labels: this.typeLabels,
       colors: ['#c8384b', '#e0a341', '#5f90e6', '#9581cf'],
       plotOptions: {

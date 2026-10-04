@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { NgApexchartsModule } from 'ng-apexcharts';
-import { Subject, takeUntil, catchError, of, Subject as RxSubject, debounceTime, distinctUntilChanged } from 'rxjs';
+import { Subject, takeUntil, catchError, of, Subject as RxSubject, debounceTime, distinctUntilChanged, Subscription } from 'rxjs';
 import { AlarmDashboardService } from './alarm-dashboard.service';
 import { ToastService } from '../../core/services/toast.service';
 import { AuthService } from '../../core/services/auth.service';
@@ -11,6 +11,10 @@ import { ChartMemo } from '../../shared/chart-memo';
 import { SkeletonComponent } from '../../shared/skeleton/skeleton';
 import { MexaPagerComponent } from '../../shared/mexa-pager/mexa-pager';
 import { ReportDateDirective } from '../../shared/report-date.directive';
+import { FilterPanelDirective } from '../../shared/filter-panel.directive';
+import { AutoApplyDirective } from '../../shared/auto-apply.directive';
+import { updatedLabel } from '../../shared/updated-label';
+import { ALARM_STATE, SEVERITY, severityOf } from '../../shared/severity';
 
 /* ─────────────────────────────────────────────────────────────
    Phase 2 · Screen 5 — Alarm Dashboard & Reports
@@ -24,7 +28,7 @@ import { ReportDateDirective } from '../../shared/report-date.directive';
 @Component({
   selector: 'app-alarm-dashboard',
   standalone: true,
-  imports: [ReportDateDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent, MexaPagerComponent],
+  imports: [AutoApplyDirective, FilterPanelDirective, ReportDateDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent, MexaPagerComponent],
   templateUrl: './alarm-dashboard.component.html'
 })
 export class AlarmDashboardComponent implements OnInit, OnDestroy {
@@ -43,11 +47,11 @@ export class AlarmDashboardComponent implements OnInit, OnDestroy {
 
   /** Table columns, in the design's order; `key` is what the server sorts by. */
   readonly columns = [
-    { key: 'machine_serial_no', label: 'Machine Name' }, { key: 'shift_name', label: 'Shift' },
+    { key: 'machine_serial_no', label: 'Machine' }, { key: 'shift_name', label: 'Shift' },
     { key: 'alarm_code', label: 'Alarm Code' }, { key: 'message', label: 'Alarm Name' },
     { key: 'severity', label: 'Severity' }, { key: 'status', label: 'Status' },
-    { key: 'duration_seconds', label: 'Duration (HH:MM:SS)' }, { key: 'started_at', label: 'Generated Time' },
-    { key: 'ended_at', label: 'Closed Time' }
+    { key: 'duration_seconds', label: 'Duration (h:m:s)', cls: 'qty' }, { key: 'started_at', label: 'Started' },
+    { key: 'ended_at', label: 'Closed' }
   ];
 
   /* ── KPI card drill-down ──
@@ -60,7 +64,7 @@ export class AlarmDashboardComponent implements OnInit, OnDestroy {
 
   readonly drillLabels: Record<string, string> = {
     critical: 'critical alarms only',
-    normal:   'normal alarms only',
+    normal:   'non-critical alarms only',
     open:     'open alarms only — not yet closed',
     longest:  'every alarm, longest first'
   };
@@ -113,6 +117,8 @@ export class AlarmDashboardComponent implements OnInit, OnDestroy {
   severitySeries: number[] = [];
 
   private destroy$ = new Subject<void>();
+  /** The request on its way; a newer filter choice replaces it, so an older answer can never land last. */
+  private loadSub?: Subscription;
   private search$ = new RxSubject<string>();
 
   constructor(
@@ -178,7 +184,8 @@ export class AlarmDashboardComponent implements OnInit, OnDestroy {
     this.errorMsg = '';
     this.cdr.markForCheck();
 
-    this.svc.getAlarms({ ...this.f, show: this.show, sort: this.sort || null, dir: this.dir, page: this.page, limit: this.limit })
+    this.loadSub?.unsubscribe();
+    this.loadSub = this.svc.getAlarms({ ...this.f, show: this.show, sort: this.sort || null, dir: this.dir, page: this.page, limit: this.limit })
       .pipe(takeUntil(this.destroy$), catchError(err => {
         this.errorMsg = err?.error?.message || 'Unable to load alarm data.';
         return of(null);
@@ -197,17 +204,15 @@ export class AlarmDashboardComponent implements OnInit, OnDestroy {
     }
 
     const d = this.data = this.normalise(res.data);
-    this.updatedAt = d.updated_at
-      ? new Date(d.updated_at).toLocaleString('en-IN', { hour12: true })
-      : '';
+    this.updatedAt = updatedLabel(d.updated_at);
 
     // one day selected: hour by hour, as the design's "Alarms Trend (By Hour)"
     this.trendCategories = (d.trend || []).map((t: any) => d.trend_by === 'hour'
       ? `${String(t.hour).padStart(2, '0')}:00`
       : new Date(t.day).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }));
     this.trendSeries = [
-      { name: 'Critical', data: (d.trend || []).map((t: any) => t.critical) },
-      { name: 'Normal',   data: (d.trend || []).map((t: any) => t.total - t.critical) }
+      { name: SEVERITY.critical.label, data: (d.trend || []).map((t: any) => t.critical) },
+      { name: SEVERITY.noncritical.label, data: (d.trend || []).map((t: any) => t.total - t.critical) }
     ];
 
     this.machineCategories = (d.by_machine || []).map((m: any) => m.machine_serial_no);
@@ -310,6 +315,11 @@ export class AlarmDashboardComponent implements OnInit, OnDestroy {
     return h > 0 ? `${h}h ${m}m` : `${m}m`;
   }
 
+  /* severity and open/closed: a word, an icon and a colour (shared/severity.ts) */
+  readonly SEV = SEVERITY;
+  readonly STATE = ALARM_STATE;
+  readonly sevOf = severityOf;
+
   isCritical(severity: string): boolean {
     return String(severity || '').toUpperCase() === 'CRITICAL';
   }
@@ -345,9 +355,10 @@ export class AlarmDashboardComponent implements OnInit, OnDestroy {
       plotOptions: {},
       stroke: { width: 3, curve: 'smooth' },
       markers: { size: 4 },
-      colors: ['#e03131', '#f59f00'],
+      colors: [SEVERITY.critical.color, SEVERITY.noncritical.color],
       dataLabels: { enabled: false },
-      legend: { position: 'top', horizontalAlign: 'right', show:false },
+      // two lines in two colours: the key says which is which
+      legend: { show: true, position: 'top', horizontalAlign: 'right', fontSize: '12px', markers: { size: 5 } },
       xaxis:  { categories: this.trendCategories },
       yaxis:  { title: { text: 'No. of Alarms' }, labels: { formatter: (v: number) => v?.toFixed(0) } },
       grid:   { borderColor: 'rgba(148,163,184,.25)' },
@@ -396,8 +407,8 @@ export class AlarmDashboardComponent implements OnInit, OnDestroy {
     return this.charts.memo('severityDonut', () => {
     return {
       chart: { type: 'donut', height: 240, fontFamily: 'inherit' },
-      labels: ['Critical', 'Normal'],
-      colors: ['#e03131', '#17b3a3'],
+      labels: [SEVERITY.critical.label, SEVERITY.noncritical.label],
+      colors: [SEVERITY.critical.color, SEVERITY.noncritical.color],
       plotOptions: { pie: { donut: { size: '62%' } } },
       dataLabels: { enabled: true, formatter: (v: number) => `${Math.round(v)}%` },
       legend: { show: false },

@@ -8,7 +8,9 @@ import { SocketService } from '../../../core/services/socket.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { ProductionChartComponent, HourlyReading } from './production-chart.component';
 import { ShiftTimelineComponent } from './shift-timeline.component';
-import { NeedleGaugeComponent, GaugeZone } from '../../../shared/needle-gauge/needle-gauge.component';
+import { SpindlePanelComponent } from './spindle-panel.component';
+import { MeterPanelComponent } from '../../../shared/meter-panel/meter-panel.component';
+import { MetricHelpComponent } from '../../../shared/metric-help/metric-help.component';
 import { CncMachineComponent } from '../../../shared/cnc-machine/cnc-machine.component';
 import { MatIconModule } from '@angular/material/icon';
 
@@ -32,7 +34,7 @@ export function durationSeconds(value: unknown): number | null {
 @Component({
   standalone: true,
   selector: 'app-live',
-  imports: [CommonModule, RouterModule, MatIconModule, ProductionChartComponent, NeedleGaugeComponent, ShiftTimelineComponent, CncMachineComponent],
+  imports: [CommonModule, RouterModule, MatIconModule, ProductionChartComponent, ShiftTimelineComponent, CncMachineComponent, SpindlePanelComponent, MeterPanelComponent, MetricHelpComponent],
   templateUrl: './live.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
@@ -58,6 +60,8 @@ export class LiveComponent implements OnInit, OnDestroy {
   liveMode = '';
   liveSpindleLoad: number | null = null;
   liveFeed: number | null = null;
+  /** When the live feed last brought load and feed (ms; 0 = not yet) — the spindle panel's "as of". */
+  liveAt = 0;
   livePartCount: number | null = null;
   alarmActive = false;
   /** Open alarms on this machine (code, text, since when), from the API; the socket carries only the flag. */
@@ -71,19 +75,12 @@ export class LiveComponent implements OnInit, OnDestroy {
   hourly: HourlyReading[] = [];
   hourlyLoading = false;
   hourlyError = false;
-  /* Spindle load on 0–150%: the load meter passes 100% on an overload.
-     Feed is the actual feed in mm/min; 0–6,000 holds almost all cutting
-     (90% of samples are under 2,500) — rapids pin the needle while the
-     number stays true. */
+  /* The readings called out around the machine. Spindle load passes 100%
+     on an overload; feed is the actual feed in mm/min, its bar drawn on
+     0–6,000, which holds almost all cutting. The spindle panel beside the
+     machine has the full story: units, when each was read, and the trend. */
   readonly FEED_SCALE = 6000;
-  readonly SPINDLE_ZONES: GaugeZone[] = [
-    { from: 80,  to: 100, color: 'var(--st-idle)' },    // high
-    { from: 100, to: 150, color: 'var(--st-alarm)' }    // overload
-  ];
-  readonly pctTick = (v: number) => `${v}%`;
-  readonly kTick = (v: number) => (v === 0 ? '0' : `${v / 1000}k`);
   readonly spindleText = (v: number | null) => (v === null ? '--' : `${Math.round(v)}%`);
-  readonly feedText = (v: number | null) => (v === null ? '--' : `${Math.round(v).toLocaleString('en-IN')} mm/min`);
   readonly number = reading;
 
   constructor(
@@ -143,7 +140,7 @@ export class LiveComponent implements OnInit, OnDestroy {
     this.shift = {}; this.quality = {}; this.power = {}; this.production = {};
     this.runTime = null; this.idleTime = null;
     this.liveStatus = 'UNKNOWN'; this.liveMode = '';
-    this.liveSpindleLoad = null; this.liveFeed = null; this.livePartCount = null;
+    this.liveSpindleLoad = null; this.liveFeed = null; this.liveAt = 0; this.livePartCount = null;
     this.alarmActive = false; this.activeAlarms = [];
     this.socketFields.clear();
     this.loading = true; this.loadError = false; this.lastUpdated = null;
@@ -203,8 +200,8 @@ export class LiveComponent implements OnInit, OnDestroy {
       if (data.machine_status !== undefined) this.liveStatus = this.normalizeStatus(data.machine_status);
       if (data.mode !== undefined) this.liveMode = data.mode || '';
       if (data.alarm !== undefined) this.alarmActive = this.isAlarm(data.alarm);
-      if (data.spindle_load !== undefined) this.liveSpindleLoad = reading(data.spindle_load);
-      if (data.feed_rate !== undefined) this.liveFeed = reading(data.feed_rate);
+      if (data.spindle_load !== undefined) { this.liveSpindleLoad = reading(data.spindle_load); this.liveAt = Date.now(); }
+      if (data.feed_rate !== undefined) { this.liveFeed = reading(data.feed_rate); this.liveAt = Date.now(); }
       if (data.energy !== undefined) this.power = { ...this.power, total_kwh: reading(data.energy) };
       this.cdr.markForCheck();
     });
@@ -252,13 +249,6 @@ export class LiveComponent implements OnInit, OnDestroy {
     return ({ RUNNING: 'run', IDLE: 'idle', ALARM: 'alarm' } as Record<string, string>)[status] || 'disc';
   }
   get displayStatus(): string { return this.alarmActive ? 'ALARM' : this.liveStatus; }
-  get spindleState(): { word: string; cls: string } {
-    const v = this.liveSpindleLoad;
-    if (v === null) return { word: 'Not reported', cls: 'text-gray-600 dark:text-gray-400' };
-    if (v > 100) return { word: 'Overload', cls: 'text-red-700 dark:text-red-400' };
-    if (v >= 80) return { word: 'High', cls: 'text-amber-700 dark:text-amber-400' };
-    return { word: 'Normal', cls: 'text-green-700 dark:text-green-400' };
-  }
   get target(): number | null { return reading(this.job?.target_qty); }
   get attainment(): number | null { return this.target && this.livePartCount !== null ? this.livePartCount / this.target * 100 : null; }
   get remaining(): number | null { return this.target && this.livePartCount !== null ? Math.max(0, this.target - this.livePartCount) : null; }
@@ -271,11 +261,11 @@ export class LiveComponent implements OnInit, OnDestroy {
     return accepted !== null && rejected !== null ? accepted + rejected : null;
   }
   get acceptedShare(): number { return this.qualityTotal ? Number(this.quality.accepted) / this.qualityTotal * 100 : 0; }
-  get oeeFactors(): { label: string; value: number | null; color: string }[] {
+  get oeeFactors(): { label: string; topic: string; value: number | null; color: string }[] {
     return [
-      { label: 'Availability', value: reading(this.oee?.availability), color: 'var(--chart-blue)' },
-      { label: 'Performance', value: reading(this.oee?.performance), color: 'var(--chart-violet)' },
-      { label: 'Quality', value: reading(this.oee?.quality), color: 'var(--chart-green)' }
+      { label: 'Availability', topic: 'availability', value: reading(this.oee?.availability), color: 'var(--chart-blue)' },
+      { label: 'Performance', topic: 'performance', value: reading(this.oee?.performance), color: 'var(--chart-violet)' },
+      { label: 'Quality', topic: 'quality', value: reading(this.oee?.quality), color: 'var(--chart-green)' }
     ];
   }
   boundedPercent(value: unknown): number { return Math.max(0, Math.min(100, reading(value) ?? 0)); }
