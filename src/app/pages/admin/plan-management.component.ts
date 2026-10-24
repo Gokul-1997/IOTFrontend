@@ -1,4 +1,4 @@
-import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { Component, OnInit, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
@@ -6,6 +6,7 @@ import { CompanyService } from '../../core/services/company.service';
 import { ToastService } from '../../core/services/toast.service';
 import { AuthService } from '../../core/services/auth.service';
 import { AdminTabsComponent } from './admin-tabs.component';
+import { ConfirmService } from '../../shared/confirm/confirm.service';
 
 /*
  * Plans — the catalogue a company is assigned from.
@@ -26,9 +27,37 @@ import { AdminTabsComponent } from './admin-tabs.component';
   templateUrl: './plan-management.component.html'
 })
 export class PlanManagementComponent implements OnInit {
+  /** "Are you sure?" in the app's own dialog, not the browser's confirm() box. */
+  private readonly confirm = inject(ConfirmService);
+
   plans: any[] = [];
   companies: any[] = [];
   loading = false;
+  plansLoaded = false;
+  loadError = '';
+  companiesLoaded = false;
+  searchQuery = '';
+  statusFilter = 'all';
+
+  get filteredPlans(): any[] {
+    const query = this.searchQuery.trim().toLowerCase();
+    return this.plans.filter(plan => {
+      const matchesSearch = !query || [plan.plan_name, plan.plan_code, plan.description]
+        .some(value => String(value || '').toLowerCase().includes(query));
+      const matchesStatus = this.statusFilter === 'all'
+        || (this.statusFilter === 'available' ? !!plan.is_active : !plan.is_active);
+      return matchesSearch && matchesStatus;
+    });
+  }
+
+  get availablePlans(): number { return this.plans.filter(plan => plan.is_active).length; }
+  get retiredPlans(): number { return this.plans.filter(plan => !plan.is_active).length; }
+  get assignedCompanies(): number { return this.companies.filter(company => company.plan_id != null).length; }
+
+  clearFilters() {
+    this.searchQuery = '';
+    this.statusFilter = 'all';
+  }
 
   showModal = false;
   editId: number | null = null;
@@ -55,10 +84,16 @@ export class PlanManagementComponent implements OnInit {
 
   loadPlans() {
     this.loading = true;
+    this.loadError = '';
     this.cdr.detectChanges();
     this.companyService.getPlans().subscribe({
-      next: res => { this.plans = res || []; this.loading = false; this.cdr.detectChanges(); },
-      error: () => { this.loading = false; this.cdr.detectChanges(); this.toast.error('Failed to load plans'); }
+      next: res => { this.plans = res || []; this.plansLoaded = true; this.loading = false; this.cdr.detectChanges(); },
+      error: () => {
+        this.loadError = 'Plans could not be loaded. Please try again.';
+        this.loading = false;
+        this.cdr.detectChanges();
+        this.toast.error('Failed to load plans');
+      }
     });
   }
 
@@ -66,7 +101,7 @@ export class PlanManagementComponent implements OnInit {
      not be retired without the admin knowing who it affects. */
   loadCompanies() {
     this.companyService.getCompanies().subscribe({
-      next: res => { this.companies = res || []; this.cdr.detectChanges(); },
+      next: res => { this.companies = res || []; this.companiesLoaded = true; this.cdr.detectChanges(); },
       error: () => { /* the count is decoration; the screen works without it */ }
     });
   }
@@ -158,15 +193,17 @@ export class PlanManagementComponent implements OnInit {
     });
   }
 
-  toggleActive(plan: any) {
+  async toggleActive(plan: any) {
     const inUse = this.companiesOn(plan.id);
     if (plan.is_active && inUse > 0) {
       /* Retiring a plan does not move anyone off it; their existing
          assignment keeps working. It only stops new assignments. */
-      const ok = confirm(
-        `${plan.plan_name} is assigned to ${inUse} company(ies).\n\n` +
-        `Retiring it does not change them — it only stops the plan being assigned again. Continue?`
-      );
+      const ok = await this.confirm.ask({
+        title: `Retire ${plan.plan_name}?`,
+        message: `It is assigned to ${inUse} ${inUse === 1 ? 'company' : 'companies'}. Retiring it does not change them — it only stops the plan being assigned again.`,
+        confirmText: 'Retire plan',
+        tone: 'primary'
+      });
       if (!ok) return;
     }
     this.companyService.updatePlan(plan.id, { is_active: !plan.is_active }).subscribe({

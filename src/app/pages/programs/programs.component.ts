@@ -1,533 +1,387 @@
-import { Component, OnInit, OnDestroy, ChangeDetectorRef } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, Injector, OnDestroy, OnInit, afterNextRender, inject } from '@angular/core';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ProgramService } from '../../core/services/program.service';
-import { MachinesService } from '../machines/machines.service';
-import { ToastService } from '../../core/services/toast.service';
+import { HttpEventType } from '@angular/common/http';
+import { Subject, Subscription, takeUntil } from 'rxjs';
+import { ProgramService, PtFile, PtFilter, PtGateway, PtMachine, PtPage } from '../../core/services/program.service';
 import { AuthService } from '../../core/services/auth.service';
-import { SocketService } from '../../core/services/socket.service';
-import { UiTabsDirective } from '../../shared/ui-tabs.directive';
-import { MatIconModule } from '@angular/material/icon';
+import { ToastService } from '../../core/services/toast.service';
+import { ConfirmService } from '../../shared/confirm/confirm.service';
+import { StateComponent } from '../../shared/state/state.component';
+import { SkeletonRowsComponent } from '../../shared/skeleton-rows.component';
+import { MexaPagerComponent } from '../../shared/mexa-pager/mexa-pager';
+import { takeLinkedRecord } from '../../shared/linked-record';
+import { controllerTypeLabel } from '../machines/controller-types';
 
+/** The server's limit (PROGRAM_MAX_MB); said before sending, so a big file is not uploaded for nothing. */
+const MAX_BYTES = 20 * 1024 * 1024;
+/** While the page is shown: gateway online/offline, programs moving along the line, a backup arriving. */
+const REFRESH_MS = 15_000;
+
+/** 1st, 2nd, 3rd, 4th … 11th, 12th, 13th, 21st */
+const ordinal = (n: number) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+
+/*
+ * Program Transfer, kept simple (21 Oct 2026, the user: "machine select,
+ * upload and download only — no company, no plant, no FTP or FANUC"):
+ *
+ *   choose a machine → upload programs (they wait in line; the gateway
+ *   sends them one at a time, oldest first), download any file, delete
+ *   one, ask the machine for a backup.
+ *
+ * The company has one gateway for all its machines, and S&T makes its token
+ * (22 Oct 2026: "super admin side … don't company side"); this page only
+ * says whether it is online. Forms open in the app's one dialog; "Are you
+ * sure?" is ConfirmService.
+ */
 @Component({
   selector: 'app-programs',
   standalone: true,
-  imports: [CommonModule, FormsModule, UiTabsDirective, MatIconModule],
-  templateUrl: './programs.component.html'
+  imports: [CommonModule, FormsModule, RouterLink, StateComponent, SkeletonRowsComponent, MexaPagerComponent],
+  templateUrl: './programs.component.html',
+  styleUrl: './programs.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class ProgramsComponent implements OnInit, OnDestroy {
-  tab: 'programs' | 'history' = 'programs';
+  private readonly programs = inject(ProgramService);
+  private readonly auth = inject(AuthService);
+  private readonly toast = inject(ToastService);
+  private readonly confirm = inject(ConfirmService);
+  private readonly cdr = inject(ChangeDetectorRef);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
 
-  programs: any[] = [];
-  transfers: any[] = [];
-  machines: any[] = [];
-  total = 0;
-  transfersTotal = 0;
-  loading = false;
-  page = 1;
-  limit = 10;
-  search = '';
+  /** What a notification opened (?machine_id=&file_id=): that machine, its file marked. */
+  private linkedMachineId: number | null = null;
+  linkedFileId: number | null = null;
 
-  /* ── controller side ── */
+  readonly maxMb = MAX_BYTES / 1048576;
+
+  /** The company's gateway (null: S&T has not made its token yet). */
+  gateway: PtGateway | null = null;
+  machines: PtMachine[] = [];
   selectedMachineId: number | null = null;
-  machineFiles: any[] = [];
-  machineSearch = '';
+  loadingMachines = true;
+  machinesError = '';
+
+  files: PtFile[] = [];
+  filter: PtFilter = '';
+  page = 1;
+  limit = 20;
+  pagination: PtPage = { page: 1, limit: 20, total: 0, totalPages: 1 };
   loadingFiles = false;
-  /** null = not checked yet */
-  machineOnline: boolean | null = null;
-  checkingStatus = false;
-  fetchingFile: string | null = null;
+  filesError = '';
 
-  /* ── selection (server side) ── */
-  selectedProgramIds = new Set<number>();
-
-  /* ── upload form ── */
   showUpload = false;
   uploadFile: File | null = null;
-  uploadName = '';
-  uploadDescription = '';
   uploading = false;
+  uploadProgress: number | null = null;
+  uploadError = '';
 
-  /* ── transfer ── */
-  transferring = false;
-  /** transfer_id → { file_name, percent, direction } */
-  progress = new Map<number, any>();
-  /** set when the controller already holds one of the files */
-  /* `unverified` distinguishes "the controller told us this file is there"
-     from "the controller cannot answer either probe". Both need the same
-     confirmation, but claiming a file exists when we could not check is a
-     lie the operator would rightly stop trusting. */
-  overwritePrompt: {
-    programIds: number[]; machineIds: number[]; names: string[]; unverified: boolean;
-  } | null = null;
+  requestingBackup = false;
 
-  /* ── supervisor authorisation ──
-     Sending to a controller needs a one-time code from the supervisor
-     assigned to that machine. The modal has two phases: pick a supervisor
-     (only when the machine has more than one), then enter their code. */
-  authPrompt: {
-    machineId: number;
-    machineSerial: string;
-    choices: any[] | null;
-    authorizationId: number | null;
-    supervisorName: string;
-    sentTo: string;
-    expiresAt: string;
-    code: string;
-    busy: boolean;
-    error: string;
-  } | null = null;
+  private readonly destroy$ = new Subject<void>();
+  private machinesRequest?: Subscription;
+  private filesRequest?: Subscription;
+  private timer?: ReturnType<typeof setInterval>;
+  private readonly onVisibility = () => { if (!document.hidden) this.loadMachines(true); };
 
-  /** Held only between a verified code and the end of that send — including
-   *  the overwrite retry, which re-posts the batch and would otherwise ask
-   *  the supervisor to type the code a second time. Cleared once the
-   *  transfer finishes, so a later send needs fresh authorisation. */
-  private activeAuth: { authorization_id: number; code: string; machineId: number } | null = null;
-
-  private statusTimer: any = null;
-
-  constructor(
-    private programService: ProgramService,
-    private machinesService: MachinesService,
-    private toast: ToastService,
-    private socket: SocketService,
-    private cdr: ChangeDetectorRef,
-    private auth: AuthService
-  ) {}
-
-  /* Each action shows only when the role holds it and the company was
-     granted it — what the API checks. Before, every button showed to
-     everyone who could open the page, and pressing one the role lacked (a
-     SETTER sending to a machine, say) answered "Permission denied". */
-  get canUpload():   boolean { return this.auth.hasAction('programs', 'upload'); }
-  get canTransfer(): boolean { return this.auth.hasAction('programs', 'transfer'); }
-  get canFetch():    boolean { return this.auth.hasAction('programs', 'fetch'); }
-  get canDelete():   boolean { return this.auth.hasAction('programs', 'delete'); }
+  get canUpload() { return this.auth.hasAction('programs', 'upload') && this.auth.hasAction('programs', 'transfer'); }
 
   /**
-   * The app runs zoneless (Angular 21, no zone.js), so an HTTP response or a
-   * socket event updating a field schedules nothing on its own — the view
-   * only refreshed when the user happened to click something else. That left
-   * the machine dropdown and the program list rendering empty on load.
-   * Every async callback here has to say it changed something.
+   * Why there is no Upload button, said where it would be — it simply was not
+   * there, and nobody could tell why (22 Oct 2026). Uploading needs Program
+   * Transfer's "Upload to library" and "Send to machine": the role must hold
+   * both and the company must have been given both (as the API checks).
    */
-  private touch() { this.cdr.markForCheck(); }
+  get uploadBlockedReason(): string {
+    if (this.canUpload) return '';
+    const keys = ['page:programs:upload', 'page:programs:transfer'];
+    const granted = this.auth.getCompanyPermissions();
+    const companyLacks = granted.length > 0 && keys.some(k => !granted.includes(k));
+    /* A company's access is set from the platform's own login, the S&T Super
+       Admin — not from the company's admin, whatever the company is called
+       (one is "S AND T"): name both, so it is clear which login to use. */
+    const company = this.auth.getUser()?.company_name || 'this company';
+    return companyLacks || this.auth.isCompanyAdmin()
+      ? `Uploading is not switched on for ${company}. Sign in as the S&T Super Admin → Companies → Manage Access → ${company} → Program Transfer, and tick "Upload to library" and "Send to machine".`
+      : 'Your role cannot upload programs. Your company admin can tick Program Transfer → "Upload to library" and "Send to machine" for your role under Roles & Permissions.';
+  }
+  get canBackup() { return this.auth.hasAction('programs', 'fetch'); }
+  /** Who may open the Machines page, where a wrong program path, IP or controller is put right. */
+  get canOpenMachines() { return this.auth.hasPermission('page:machines'); }
+  /** "Fanuc", "Mitsubishi" — or '' when not set. */
+  typeLabel(value: string | null | undefined): string { return controllerTypeLabel(value); }
+  get canDelete() { return this.auth.hasAction('programs', 'delete'); }
+  get selectedMachine(): PtMachine | null { return this.machines.find(m => m.id === this.selectedMachineId) || null; }
 
-  ngOnInit() {
-    this.load();
-    this.machinesService.getMachines({ page: 1, limit: 1000 }).subscribe({
-      next: res => { this.machines = (res.data || []).filter((m: any) => m.is_active); this.touch(); }
-    });
-
-    this.socket.onTransferProgress(p => {
-      this.progress.set(p.transfer_id, p);
-      this.touch();
-      // drop the bar shortly after it completes so the list settles
-      if (p.percent === 100) {
-        setTimeout(() => { this.progress.delete(p.transfer_id); this.touch(); }, 1500);
-      }
-    });
+  ngOnInit(): void {
+    const linked = takeLinkedRecord(this.route, this.router, ['machine_id', 'file_id']);
+    this.linkedMachineId = linked.machine_id ?? null;
+    this.linkedFileId = linked.file_id ?? null;
+    this.loadMachines();
+    document.addEventListener('visibilitychange', this.onVisibility);
+    this.timer = setInterval(() => { if (!document.hidden) this.loadMachines(true); }, REFRESH_MS);
   }
 
-  ngOnDestroy() {
-    this.socket.offTransferProgress();
-    if (this.statusTimer) clearInterval(this.statusTimer);
+  ngOnDestroy(): void {
+    document.removeEventListener('visibilitychange', this.onVisibility);
+    if (this.timer) clearInterval(this.timer);
+    this.destroy$.next();
+    this.destroy$.complete();
   }
 
-  /* ─────────────── server-side library ─────────────── */
+  /* ── machines ── */
 
-  load() {
-    this.loading = true;
-    this.programService.getPrograms({ page: this.page, limit: this.limit, search: this.search }).subscribe({
-      next: res => { this.programs = res.data || []; this.total = res.total || 0; this.loading = false; this.touch(); },
-      error: () => { this.loading = false; this.touch(); }
-    });
-  }
-
-  loadTransfers() {
-    this.loading = true;
-    this.programService.getTransfers({ page: this.page, limit: this.limit }).subscribe({
-      next: res => { this.transfers = res.data || []; this.transfersTotal = res.total || 0; this.loading = false; this.touch(); },
-      error: () => { this.loading = false; this.touch(); }
-    });
-  }
-
-  switchTab(tab: 'programs' | 'history') {
-    this.tab = tab;
-    this.page = 1;
-    tab === 'programs' ? this.load() : this.loadTransfers();
-  }
-
-  /* ─────────────── selection ─────────────── */
-
-  toggleProgram(id: number) {
-    this.selectedProgramIds.has(id)
-      ? this.selectedProgramIds.delete(id)
-      : this.selectedProgramIds.add(id);
-  }
-
-  isSelected(id: number) { return this.selectedProgramIds.has(id); }
-
-  get allSelected(): boolean {
-    return this.programs.length > 0 && this.programs.every(p => this.selectedProgramIds.has(p.id));
-  }
-
-  toggleAll() {
-    if (this.allSelected) this.programs.forEach(p => this.selectedProgramIds.delete(p.id));
-    else this.programs.forEach(p => this.selectedProgramIds.add(p.id));
-  }
-
-  get selectedCount() { return this.selectedProgramIds.size; }
-
-  /* ─────────────── controller side ─────────────── */
-
-  onMachineChange() {
-    this.machineFiles = [];
-    this.machineOnline = null;
-    if (this.statusTimer) { clearInterval(this.statusTimer); this.statusTimer = null; }
-    if (!this.selectedMachineId) return;
-
-    this.checkStatus();
-    this.loadMachineFiles();
-    // keep the connection indicator honest while the page is open
-    this.statusTimer = setInterval(() => this.checkStatus(), 30_000);
-  }
-
-  checkStatus() {
-    if (!this.selectedMachineId) return;
-    this.checkingStatus = true;
-    this.programService.getMachineStatus(this.selectedMachineId).subscribe({
-      next: res => { this.machineOnline = !!res.data?.online; this.checkingStatus = false; this.touch(); },
-      error: () => { this.machineOnline = false; this.checkingStatus = false; this.touch(); }
-    });
-  }
-
-  loadMachineFiles() {
-    if (!this.selectedMachineId) return;
-    this.loadingFiles = true;
-    this.programService.getMachineFiles(this.selectedMachineId, this.machineSearch).subscribe({
-      next: res => { this.machineFiles = res.data || []; this.loadingFiles = false; this.touch(); },
-      error: err => {
-        this.machineFiles = [];
-        this.loadingFiles = false;
-        this.touch();
-        this.toast.error(err.error?.message || 'Could not read files from the controller');
-      }
-    });
-  }
-
-  /** Pull a file off the controller into the server library. */
-  fetchFile(f: any) {
-    if (!this.selectedMachineId) return;
-    this.fetchingFile = f.name;
-    this.programService.fetchFromMachine(this.selectedMachineId, f.name).subscribe({
-      next: () => {
-        this.fetchingFile = null;
-        this.toast.success(`"${f.name}" retrieved from machine`);
-        this.load();
-      },
-      error: err => {
-        this.fetchingFile = null;
-        this.touch();
-        this.toast.error(err.error?.message || 'Download from machine failed');
-      }
-    });
-  }
-
-  /* ─────────────── transfers ─────────────── */
-
-  /** Send every selected program to the selected machine. */
-  sendSelected(overwrite = false) {
-    if (!this.selectedMachineId) { this.toast.error('Select a machine first'); return; }
-    if (this.selectedCount === 0) { this.toast.error('Select at least one program'); return; }
-
-    const programIds = Array.from(this.selectedProgramIds);
-    const machineIds = [this.selectedMachineId];
-
-    // Nothing reaches the controller until the machine's supervisor has
-    // signed this send off.
-    if (!this.activeAuth || this.activeAuth.machineId !== this.selectedMachineId) {
-      this.openAuthPrompt();
-      return;
-    }
-    const auth = { authorization_id: this.activeAuth.authorization_id, code: this.activeAuth.code };
-
-    this.transferring = true;
-    this.programService.transferBatch(programIds, machineIds, overwrite, auth).subscribe({
+  /** quiet: a background refresh — no spinner, no error banner, and it notices a backup arriving. */
+  loadMachines(quiet = false): void {
+    if (quiet && (this.machinesRequest && !this.machinesRequest.closed)) return;
+    const before = this.selectedMachine;
+    if (!quiet) { this.loadingMachines = true; this.machinesError = ''; }
+    this.machinesRequest = this.programs.getMachines().pipe(takeUntil(this.destroy$)).subscribe({
       next: res => {
-        this.transferring = false;
-        this.overwritePrompt = null;
-        this.touch();
-
-        const results = res.data?.results || [];
-
-        // A rejected code comes back per row, not as an HTTP error, because
-        // the batch reports every combination individually.
-        const denied = results.filter((r: any) => r.status === 'APPROVAL_REQUIRED');
-        if (denied.length) {
-          this.activeAuth = null;
-          if (this.authPrompt) {
-            this.authPrompt.busy = false;
-            this.authPrompt.code = '';
-            this.authPrompt.error = denied[0].message || 'That code was not accepted.';
-            this.touch();
-          } else {
-            this.toast.error(denied[0].message || 'Supervisor authorisation required');
-          }
-          return;
+        this.machines = res.data || [];
+        this.gateway = res.gateway ?? null;
+        this.loadingMachines = false;
+        if (!this.selectedMachine) {
+          // the machine a notification is about, else the first
+          const linked = this.machines.find(m => m.id === this.linkedMachineId);
+          this.selectedMachineId = linked?.id ?? this.machines[0]?.id ?? null;
+          this.changeMachine();
+        } else if (quiet && before) {
+          this.noticeChanges(before, this.selectedMachine!);
         }
-
-        const unassigned = results.filter((r: any) => r.status === 'NO_SUPERVISOR');
-        if (unassigned.length) {
-          this.closeAuthPrompt();
-          this.toast.error(unassigned[0].message || 'No supervisor is assigned to this machine');
-          return;
-        }
-
-        // The old program could not be read back, so nothing was sent. Say
-        // that plainly — the machine is untouched, and an operator who
-        // thinks a half-transfer happened will go and check the panel.
-        const backupFailed = results.filter((r: any) => r.status === 'BACKUP_FAILED');
-        if (backupFailed.length) {
-          this.closeAuthPrompt();
-          this.toast.error(backupFailed[0].message ||
-            'The program on the machine could not be backed up, so nothing was sent.');
-          return;
-        }
-
-        // The machine is mid-transfer for someone else. Retrying is the fix,
-        // so say that rather than reporting a failure the operator would
-        // reasonably read as a broken machine.
-        const busy = results.filter((r: any) => r.status === 'BUSY');
-        if (busy.length) {
-          this.closeAuthPrompt();
-          this.toast.error(busy[0].message || 'That machine is busy with another transfer');
-          return;
-        }
-
-        // Missing IP or a program directory that is not on the controller —
-        // an admin fixes this in the machine form; retrying never will.
-        const misconfigured = results.filter((r: any) => r.status === 'NOT_CONFIGURED');
-        if (misconfigured.length) {
-          this.closeAuthPrompt();
-          this.toast.error(misconfigured[0].message || 'This machine’s FTP details are incomplete');
-          return;
-        }
-
-        const existing = results.filter((r: any) => r.status === 'EXISTS');
-        if (existing.length) {
-          // ask once, then resend the whole batch with overwrite — the same
-          // authorisation carries over, so no second code is needed
-          this.authPrompt = null;
-          this.overwritePrompt = {
-            programIds, machineIds,
-            names: existing.map((r: any) => r.program_name),
-            unverified: existing.every((r: any) => r.code === 'EXISTENCE_UNKNOWN')
-          };
-          return;
-        }
-
-        this.closeAuthPrompt();
-        this.activeAuth = null;
-
-        if (res.data?.failed) {
-          this.toast.error(`${res.data.failed} of ${res.data.total} transfers failed`);
-        } else {
-          // Naming the backup in the success message is what makes the
-          // guarantee real to the operator — otherwise it is a promise in a
-          // dialog they have already dismissed.
-          const backups = results.filter((r: any) => r.backup).length;
-          this.toast.success(
-            backups
-              ? `Transfer complete. ${backups === 1 ? 'The program it replaced was' : backups + ' replaced programs were'} saved under Backups.`
-              : (res.message || 'Transfer complete')
-          );
-        }
-
-        this.selectedProgramIds.clear();
-        this.loadMachineFiles();
+        this.cdr.markForCheck();
       },
       error: err => {
-        this.transferring = false;
-        this.activeAuth = null;
-        this.closeAuthPrompt();
-        this.touch();
-        this.toast.error(err.error?.message || 'Transfer failed');
+        this.loadingMachines = false;
+        if (!quiet) this.machinesError = err?.error?.message || 'Could not load the machines.';
+        this.cdr.markForCheck();
       }
     });
   }
 
-  confirmOverwrite() {
-    if (!this.overwritePrompt) return;
-    this.sendSelected(true);
+  /** What the gateway did since the last look — a backup, a program taken or refused, the line moving: say so and show it. */
+  private noticeChanges(before: PtMachine, now: PtMachine): void {
+    const backupArrived = now.last_backup && now.last_backup.id !== before.last_backup?.id;
+    if (backupArrived && before.backup_request) this.toast.success(`Backup received from ${now.machine_serial_no}`);
+    if (!backupArrived && before.backup_request && now.backup_failure && !now.backup_request) {
+      this.toast.error(`${now.machine_serial_no} could not send a backup: ${now.backup_failure.message}`);
+    }
+    const report = now.last_report;
+    const reported = !!report && (report.id !== before.last_report?.id || report.delivery_status !== before.last_report?.delivery_status);
+    if (reported && report!.delivery_status === 'DONE') this.toast.success(`${report!.program_name} is on ${now.machine_serial_no}`);
+    if (reported && report!.delivery_status === 'FAILED') {
+      this.toast.error(`${now.machine_serial_no} could not use ${report!.program_name}: ${report!.delivery_message}`);
+    }
+    if (backupArrived || reported || now.next?.id !== before.next?.id || now.waiting !== before.waiting) this.loadFiles();
   }
 
-  cancelOverwrite() {
-    this.overwritePrompt = null;
-    // The supervisor authorised a send that is no longer happening.
-    this.activeAuth = null;
+  changeMachine(): void {
+    this.page = 1;
+    this.files = [];
+    this.loadFiles();
   }
 
-  /* ─────────────── supervisor authorisation ─────────────── */
-
-  /** Open the modal and ask the backend to send a code. */
-  openAuthPrompt() {
-    if (!this.selectedMachineId) return;
-    this.authPrompt = {
-      machineId: this.selectedMachineId,
-      machineSerial: this.selectedMachine?.machine_serial_no || 'this machine',
-      choices: null,
-      authorizationId: null,
-      supervisorName: '',
-      sentTo: '',
-      expiresAt: '',
-      code: '',
-      busy: true,
-      error: ''
-    };
-    this.requestCode();
+  /** The company's one gateway, for every machine. */
+  gatewayState(g = this.gateway): 'online' | 'offline' | 'none' {
+    return !g ? 'none' : g.online ? 'online' : 'offline';
   }
 
-  /** Ask for a code, optionally naming which supervisor should receive it. */
-  requestCode(supervisorId?: number) {
-    if (!this.authPrompt) return;
-    const prompt = this.authPrompt;
-    prompt.busy = true;
-    prompt.error = '';
+  gatewayLabel(g = this.gateway): string {
+    if (!g) return 'No gateway yet — S&T sets it up';
+    if (g.online) return 'Gateway online';
+    return g.last_seen_at ? `Gateway offline · last seen ${this.ago(g.last_seen_at)}` : 'Gateway has not connected yet';
+  }
 
-    this.programService
-      .requestAuthorization(prompt.machineId, Array.from(this.selectedProgramIds), supervisorId)
-      .subscribe({
+  /* ── files ── */
+
+  loadFiles(): void {
+    const machine = this.selectedMachine;
+    this.filesRequest?.unsubscribe();
+    if (!machine) { this.files = []; this.loadingFiles = false; return; }
+    this.loadingFiles = true;
+    this.filesError = '';
+    this.filesRequest = this.programs.getFiles(machine.id, this.filter, this.page, this.limit)
+      .pipe(takeUntil(this.destroy$)).subscribe({
         next: res => {
-          const d = res.data || {};
-          prompt.busy = false;
-          prompt.choices = null;
-          prompt.authorizationId = d.authorization_id;
-          prompt.supervisorName = d.supervisor?.username || '';
-          prompt.sentTo = d.supervisor?.sent_to || '';
-          prompt.expiresAt = d.expires_at;
-          prompt.code = '';
-          this.touch();
+          this.files = res.data || [];
+          this.pagination = res.pagination || { page: this.page, limit: this.limit, total: this.files.length, totalPages: 1 };
+          this.loadingFiles = false;
+          this.cdr.markForCheck();
+          this.showLinkedFile();
         },
         error: err => {
-          const code = err.error?.code;
-          prompt.busy = false;
-
-          // Several supervisors cover this machine — ask which one is here.
-          if (code === 'SUPERVISOR_REQUIRED') {
-            prompt.choices = err.error?.supervisors || [];
-            this.touch();
-            return;
-          }
-
-          // Nobody can authorise this machine: an administrator has to fix
-          // that, so close the modal rather than leaving a dead-end open.
-          this.closeAuthPrompt();
-          this.touch();
-          this.toast.error(err.error?.message || 'Could not request an authorisation code');
+          this.files = [];
+          this.loadingFiles = false;
+          this.filesError = err?.error?.message || 'Could not load the files.';
+          this.cdr.markForCheck();
         }
       });
   }
 
-  /** Supervisor has entered their code — run the transfer with it. */
-  confirmAuthorization() {
-    const prompt = this.authPrompt;
-    if (!prompt || !prompt.authorizationId) return;
-    const code = (prompt.code || '').trim();
-    if (!code) { prompt.error = 'Enter the code sent to the supervisor.'; return; }
-
-    this.activeAuth = {
-      authorization_id: prompt.authorizationId,
-      code,
-      machineId: prompt.machineId
-    };
-    prompt.busy = true;
-    prompt.error = '';
-    this.sendSelected(false);
+  /** The file a notification opened, on screen: scrolled to and focused (it is marked in the table). */
+  private showLinkedFile(): void {
+    const id = this.linkedFileId;
+    if (!id || !this.files.some(f => f.id === id)) return;
+    afterNextRender(() => {
+      const row = document.getElementById(`pt-file-${id}`);
+      row?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      row?.focus({ preventScroll: true });
+    }, { injector: this.injector });
   }
 
-  closeAuthPrompt() { this.authPrompt = null; }
+  setFilter(filter: PtFilter): void { this.filter = filter; this.page = 1; this.loadFiles(); }
+  goToPage(page: number): void { this.page = page; this.loadFiles(); }
+  setLimit(limit: number): void { this.limit = limit; this.page = 1; this.loadFiles(); }
 
-  cancelAuthorization() {
-    this.closeAuthPrompt();
-    this.activeAuth = null;
+  kindLabel(f: Pick<PtFile, 'kind'>): string { return f.kind === 'NEW' ? 'Uploaded' : 'Backup'; }
+
+  /** An upload's state: its place in the machine's line, or what the gateway reported. */
+  deliveryLabel(f: Pick<PtFile, 'delivery_status' | 'queue_position' | 'sent_to_gateway_at'>): string {
+    if (f.delivery_status === 'DONE') return 'On the machine';
+    if (f.delivery_status === 'FAILED') return 'Refused by machine';
+    if (f.delivery_status === 'SKIPPED') return 'Not sent';
+    // downloaded by the gateway, which has not reported yet
+    if (f.queue_position === 1 && f.sent_to_gateway_at) return 'With the gateway';
+    if (f.queue_position === 1) return 'Next to send';
+    return f.queue_position ? `Waiting · ${ordinal(f.queue_position)} in line` : 'Waiting';
   }
 
-  /* ─────────────── misc ─────────────── */
-
-  onFileSelected(event: any) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    this.uploadFile = file;
-    if (!this.uploadName) this.uploadName = file.name;
+  deliveryClass(f: Pick<PtFile, 'delivery_status' | 'queue_position'>): string {
+    return f.delivery_status === 'DONE' ? 'mexa-badge-good' : f.delivery_status === 'FAILED' ? 'mexa-badge-bad'
+      : !f.delivery_status && f.queue_position === 1 ? 'mexa-badge-info' : 'mexa-badge-neutral';
   }
 
-  upload() {
-    if (!this.uploadFile) { this.toast.error('Please choose a program file'); return; }
-    this.uploading = true;
-    this.programService.upload(this.uploadFile, this.uploadName, this.uploadDescription).subscribe({
-      next: () => {
-        this.uploading = false;
-        this.showUpload = false;
-        this.touch();
-        this.uploadFile = null;
-        this.uploadName = '';
-        this.uploadDescription = '';
-        this.toast.success('Program uploaded');
-        this.load();
-      },
-      error: err => {
-        this.uploading = false;
-        this.touch();
-        this.toast.error(err.error?.message || 'Upload failed');
-      }
-    });
-  }
-
-  deleteProgram(p: any) {
-    if (!confirm(`Delete program "${p.name}"?`)) return;
-    this.programService.delete(p.id).subscribe({
-      next: () => { this.toast.success('Program deleted'); this.selectedProgramIds.delete(p.id); this.load(); },
-      error: err => { this.touch(); this.toast.error(err.error?.message || 'Delete failed'); }
-    });
-  }
-
-  download(p: any) {
-    this.programService.download(p.id).subscribe({
+  download(file: { id: number; program_name: string }): void {
+    this.programs.download(file.id).pipe(takeUntil(this.destroy$)).subscribe({
       next: blob => {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = p.file_name;
+        a.download = file.program_name;
         a.click();
         URL.revokeObjectURL(url);
       },
-      error: () => this.toast.error('Download failed')
+      error: () => this.toast.error(`Could not download ${file.program_name}`)
     });
   }
 
-  fileSize(bytes: number): string {
-    if (bytes == null) return '--';
+  async deleteFile(file: PtFile): Promise<void> {
+    const machine = this.selectedMachine?.machine_serial_no || 'the machine';
+    const waiting = file.kind === 'NEW' && !file.delivery_status;
+    const yes = await this.confirm.ask({
+      title: `Delete ${file.program_name}?`,
+      message: waiting
+        ? `It is taken out of ${machine}'s line and never sent to the machine.`
+        : `This ${file.kind === 'NEW' ? 'upload' : 'backup'} of ${machine} is removed from the server.`,
+      confirmText: 'Delete',
+      icon: 'delete_forever'
+    });
+    if (!yes) return;
+    this.programs.remove(file.id).pipe(takeUntil(this.destroy$)).subscribe({
+      next: () => { this.toast.success(`${file.program_name} deleted`); this.loadFiles(); this.loadMachines(true); },
+      error: err => this.toast.error(err?.error?.message || `Could not delete ${file.program_name}`)
+    });
+  }
+
+  /* ── upload ── */
+
+  openUpload(): void {
+    this.uploadFile = null;
+    this.uploadError = '';
+    this.uploadProgress = null;
+    this.showUpload = true;
+  }
+
+  closeUpload(): void {
+    if (this.uploading) return;
+    this.showUpload = false;
+  }
+
+  onFileSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    this.uploadFile = input.files?.[0] || null;
+    this.uploadError = !this.uploadFile ? ''
+      : !this.uploadFile.size ? 'This file is empty.'
+      : this.uploadFile.size > MAX_BYTES ? `This file is larger than ${this.maxMb} MB.` : '';
+  }
+
+  upload(): void {
+    const machine = this.selectedMachine;
+    if (!machine || this.uploading) return;
+    if (!this.uploadFile) { this.uploadError = 'Choose the program file.'; return; }
+    if (this.uploadError) return;
+    const file = this.uploadFile;
+    this.uploading = true;
+    this.uploadProgress = 0;
+    this.programs.upload(machine.id, file).pipe(takeUntil(this.destroy$)).subscribe({
+      next: event => {
+        if (event.type === HttpEventType.UploadProgress && event.total) {
+          this.uploadProgress = Math.round((event.loaded / event.total) * 100);
+        } else if (event.type === HttpEventType.Response) {
+          this.uploading = false;
+          this.showUpload = false;
+          const name = event.body?.data?.program_name || file.name;
+          const place = event.body?.data?.queue_position;
+          this.toast.success(place === 1 ? `${name} is next to send to ${machine.machine_serial_no}`
+            : place ? `${name} is ${ordinal(place)} in line for ${machine.machine_serial_no}` : `${name} uploaded for ${machine.machine_serial_no}`);
+          this.page = 1;
+          this.loadFiles();
+          this.loadMachines(true);
+        }
+        this.cdr.markForCheck();
+      },
+      error: err => {
+        this.uploading = false;
+        this.uploadProgress = null;
+        this.uploadError = err?.error?.message || 'Could not upload the file. Try again.';
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  /* ── backup ── */
+
+  requestBackup(): void {
+    const machine = this.selectedMachine;
+    if (!machine || this.requestingBackup) return;
+    this.requestingBackup = true;
+    this.programs.requestBackup(machine.id).pipe(takeUntil(this.destroy$)).subscribe({
+      next: res => {
+        this.requestingBackup = false;
+        machine.backup_request = { id: res.data.id, requested_at: res.data.requested_at };
+        this.toast.success(res.data.created
+          ? `Backup asked for. ${machine.machine_serial_no}'s gateway sends it on its next check.`
+          : 'A backup is already asked for — waiting for the gateway.');
+        this.cdr.markForCheck();
+      },
+      error: err => {
+        this.requestingBackup = false;
+        this.toast.error(err?.error?.message || 'Could not ask for a backup');
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  /* ── formatting ── */
+
+  size(bytes: number): string {
     if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / 1048576).toFixed(1)} MB`;
   }
 
-  get activeProgress(): any[] {
-    return Array.from(this.progress.values());
+  ago(iso: string): string {
+    const minutes = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+    if (minutes < 1) return 'just now';
+    if (minutes < 60) return `${minutes} min ago`;
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return `${hours} h ago`;
+    return `${Math.round(hours / 24)} days ago`;
   }
 
-  get selectedMachine(): any {
-    return this.machines.find(m => m.id === this.selectedMachineId) || null;
-  }
-
-  get totalPages(): number {
-    const t = this.tab === 'programs' ? this.total : this.transfersTotal;
-    return Math.max(1, Math.ceil(t / this.limit));
-  }
-
-  changePage(delta: number) {
-    this.page += delta;
-    this.tab === 'programs' ? this.load() : this.loadTransfers();
-  }
+  trackFile = (_: number, f: PtFile) => f.id;
 }

@@ -14,12 +14,17 @@
         <a *ngFor="let child of menu.children" [routerLink]="child.path" routerLinkActive="active" [routerLinkActiveOptions]="{exact:true}" ariaCurrentWhenActive="page" [attr.data-to]="keyOf(child.path)" (click)="closeMenu()"><mat-icon aria-hidden="true">{{ child.icon || 'chevron_right' }}</mat-icon><span>{{ child.label }}<small *ngIf="child.hint" aria-hidden="true">{{ child.hint }}</small></span></a>
       </div>
     </div>
+    <!-- on a phone the drawer also holds the person's own pages; Settings has light/dark and, for an admin, Users and Roles -->
+    <div *ngIf="isMobileMenuOpen" id="mobile-menu" class="tx-nav-account" role="group" aria-label="Your account">
+      <a routerLink="/profile" (click)="toggleMobileMenu()"><mat-icon aria-hidden="true">person</mat-icon>My Profile</a>
+      <a routerLink="/settings" (click)="toggleMobileMenu()"><mat-icon aria-hidden="true">tune</mat-icon>Settings</a>
+      <a *ngIf="!isSntSuper" routerLink="/notifications" (click)="toggleMobileMenu()"><mat-icon aria-hidden="true">notifications</mat-icon>Notifications</a>
+    </div>
   </nav>
 
   <div class="tx-tools">
     <button type="button" class="tx-jump" aria-haspopup="dialog" [attr.aria-label]="'Go to a page (' + shortcut + ')'" (click)="openPalette()"><mat-icon aria-hidden="true">travel_explore</mat-icon><span class="tx-jump-text" aria-hidden="true">Jump to…</span><kbd aria-hidden="true">{{ shortcut }}</kbd></button>
     <span class="tx-live" [class.on]="socket.connected()" [title]="socket.connected() ? 'Receiving live data from the machines' : 'Live data is reconnecting; pages still refresh every 30 seconds'"><i aria-hidden="true"></i>{{ socket.connected() ? 'Live' : 'Offline' }}</span>
-    <button type="button" class="tx-iconbtn ghost" [attr.aria-pressed]="theme.isDark()" [attr.aria-label]="theme.isDark() ? 'Switch to light theme' : 'Switch to dark theme'" (click)="toggleTheme()"><mat-icon aria-hidden="true">{{ theme.isDark() ? 'light_mode' : 'dark_mode' }}</mat-icon></button>
     <!-- S&T belongs to no company and is sent no notifications -->
     <app-notification-bell *ngIf="!isSntSuper"></app-notification-bell>
     <div class="tx-nav-item user-menu-wrap">
@@ -29,14 +34,13 @@
         <hr>
         <a routerLink="/profile" data-to="profile" (click)="closeUserMenu()"><mat-icon aria-hidden="true">person</mat-icon>My Profile</a>
         <!-- Settings holds notification choices; S&T gets no notifications -->
-        <a *ngIf="!isSntSuper" routerLink="/settings" data-to="settings" (click)="closeUserMenu()"><mat-icon aria-hidden="true">tune</mat-icon>Settings</a>
-        <a routerLink="/security/2fa" data-to="security" (click)="closeUserMenu()"><mat-icon aria-hidden="true">lock</mat-icon>Security (2-step sign-in)</a>
+        <a routerLink="/settings" data-to="settings" (click)="closeUserMenu()"><mat-icon aria-hidden="true">tune</mat-icon>Settings</a>
         <a *ngIf="!isSntSuper" routerLink="/notifications" data-to="notifications" (click)="closeUserMenu()"><mat-icon aria-hidden="true">notifications</mat-icon>Notifications</a>
         <hr>
         <button type="button" class="signout" (click)="logout()"><mat-icon aria-hidden="true">logout</mat-icon>Sign out</button>
       </div>
     </div>
-    <button type="button" id="gokul-menu-toggle" class="tx-iconbtn ghost tx-burger mobile-toggle" [attr.aria-label]="isMobileMenuOpen ? 'Close navigation' : 'Open navigation'" [attr.aria-expanded]="isMobileMenuOpen" aria-controls="gokul-navigation" (click)="toggleMobileMenu()"><mat-icon aria-hidden="true">{{ isMobileMenuOpen ? 'close' : 'menu' }}</mat-icon></button>
+    <button type="button" id="gokul-menu-toggle" class="tx-iconbtn ghost tx-burger mobile-toggle" [attr.aria-label]="isMobileMenuOpen ? 'Close menu' : 'Open menu'" [attr.aria-expanded]="isMobileMenuOpen" aria-controls="gokul-navigation" (click)="toggleMobileMenu()"><mat-icon aria-hidden="true">{{ isMobileMenuOpen ? 'close' : 'menu' }}</mat-icon></button>
   </div>
 </header>
 

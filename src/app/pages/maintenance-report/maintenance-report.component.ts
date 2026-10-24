@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { NgApexchartsModule } from 'ng-apexcharts';
-import { Subject, takeUntil, catchError, of, Subject as RxSubject, debounceTime, distinctUntilChanged, Subscription } from 'rxjs';
+import { Subject, takeUntil, catchError, of, Subject as RxSubject, debounceTime, distinctUntilChanged } from 'rxjs';
 import { MaintenanceReportService } from './maintenance-report.service';
 import { ToastService } from '../../core/services/toast.service';
 import { AuthService } from '../../core/services/auth.service';
@@ -14,6 +14,15 @@ import { FilterPanelDirective } from '../../shared/filter-panel.directive';
 import { AutoApplyDirective } from '../../shared/auto-apply.directive';
 import { updatedLabel } from '../../shared/updated-label';
 import { MetricHelpComponent } from '../../shared/metric-help/metric-help.component';
+import { MexaPagerComponent } from '../../shared/mexa-pager/mexa-pager';
+import { DashPart, DashTab, DashViewHooks, DashViews, viewInUrl, TileDrill } from '../../shared/dash-view/dash-view';
+import { DashViewTabsComponent } from '../../shared/dash-view/dash-view-tabs.component';
+
+/** Charts | Ticket Details (Machine Summary and Maintenance Tickets), under the tiles both share. */
+const TABS: DashTab[] = [
+  { key: 'charts',  label: 'Charts',         icon: 'bar_chart',  parts: ['kpis', 'charts'] },
+  { key: 'details', label: 'Ticket Details', icon: 'table_rows', parts: ['kpis', 'table'] }
+];
 
 /* ─────────────────────────────────────────────────────────────
    Maintenance Report
@@ -21,17 +30,23 @@ import { MetricHelpComponent } from '../../shared/metric-help/metric-help.compon
    The Maintenance Dashboard answers "what is the floor doing now".
    This answers "what did maintenance do over this period, and what did
    it cost in stopped time" — so it reads the ticket record, and every
-   figure on it is exportable to Excel, CSV and PDF, which is the form
-   the agreement asks for.
+   figure on it is exportable to Excel and CSV. (The agreement also names
+   PDF; the PDF exports were taken out on 14 Oct 2026 — nobody used them.)
 ───────────────────────────────────────────────────────────── */
 
 @Component({
   selector: 'app-maintenance-report',
   standalone: true,
-  imports: [MetricHelpComponent, AutoApplyDirective, FilterPanelDirective, ReportDateDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent],
+  imports: [DashViewTabsComponent, MexaPagerComponent, MetricHelpComponent, AutoApplyDirective, FilterPanelDirective, ReportDateDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent],
   templateUrl: './maintenance-report.component.html'
 })
-export class MaintenanceReportComponent implements OnInit, OnDestroy {
+export class MaintenanceReportComponent implements OnInit, OnDestroy, DashViewHooks {
+
+  /* ── Charts | Ticket Details ──
+     Each part of the page is asked for only while it is on screen and out
+     of date (shared/dash-view). */
+  private url = viewInUrl(TABS);
+  readonly views = new DashViews(this, TABS, this.url.initial);
 
   private charts = new ChartMemo();
 
@@ -44,8 +59,19 @@ export class MaintenanceReportComponent implements OnInit, OnDestroy {
   page = 1;
   readonly limit = 20;
 
+  /* ── KPI tile → the tickets behind its number (shared/dash-view TileDrill) ── */
+  readonly drill = new TileDrill<'open' | 'settled' | 'repaired' | 'downtime'>('mrTickets', 'mrTicketsTitle');
+  readonly drillLabels: Record<string, string> = {
+    open:     'tickets still open',
+    settled:  'resolved and closed tickets',
+    repaired: 'repaired tickets — what Mean Time to Repair averages',
+    downtime: 'tickets with downtime entered'
+  };
+
+  /** The page's data, each part merged in as it arrives. */
   data: any = null;
-  loading = false;
+  /** Something on screen is waiting for its data ("Updating…"). */
+  get loading(): boolean { return this.views.loading; }
   errorMsg = '';
   updatedAt = '';
   exporting = '';
@@ -55,8 +81,6 @@ export class MaintenanceReportComponent implements OnInit, OnDestroy {
   typeSeries: number[] = [];    typeLabels: string[] = [];
 
   private destroy$ = new Subject<void>();
-  /** The request on its way; a newer filter choice replaces it, so an older answer can never land last. */
-  private loadSub?: Subscription;
   private search$ = new RxSubject<string>();
 
   constructor(
@@ -84,7 +108,16 @@ export class MaintenanceReportComponent implements OnInit, OnDestroy {
     this.load();
   }
 
-  ngOnDestroy(): void { this.destroy$.next(); this.destroy$.complete(); }
+  ngOnDestroy(): void { this.views.cancel(); this.destroy$.next(); this.destroy$.complete(); }
+
+  /** Open a tab; nothing is asked for that is already up to date. */
+  setView(tab: string): void {
+    if (tab === this.views.tab) return;
+    this.errorMsg = '';
+    this.views.show(tab);
+    this.url.write(tab);
+    this.cdr.markForCheck();
+  }
 
   blankFilters() {
     const today = this.todayStr();
@@ -94,7 +127,18 @@ export class MaintenanceReportComponent implements OnInit, OnDestroy {
 
   onSearchInput(): void { this.search$.next(this.f.search); }
   submit(): void { this.page = 1; this.load(); }
-  reset(): void { this.f = this.blankFilters(); this.page = 1; this.load(); }
+  reset(): void { this.f = this.blankFilters(); this.drill.clear(); this.page = 1; this.load(); }
+
+  /** A tile: Ticket Details, narrowed to the tickets behind its number. */
+  openTile(kind: '' | 'open' | 'settled' | 'repaired' | 'downtime'): void {
+    this.drill.pick(kind);
+    this.page = 1;
+    if (this.views.tab !== 'details') this.setView('details');
+    else this.load();
+    if (!this.views.loading) this.drill.revealIfAsked();
+  }
+
+  clearTile(): void { this.drill.clear(); this.page = 1; this.load(); }
 
   changePage(delta: number): void {
     const next = this.page + delta;
@@ -103,31 +147,52 @@ export class MaintenanceReportComponent implements OnInit, OnDestroy {
     this.load();
   }
 
+  /** Bring what is on screen up to date with the filters; the other tab follows when it is opened. */
   load(): void {
-    this.loading = true;
     this.errorMsg = '';
+    this.views.load();
     this.cdr.markForCheck();
-
-    this.loadSub?.unsubscribe();
-    this.loadSub = this.svc.getReport({ ...this.f, page: this.page, limit: this.limit })
-      .pipe(takeUntil(this.destroy$), catchError(err => {
-        this.errorMsg = err?.error?.message || 'Unable to load the maintenance report.';
-        return of(null);
-      }))
-      .subscribe(res => this.apply(res));
   }
 
-  private apply(res: any): void {
-    this.charts.bump();
-    this.loading = false;
-    if (!res || res.status !== 'success' || !res.data) {
-      if (!this.errorMsg) this.errorMsg = 'No maintenance data available.';
-      this.cdr.markForCheck();
-      return;
-    }
+  /* What each part depends on: the tiles and charts on the filters (the
+     ticket search narrows them too); the tables on those and the page. */
+  partKeys(): Record<DashPart, string> {
+    const shared = JSON.stringify(this.f);
+    return { kpis: shared, charts: shared, table: JSON.stringify([shared, this.drill.kind, this.page, this.limit]) };
+  }
 
-    const d = this.data = this.normalise(res.data);
+  fetchParts(parts: DashPart[]) {
+    const paging = parts.includes('table') ? { show: this.drill.kind || null, page: this.page, limit: this.limit } : {};
+    return this.svc.getReport({ ...this.f, ...paging, part: parts.join(',') }).pipe(takeUntil(this.destroy$));
+  }
+
+  applyParts(parts: DashPart[], res: any, err?: any): boolean {
+    if (!res || res.status !== 'success' || !res.data) {
+      this.errorMsg = err?.error?.message || (err ? 'Unable to load the maintenance report.' : 'No maintenance data available.');
+      this.cdr.markForCheck();
+      return false;
+    }
+    const d = res.data;
+    const next: any = { ...(this.data ?? {}) };
+    if (parts.includes('kpis')) next.kpis = {
+      tickets: 0, open: 0, settled: 0, breakdowns: 0, critical: 0,
+      downtime_minutes: 0, downtime_unrecorded: 0, mttr_hours: null,
+      mttr_basis: 0, mttr_basis_note: '', downtime_note: null, ...(d.kpis ?? {})
+    };
+    if (parts.includes('charts') || parts.includes('table')) next.by_machine = d.by_machine ?? [];
+    if (parts.includes('charts')) Object.assign(next, this.normalise(d));
+    if (parts.includes('table')) next.tickets = { data: [], total: 0, page: 1, limit: this.limit, totalPages: 1, ...(d.tickets ?? {}) };
+    this.data = next;
+    if (parts.includes('table')) this.drill.revealIfAsked();
+    if (parts.includes('charts')) this.applyCharts(next);
     this.updatedAt = updatedLabel(d.updated_at);
+    this.cdr.markForCheck();
+    return true;
+  }
+
+  /** The charts' series, built once per answer rather than in getters. */
+  private applyCharts(d: any): void {
+    this.charts.bump();
 
     const trend = d.trend || [];
     this.trendCategories = trend.map((t: any) => this.dayLabel(t.day));
@@ -147,32 +212,23 @@ export class MaintenanceReportComponent implements OnInit, OnDestroy {
     const types = Object.entries(d.by_type || {}).filter(([, n]) => Number(n) > 0);
     this.typeLabels = types.map(([k]) => this.words(k));
     this.typeSeries = types.map(([, n]) => Number(n));
-
-    this.cdr.markForCheck();
   }
 
   /* A template expression that throws aborts the whole change-detection
-     pass, freezing unrelated components. Defend at the boundary. */
+     pass, freezing unrelated components. Defend at the boundary. (The tiles
+     and the tables are filled in by applyParts.) */
   private normalise(d: any): any {
     return {
-      ...d,
-      kpis: {
-        tickets: 0, open: 0, settled: 0, breakdowns: 0, critical: 0,
-        downtime_minutes: 0, downtime_unrecorded: 0, mttr_hours: null,
-        mttr_basis: 0, mttr_basis_note: '', downtime_note: null, ...(d?.kpis ?? {})
-      },
-      by_machine: d?.by_machine ?? [],
       by_type:    d?.by_type    ?? {},
       by_status:  d?.by_status  ?? {},
-      trend:      d?.trend      ?? [],
-      tickets: { data: [], total: 0, page: 1, limit: this.limit, totalPages: 1, ...(d?.tickets ?? {}) }
+      trend:      d?.trend      ?? []
     };
   }
 
-  export(format: 'xlsx' | 'csv' | 'pdf'): void {
+  export(format: 'xlsx' | 'csv'): void {
     this.exporting = format;
     this.cdr.markForCheck();
-    this.svc.exportAs(format, this.f)
+    this.svc.exportAs(format, { ...this.f, show: this.drill.kind || null })
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: blob => {
@@ -249,7 +305,7 @@ export class MaintenanceReportComponent implements OnInit, OnDestroy {
       xaxis:  { categories: this.trendCategories, title: { text: 'Day' } },
       yaxis:  { title: { text: 'Tickets' }, labels: { formatter: (v: number) => v?.toFixed(0) } },
       grid:   { borderColor: 'rgba(148,163,184,.25)' },
-      tooltip:{ theme: 'dark' },
+      tooltip:{ theme: 'light' },
       noData: { text: 'No tickets in this period' }
     }));
   }
@@ -263,7 +319,7 @@ export class MaintenanceReportComponent implements OnInit, OnDestroy {
       xaxis:  { categories: this.downtimeCategories, title: { text: 'Hours stopped' } },
       yaxis:  { labels: { style: { fontSize: '12px' } } },
       grid:   { borderColor: 'rgba(148,163,184,.25)' },
-      tooltip:{ theme: 'dark', y: { formatter: (v: number) => `${v} h` } },
+      tooltip:{ theme: 'light', y: { formatter: (v: number) => `${v} h` } },
       noData: { text: 'No downtime recorded' }
     }));
   }
@@ -289,7 +345,7 @@ export class MaintenanceReportComponent implements OnInit, OnDestroy {
         formatter: (_v: number, o: any) => String(o.w.config.series[o.seriesIndex])
       },
       legend: { position: 'bottom' },
-      tooltip:{ theme: 'dark', y: { formatter: (v: number) => `${v} ticket${v === 1 ? '' : 's'}` } },
+      tooltip:{ theme: 'light', y: { formatter: (v: number) => `${v} ticket${v === 1 ? '' : 's'}` } },
       noData: { text: 'No tickets in this period' }
     }));
   }

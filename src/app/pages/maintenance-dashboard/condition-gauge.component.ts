@@ -27,7 +27,7 @@ export interface ConditionZone { to: number; color: string; }
     .hub { fill: var(--mexa-ink, #1f2430); }
     .value { fill: var(--mexa-ink, #1f2430); font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
     .value.none { fill: var(--mexa-ink-3, #5d6679); }
-    .needle-turn { transform-box: view-box; transition: transform .6s cubic-bezier(.2, .8, .25, 1); }
+    .needle-turn { transform-box: view-box; transition: transform .4s cubic-bezier(.2, .8, .25, 1); }
     @media (prefers-reduced-motion: reduce) { .needle-turn { transition: none; } }
     :host-context(.dark) .off { stroke: #2a2f3b; }
   `],
@@ -36,7 +36,9 @@ export interface ConditionZone { to: number; color: string; }
       <ng-container *ngIf="hasValue; else offRing">
         <path *ngFor="let z of pieces" [attr.d]="arc(z.from, z.to)" fill="none" [attr.stroke]="z.color"
               stroke-width="11" stroke-linecap="butt"/>
+
         <g class="needle-turn" [style.transform-origin]="'60px 58px'" [style.transform]="'rotate(' + needleDeg + 'deg)'">
+        
           <line class="needle" x1="60" y1="58" x2="60" y2="24" stroke-width="3.2" stroke-linecap="round"/>
         </g>
         <circle class="hub" cx="60" cy="58" r="4.5"/>
@@ -89,4 +91,6 @@ export class ConditionGaugeComponent implements OnChanges {
     const [x2, y2] = pt(b);
     return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A 44 44 0 0 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
   }
+
+
 }

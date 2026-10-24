@@ -16,8 +16,8 @@
         <h2 id="mfTitle" class="ui-dialog-title">{{ data ? 'Edit Machine' : 'Create Machine' }}</h2>
         <p class="ui-dialog-subtitle">
           {{ data
-             ? 'Update this machine’s specification and DNC connection.'
-             : 'Register a CNC machine, its specification and its DNC connection.' }}
+             ? 'Update this machine’s specification and production line.'
+             : 'Register a CNC machine in its plant and production line.' }}
         </p>
       </div>
       <button type="button" class="ui-close" (click)="close.emit()" aria-label="Close without saving">
@@ -44,11 +44,12 @@
             <div class="sm:col-span-4 lg:col-span-3">
               <span class="ui-label" id="mfImageLabel">Machine photo</span>
               <label class="mf-image" [attr.aria-labelledby]="'mfImageLabel'">
-                <input type="file" accept="image/*" (change)="onFileSelect($event)"
+                <input type="file" accept="image/jpeg,image/png,image/webp" (change)="onFileSelect($event)"
+                       [disabled]="uploading || saving || loadingOptions"
                        aria-describedby="mfImageHint" />
 
                 <ng-container *ngIf="previewUrl || form.get('image_url')?.value; else noImage">
-                  <img [src]="previewUrl || form.get('image_url')?.value" alt="" />
+                  <img [appStoredImage]="previewUrl || form.get('image_url')?.value" alt="" />
                   <span class="mf-image-overlay">Click to replace</span>
                 </ng-container>
 
@@ -62,26 +63,39 @@
                     <span>Add a photo</span>
                   </span>
                 </ng-template>
-                <p id="mfImageHint" class="ui-hint">
-                {{ uploading ? 'Uploading…' : 'PNG or JPG. Optional.' }}
-              </p>
               </label>
+              <p id="mfImageHint" class="ui-hint">
+                {{ uploading ? 'Uploading…' : (form.value.plant_id ? 'JPG, PNG or WebP, up to 5 MB. Optional.' : 'Choose a plant, then add a photo.') }}
+              </p>
+              <p *ngIf="uploadError" class="ui-error" role="alert">{{ uploadError }}</p>
               
             </div>
 
             <div class="sm:col-span-8 lg:col-span-9 grid grid-cols-1 sm:grid-cols-2 gap-4 content-start">
 
               <div>
+                <label class="ui-label" for="mfPlant">Plant<span class="ui-req" aria-hidden="true">*</span></label>
+                <select id="mfPlant" class="ui-input" formControlName="plant_id" (change)="onPlantChange()"
+                  [attr.disabled]="boundPlantId || loadingOptions || saving || uploading ? '' : null" aria-required="true"
+                  [class.is-invalid]="invalid('plant_id')" [attr.aria-invalid]="invalid('plant_id')">
+                  <option [ngValue]="null">Select a plant</option>
+                  <option *ngFor="let plant of plants" [ngValue]="plant.id">{{ plant.plant_name }}</option>
+                </select>
+                <p *ngIf="invalid('plant_id')" class="ui-error" role="alert">Choose the plant this machine belongs to.</p>
+                <p *ngIf="optionsError" class="ui-error" role="alert">{{ optionsError }} <button type="button" class="ui-btn ui-btn-ghost ui-btn-xs" (click)="loadLines()">Retry</button></p>
+              </div>
+              <div>
                 <label class="ui-label" for="mfLine">
                   Production line<span class="ui-req" aria-hidden="true">*</span>
                 </label>
                 <select id="mfLine" class="ui-input" formControlName="line_id"
+                        [attr.disabled]="loadingOptions || saving || !form.value.plant_id ? '' : null"
                         aria-required="true"
                         [class.is-invalid]="invalid('line_id')"
                         [attr.aria-invalid]="invalid('line_id')"
                         [attr.aria-describedby]="invalid('line_id') ? 'mfLineErr' : null">
                   <option [ngValue]="null">Select a line</option>
-                  <option *ngFor="let l of lines" [ngValue]="l.id">{{ l.name }}</option>
+                  <option *ngFor="let l of filteredLines" [ngValue]="l.id">{{ l.name }}</option>
                 </select>
                 <p *ngIf="invalid('line_id')" id="mfLineErr" class="ui-error" role="alert">
                   Choose the line this machine sits on.
@@ -109,6 +123,15 @@
                        placeholder="e.g. Mazak VCN-530C" autocomplete="off" />
               </div>
 
+              <!-- the controller's make, then its model: the company's gateway gets the make for this machine (Program Transfer) -->
+              <div>
+                <label class="ui-label" for="mfControllerType">Controller type</label>
+                <select id="mfControllerType" class="ui-input" formControlName="controller_type">
+                  <option [ngValue]="null">Not set</option>
+                  <option *ngFor="let t of controllerTypes" [ngValue]="t.value">{{ t.label }}</option>
+                </select>
+              </div>
+
               <div>
                 <label class="ui-label" for="mfController">Controller</label>
                 <input id="mfController" class="ui-input" formControlName="controller"
@@ -122,16 +145,22 @@
         <!-- ══ 2. Spindle & tooling ══ -->
         <section class="ui-section" aria-labelledby="mfSecSpindle">
           <h3 id="mfSecSpindle" class="ui-section-title">Spindle &amp; tooling</h3>
-          <p class="ui-section-hint">Used to set performance baselines in OEE reporting.</p>
+          <!-- <p class="ui-section-hint">Used to set performance baselines in OEE reporting.</p> -->
 
           <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mt-4">
             <div>
               <label class="ui-label" for="mfSpindle">Spindle speed</label>
               <div class="ui-unit-wrap">
-                <input id="mfSpindle" class="ui-input" type="number" inputmode="numeric" min="0"
-                       formControlName="spindle_rpm" placeholder="12000" />
+                <input id="mfSpindle" class="ui-input" type="number" inputmode="numeric" min="0" step="1"
+                       formControlName="spindle_rpm" placeholder="12000"
+                       [class.is-invalid]="invalid('spindle_rpm')"
+                       [attr.aria-invalid]="invalid('spindle_rpm')"
+                       [attr.aria-describedby]="invalid('spindle_rpm') ? 'mfSpindleErr' : null" />
                 <span class="ui-unit" aria-hidden="true">rpm</span>
               </div>
+              <p *ngIf="invalid('spindle_rpm')" id="mfSpindleErr" class="ui-error" role="alert">
+                Whole number, 0 or more.
+              </p>
             </div>
 
             <div>
@@ -167,16 +196,22 @@
         <!-- ══ 3. Axis travel ══ -->
         <section class="ui-section" aria-labelledby="mfSecAxis">
           <h3 id="mfSecAxis" class="ui-section-title">Axis travel</h3>
-          <p class="ui-section-hint">Maximum travel per axis. Leave the rotary axes blank if not fitted.</p>
+          <!-- <p class="ui-section-hint">Maximum travel per axis. Leave the rotary axes blank if not fitted.</p> -->
 
           <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 mt-4">
             <div *ngFor="let ax of axes">
               <label class="ui-label" [attr.for]="'mf-' + ax.key">{{ ax.label }}</label>
               <div class="ui-unit-wrap">
-                <input [id]="'mf-' + ax.key" class="ui-input" type="number" inputmode="numeric"
-                       [formControlName]="ax.key" [placeholder]="ax.placeholder" />
+                <input [id]="'mf-' + ax.key" class="ui-input" type="number" inputmode="numeric" min="0" step="1"
+                       [formControlName]="ax.key" [placeholder]="ax.placeholder"
+                       [class.is-invalid]="invalid(ax.key)"
+                       [attr.aria-invalid]="invalid(ax.key)"
+                       [attr.aria-describedby]="invalid(ax.key) ? 'mf-' + ax.key + '-err' : null" />
                 <span class="ui-unit" aria-hidden="true">mm</span>
               </div>
+              <p *ngIf="invalid(ax.key)" [id]="'mf-' + ax.key + '-err'" class="ui-error" role="alert">
+                Whole number, 0 or more.
+              </p>
             </div>
           </div>
 
@@ -199,64 +234,67 @@
           </div>
         </section>
 
-        <!-- ══ 4. Network / DNC ══ -->
-        <section class="ui-section" aria-labelledby="mfSecNet">
-          <h3 id="mfSecNet" class="ui-section-title">Network &amp; program transfer (DNC)</h3>
-          <p class="ui-section-hint">
-            The controller’s built-in FTP server. Needed only if you transfer G-code to this machine.
-          </p>
+        <div class="flex gap-4 mt-8">
+        <!-- ══ 4. Cost ══ -->
+        <section class="" aria-labelledby="mfSecCost">
+          <h3 id="mfSecCost" class="ui-section-title">Cost</h3>
+          <!-- <p class="ui-section-hint">What an hour of this machine costs. The Downtime and OEE screens price its idle and alarm time with it.</p> -->
 
-          <div class="grid grid-cols-2 lg:grid-cols-6 gap-4 mt-4">
-            <div class="col-span-2">
-              <label class="ui-label" for="mfIp">IP address</label>
-              <input id="mfIp" class="ui-input" formControlName="ip_address"
-                     placeholder="192.168.1.101" inputmode="decimal" autocomplete="off" />
-            </div>
-
+          <div class="grid gap-4 mt-4">
             <div>
-              <label class="ui-label" for="mfPort">Port</label>
-              <input id="mfPort" class="ui-input" type="number" inputmode="numeric" min="1" max="65535"
-                     formControlName="ftp_port" placeholder="21" />
+              <label class="ui-label" for="mfRate">Hour rate</label>
+              <div class="ui-unit-wrap mf-unit-wide">
+                <input id="mfRate" class="ui-input" type="number" inputmode="decimal" min="0" max="1000000" step="0.01"
+                       formControlName="hour_rate" placeholder="e.g. 500" autocomplete="off"
+                       [class.is-invalid]="form.get('hour_rate')?.invalid && form.get('hour_rate')?.touched"
+                       [attr.aria-invalid]="form.get('hour_rate')?.invalid && form.get('hour_rate')?.touched"
+                       [attr.aria-describedby]="form.get('hour_rate')?.invalid && form.get('hour_rate')?.touched ? 'mfRateErr' : 'mfRateHint'" />
+                <span class="ui-unit" aria-hidden="true">₹/hour</span>
+              </div>
+              <p *ngIf="!(form.get('hour_rate')?.invalid && form.get('hour_rate')?.touched)" id="mfRateHint" class="ui-hint">Leave blank if not known. Every machine's rate can be set at once on Master → Tariff &amp; Rates.</p>
+              <p *ngIf="form.get('hour_rate')?.invalid && form.get('hour_rate')?.touched" id="mfRateErr" class="ui-error" role="alert">
+                Enter rupees per hour, from 0 to 10,00,000.
+              </p>
             </div>
-
-            <div>
-              <label class="ui-label" for="mfFtpUser">FTP user</label>
-              <input id="mfFtpUser" class="ui-input" formControlName="ftp_user"
-                     placeholder="cnc" autocomplete="off" />
-            </div>
-
-            <div>
-              <label class="ui-label" for="mfFtpPass">FTP password</label>
-              <input id="mfFtpPass" class="ui-input" type="password" formControlName="ftp_pass"
-                     autocomplete="new-password"
-                     [placeholder]="data ? '••••••••' : 'Password'"
-                     [attr.aria-describedby]="data ? 'mfPassHint' : null" />
-              <p *ngIf="data" id="mfPassHint" class="ui-hint">Leave blank to keep the saved one.</p>
-            </div>
-
-            <div>
-              <label class="ui-label" for="mfFtpDir">Folder</label>
-              <input id="mfFtpDir" class="ui-input" formControlName="ftp_dir"
-                     placeholder="/PROGRAM" autocomplete="off" />
-            </div>
-          </div>
-
-          <div class="flex flex-wrap items-center gap-3 mt-4">
-            <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm"
-                    (click)="testConnection()" [disabled]="testingConnection">
-              {{ testingConnection ? 'Testing…' : 'Test connection' }}
-            </button>
-
-            <!-- Result stays on screen; a toast disappears before you can act on it. -->
-            <span *ngIf="connectionResult" class="ui-pill"
-                  [class.ui-pill-ok]="connectionResult.ok" [class.ui-pill-fail]="!connectionResult.ok"
-                  role="status">
-              <span class="ui-dot" aria-hidden="true"></span>
-              {{ connectionResult.message }}
-            </span>
           </div>
         </section>
 
+        <!-- ══ 5. Program Transfer ══ -->
+        <!-- the folder on the machine its programs go to: the company's gateway gets it with each machine (GET /status) -->
+        <section class="" aria-labelledby="mfSecTransfer">
+          <h3 id="mfSecTransfer" class="ui-section-title">Program Transfer</h3>
+          <div class="grid gap-4 mt-4">
+            <!-- the machine's address for the gateway: the machine's own report wins; this one is used while it reports none -->
+            <div>
+              <label class="ui-label" for="mfIp">Machine IP</label>
+              <input id="mfIp" class="ui-input" formControlName="ip_address" inputmode="decimal" autocomplete="off" spellcheck="false"
+                     [placeholder]="reportedIp ? reportedIp + ' (reported by the machine)' : 'e.g. 192.168.1.101'"
+                     [class.is-invalid]="form.get('ip_address')?.invalid && form.get('ip_address')?.touched"
+                     [attr.aria-invalid]="form.get('ip_address')?.invalid && form.get('ip_address')?.touched"
+                     [attr.aria-describedby]="form.get('ip_address')?.invalid && form.get('ip_address')?.touched ? 'mfIpErr' : ipOverridden ? 'mfIpNote' : null" />
+              <p *ngIf="ipOverridden && !(form.get('ip_address')?.invalid && form.get('ip_address')?.touched)" id="mfIpNote" class="ui-hint">
+                The machine reports {{ reportedIp }}: the gateway uses that one.
+              </p>
+              <p *ngIf="form.get('ip_address')?.invalid && form.get('ip_address')?.touched" id="mfIpErr" class="ui-error" role="alert">
+                Enter an IP address such as 192.168.1.101.
+              </p>
+            </div>
+            <div>
+              <label class="ui-label" for="mfProgramPath">Program path</label>
+              <input id="mfProgramPath" class="ui-input" formControlName="program_path" maxlength="255"
+                     placeholder="e.g. //CNC_MEM/USER/PATH1/" autocomplete="off" spellcheck="false"
+                     [class.is-invalid]="form.get('program_path')?.invalid && form.get('program_path')?.touched"
+                     [attr.aria-invalid]="form.get('program_path')?.invalid && form.get('program_path')?.touched"
+                     [attr.aria-describedby]="form.get('program_path')?.invalid && form.get('program_path')?.touched ? 'mfProgramPathErr' : 'mfProgramPathHint'" />
+              <p *ngIf="!(form.get('program_path')?.invalid && form.get('program_path')?.touched)" id="mfProgramPathHint" class="ui-hint">The folder on the machine where its programs go. The company's gateway gets it for this machine.</p>
+              <p *ngIf="form.get('program_path')?.invalid && form.get('program_path')?.touched" id="mfProgramPathErr" class="ui-error" role="alert">
+                Use letters, digits, spaces and _ - . : / \ only, without "..", at most 255 characters.
+              </p>
+            </div>
+          </div>
+        </section>
+
+</div>
       </div>
 
       <!-- ─────────── footer ─────────── -->
@@ -265,10 +303,13 @@
           <span class="ui-req" aria-hidden="true">*</span> Required fields
         </p>
         <div class="flex items-center gap-2">
-          <button type="button" class="ui-btn ui-btn-ghost" (click)="close.emit()">Cancel</button>
-          <button type="button" class="ui-btn ui-btn-primary"
-                  (click)="save()" [disabled]="uploading || isUnchanged">
-            {{ uploading ? 'Uploading…' : (data ? 'Save changes' : 'Create machine') }}
+          <button type="button" class="ui-btn small ui-btn-ghost" (click)="close.emit()">
+            <span class="ui-tab-icon material-icons" aria-hidden="true">close</span>
+            Cancel</button>
+          <button type="button" class="ui-btn small ui-btn-primary"
+                  (click)="save()" [disabled]="uploading || saving || loadingOptions || !!optionsError || isUnchanged">
+                  <span class="ui-tab-icon material-icons" aria-hidden="true">add</span>
+            {{ uploading ? 'Uploading…' : (data ? 'Save Changes' : 'Create Machine') }}
           </button>
         </div>
       </div>

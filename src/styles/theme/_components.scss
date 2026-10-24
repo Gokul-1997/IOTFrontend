@@ -59,6 +59,7 @@ button.mexa-kpi[aria-pressed="true"]::before, button.tx-kpi[aria-pressed="true"]
   letter-spacing: -.035em !important; color: var(--ink) !important; font-variant-numeric: tabular-nums; margin: .3rem 0 0 !important;
   animation: tx-num-in .7s cubic-bezier(.2, .8, .2, 1) .15s backwards;
 }
+.mexa-kpi-drill .mexa-kpi-value, .mexa-kpi-value:has(.mexa-kpi-open) { animation-name: tx-fade-in; }
 .tx-kpi-value small, .mexa-kpi-value small { font-family: var(--font); font-size: .85rem !important; font-weight: 500 !important; color: var(--ink-3) !important; margin-left: .3rem; letter-spacing: 0; }
 .tx-kpi-sub, .mexa-kpi-sub { font-size: .8rem !important; color: var(--ink-3) !important; line-height: 1.45; }
 .tx-kpi-sub b, .mexa-kpi-sub b { color: var(--ink-2); font-weight: 600; }
@@ -315,10 +316,23 @@ html .mat-mdc-table tr.mat-mdc-row:hover > td:first-child { box-shadow: inset 3p
 .ui-dialog-footer { border-top: 1px solid var(--rule) !important; padding: .85rem 1.4rem 1.1rem !important; background: var(--card-2) !important; }
 .ui-dialog-title { font-family: var(--font-display); font-size: 1.2rem !important; font-weight: 600 !important; color: var(--ink) !important; letter-spacing: -.015em; }
 .ui-dialog-subtitle { color: var(--ink-3) !important; font-size: .84rem !important; }
-@media (max-width: 640px) { .ui-dialog { border-radius: 0 !important; } }
+/* on a phone the dialog is a full-screen sheet: it rises into place
+   rather than popping, whose overshoot would push it past the screen's edges */
+@media (max-width: 640px) { .ui-dialog { border-radius: 0 !important; animation-name: tx-rise; } }
 /* Material dialogs and menus take the same surface */
 .mat-mdc-dialog-surface { border-radius: 20px !important; background: var(--card) !important; border-top: 4px solid var(--accent); }
 .mat-mdc-menu-panel, .mat-mdc-select-panel { border-radius: 14px !important; background: var(--card) !important; box-shadow: var(--shadow-lg) !important; border: 1px solid var(--rule); }
+
+/* ── The assistant (corner chat and its page) ─────────────── */
+/* it wears the product mark's gradient, and the corner button keeps clear of the footer */
+:is(app-assistant, app-assistant-chat) { --as-brand: var(--brand-grad) !important; }
+app-assistant .as-launcher { box-shadow: 0 10px 24px color-mix(in srgb, #6a4dff 35%, transparent) !important; }
+app-assistant-chat .as-mark.is-big { box-shadow: 0 8px 20px color-mix(in srgb, #6a4dff 30%, transparent) !important; }
+@keyframes tx-as-glow { from { box-shadow: 0 0 0 0 color-mix(in srgb, #2f7bff 45%, transparent); } to { box-shadow: 0 0 0 16px transparent; } }
+@media (prefers-reduced-motion: no-preference) {
+  app-assistant .as-launcher.is-greeting:not(.is-open) { animation: tx-badge-in .5s ease-out 1, tx-as-glow 1.6s ease-out .5s 1; }
+}
+.tx-shell:has(~ app-assistant .as-launcher) .tx-footer { padding-right: 4.5rem; }
 
 /* ── Toasts (Material snack bar) ──────────────────────────── */
 .mat-mdc-snack-bar-container .mdc-snackbar__surface {

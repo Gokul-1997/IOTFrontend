@@ -1,27 +1,27 @@
 import { MatIconModule } from '@angular/material/icon';
 import { CncMachineComponent } from '../../shared/cnc-machine/cnc-machine.component';
+import { StoredImageDirective } from '../../shared/stored-image.directive';
 import {
   Component,
   OnInit,
   OnDestroy,
   NgZone,
   ChangeDetectorRef,
-  ChangeDetectionStrategy
+  ChangeDetectionStrategy,
+  inject
 } from '@angular/core';
 
 import { CommonModule } from '@angular/common';
-import { Router, RouterModule } from '@angular/router';
+import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { DashboardService } from './dashboard.service';
+import { takeLinkedFilters } from '../../shared/linked-filters';
 import { SocketService } from '../../core/services/socket.service';
 import { AuthService } from '../../core/services/auth.service';
 import { MetricHelpComponent } from '../../shared/metric-help/metric-help.component';
+import { visibleRefresh } from '../../shared/visible-refresh';
 import {
   Subject,
-  EMPTY,
-  catchError,
-  interval,
-  switchMap,
-  startWith,
+  merge,
   takeUntil
 } from 'rxjs';
 
@@ -49,12 +49,15 @@ const AUTO_PAGE_MS          = 10_000;
 @Component({
   standalone: true,
   selector: 'app-dashboard',
-  imports: [CommonModule, RouterModule, MatIconModule, CncMachineComponent, MetricHelpComponent],
+  imports: [CommonModule, RouterModule, MatIconModule, CncMachineComponent, MetricHelpComponent, StoredImageDirective],
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class DashboardComponent implements OnInit, OnDestroy {
+
+  title = 'Industrial Machine Monitoring Dashboard';
+duration = 8;
 
   /* ── public state ── */
   machines: any[] = [];
@@ -79,11 +82,16 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   /* ── private ── */
   private destroy$         = new Subject<void>();
+  private refresh$         = new Subject<void>();
+  private unsubscribeLive?: () => void;
+  private frame: number | null = null;
+  pagination: { total: number; total_pages: number } | null = null;
+  refreshError = '';
   private clockInterval:   any;
   private autoPageTimer:   any;
   private staleCheckTimer: any;
   private machineMap       = new Map<number, any>();
-  private updateQueue:     any[]  = [];
+  private updateQueue = new Map<number, any>();
   private updateScheduled         = false;
   // machine_id → wall-clock ms when machine first sent data after being OFFLINE
   private pendingOnlineMs  = new Map<number, number>();
@@ -95,7 +103,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       this.socketService.pauseUpdates();
     } else {
       this.socketService.resumeUpdates();
-      this.fetchMetrics(); // immediate re-fetch on tab restore
+      // visibleRefresh reconciles immediately on tab restore.
     }
   };
 
@@ -111,7 +119,13 @@ export class DashboardComponent implements OnInit, OnDestroy {
   /* ════════════════════════════════════════
      INIT
   ════════════════════════════════════════ */
+  private readonly route = inject(ActivatedRoute);
+
   async ngOnInit(): Promise<void> {
+
+    // the Factory Overall's Running / Idle tiles open this list on that status
+    const { status } = takeLinkedFilters(this.route, this.router);
+    if (status === 'running' || status === 'idle' || status === 'alarm') this.statusFilter = status;
 
     const user    = JSON.parse(localStorage.getItem('user') || '{}');
     const plantId = user?.plant_id;
@@ -133,21 +147,18 @@ export class DashboardComponent implements OnInit, OnDestroy {
        startWith(0) → fires instantly on init
        switchMap    → cancels stale request
     ──────────────────────────────────────── */
-    interval(POLL_MS)
-      .pipe(
-        startWith(0),
-        switchMap(() => this.service.getLive().pipe(catchError(() => {
-          this.loading = false;
-          this.loadError = true;
-          this.cdr.markForCheck();
-          return EMPTY;
-        }))),
-        takeUntil(this.destroy$)
-      )
+    visibleRefresh(() => this.service.getLive(this.currentPage, this.pageSize, this.statusFilter), POLL_MS, merge(this.refresh$, this.socketService.connected$),
+      () => {
+        this.refreshError = 'Connection interrupted. Showing the last data received; retrying automatically.';
+        this.loading = false;
+        this.loadError = true;
+        this.cdr.markForCheck();
+      })
+      .pipe(takeUntil(this.destroy$))
       .subscribe((res: any) => this.applyApiResponse(res));
 
     /* ── Socket → status + alarm ONLY ─── */
-    this.socketService.onMachineUpdate((data: any) => {
+    this.unsubscribeLive = this.socketService.onMachineUpdate((data: any) => {
       this.handleSocketUpdate(data);
     });
 
@@ -155,6 +166,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
     /* ── Live clock (IST) ── */
     const tick = () => {
+      if (document.hidden) return;
       const now = new Date();
       this.currentTime = now.toLocaleTimeString('en-IN', {
         hour: '2-digit', minute: '2-digit', second: '2-digit',
@@ -178,6 +190,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
        OFFLINE when received_at is older than STALE_THRESHOLD_SEC.
     ──────────────────────────────────────────────────────── */
     this.staleCheckTimer = setInterval(() => {
+      if (document.hidden) return;
       this.zone.run(() => this.checkStaleStatus());
     }, 3_000);
   }
@@ -195,7 +208,16 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.updatedAt = new Date();
 
     res = res?.data ?? res ?? {};
+    this.refreshError = '';
+    this.pagination = res.pagination || null;
+    if (this.pagination && this.currentPage > this.pagination.total_pages) {
+      this.currentPage = this.pagination.total_pages;
+      this.fetchMetrics();
+      return;
+    }
+
     const incoming: any[] = res.machines || [];
+    this.socketService.setMachineScope('fleet', incoming.map(m => m.machine_id));
     this.shift = res.shift || this.shift;
 
     // Seed the staleness clock (see patchMetrics for the full explanation)
@@ -208,7 +230,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     // detected without this).
     const nowSec = Math.floor(Date.now() / 1000);
     const seedFreshness = (m: any) => {
-      if (m.status !== 'OFFLINE') m.received_at = nowSec;
+      if (m.status !== 'OFFLINE') m.received_at = Number(m.received_at) || nowSec;
     };
 
     /* First load — set everything directly */
@@ -239,6 +261,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
     // Remove machines that no longer exist
     const freshIds = new Set(incoming.map((m: any) => m.machine_id));
     this.machines  = this.machines.filter(m => freshIds.has(m.machine_id));
+    this.machineMap = new Map(this.machines.map(m => [m.machine_id, m]));
+    for (const map of [this.lastSocketMs, this.pendingOnlineMs]) {
+      for (const id of map.keys()) if (!freshIds.has(id)) map.delete(id);
+    }
 
     this.summary = res.summary || this.summary;
     this.cdr.markForCheck();
@@ -292,7 +318,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     // connected; this only makes the fallback path self-correcting instead
     // of permanently frozen.
     if (source.status !== undefined && source.status !== 'OFFLINE') {
-      target.received_at = Math.floor(Date.now() / 1000);
+      target.received_at = Math.max(Number(target.received_at) || 0, Number(source.received_at) || Math.floor(Date.now() / 1000));
     }
     /* status and alarm: the socket owns them while it is delivering for this
        machine. When it has been silent for a minute (no plant room, blocked
@@ -312,12 +338,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
      MANUAL FETCH  (called on tab restore)
   ════════════════════════════════════════ */
   private fetchMetrics(): void {
-    this.service.getLive()
-      .pipe(takeUntil(this.destroy$))
-      .subscribe({
-        next: (res: any) => this.applyApiResponse(res),
-        error: () => { this.loading = false; this.loadError = true; this.cdr.markForCheck(); }
-      });
+    this.refresh$.next();
   }
 
   /* ════════════════════════════════════════
@@ -360,15 +381,17 @@ export class DashboardComponent implements OnInit, OnDestroy {
   ════════════════════════════════════════ */
   private handleSocketUpdate(data: any): void {
 
-    this.updateQueue.push(data);
+    if (document.hidden || !this.machineMap.has(data.machine_id)) return;
+    this.updateQueue.set(data.machine_id, data);
 
     if (!this.updateScheduled) {
       this.updateScheduled = true;
 
-      requestAnimationFrame(() => {
+      this.frame = requestAnimationFrame(() => {
 
-        const updates        = [...this.updateQueue];
-        this.updateQueue     = [];
+        const updates        = [...this.updateQueue.values()];
+        this.updateQueue.clear();
+        this.frame = null;
         this.updateScheduled = false;
 
         this.zone.run(() => {
@@ -379,7 +402,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
             const machine = this.machineMap.get(update.machine_id);
             if (!machine) continue;
+            if (Number(update.received_at) < Number(machine.received_at || 0)) continue;
             this.lastSocketMs.set(update.machine_id, Date.now());
+            machine.received_at = update.received_at ?? machine.received_at;
 
             /* ── Resolve status from socket payload ── */
             const nowSec         = Math.floor(Date.now() / 1000);
@@ -466,10 +491,12 @@ export class DashboardComponent implements OnInit, OnDestroy {
   /* ── Live counts — always derived from machines array (same source as filter)
         so button counts ALWAYS match what the filter actually shows         ── */
   get runningCount(): number {
+    if (this.pagination) return Number(this.summary.running || 0);
     return this.machines.filter(m => m.status === 'RUNNING').length;
   }
 
   get idleCount(): number {
+    if (this.pagination) return Number(this.summary.idle || 0);
     return this.machines.filter(m => m.status === 'IDLE').length;
   }
 
@@ -477,18 +504,48 @@ export class DashboardComponent implements OnInit, OnDestroy {
     return this.machines.filter(m => m.alarm || m.status === 'ALARM').length;
   }
 
-  get offlineCount(): number { return this.machines.filter(m => m.status === 'OFFLINE').length; }
+  get offlineCount(): number {
+    if (this.pagination) return Number(this.summary.offline || 0);
+    return this.machines.filter(m => m.status === 'OFFLINE').length;
+  }
+
+  /** The machines in the list now (this filter), across every page. */
+  get listCount(): number {
+    return this.pagination ? Number((this.pagination as { total?: number }).total || 0) : this.filteredMachines.length;
+  }
+
+  /** Every machine on the floor — the server's count when it sends one page at a time. */
+  get totalCount(): number {
+    return this.pagination ? Number(this.summary.total || 0) : this.machines.length;
+  }
+
+  /** How many machines are in each state, the five never overlapping (an
+   *  alarm outranks the status under it). A paged fleet gives only totals:
+   *  the machines not in alarm are shared out in the totals' proportions. */
+  private stateCounts(): Record<string, number> {
+    if (!this.pagination) {
+      const out: Record<string, number> = { running: 0, idle: 0, alarm: 0, offline: 0, unknown: 0 };
+      for (const m of this.machines) out[this.cardState(m)]++;
+      return out;
+    }
+    const total = this.totalCount, alarm = Math.min(this.alarmCount, total);
+    const r = this.runningCount, i = this.idleCount, o = this.offlineCount, known = r + i + o;
+    const rest = total - alarm;
+    if (!known) return { running: 0, idle: 0, alarm, offline: 0, unknown: rest };
+    return { running: rest * r / known, idle: rest * i / known, alarm, offline: rest * o / known, unknown: 0 };
+  }
 
   /** The floor ring's arcs: each state's share of the machines, in the
    *  order the legend reads, as dash lengths on a pathLength-100 circle. */
   get floorSegments(): { state: string; dash: string; offset: number }[] {
-    const total = this.machines.length;
+    const total = this.totalCount;
     if (!total) return [];
+    const counts = this.stateCounts();
     const gap = total > 1 ? 1.4 : 0;
     let at = 0;
     const out: { state: string; dash: string; offset: number }[] = [];
     for (const state of ['running', 'idle', 'alarm', 'offline', 'unknown']) {
-      const share = this.machines.filter(m => this.cardState(m) === state).length / total * 100;
+      const share = counts[state] / total * 100;
       if (!share) continue;
       const len = Math.max(share - (share < 100 ? gap : 0), 0.6);
       out.push({ state, dash: `${len} ${100 - len}`, offset: -at });
@@ -499,6 +556,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   /** The floor's utilisation: the mean of the machines that report one. */
   get floorUtilisation(): number | null {
+    // one page of a paged fleet is not the floor: the ring then shows running / total
+    if (this.pagination) return null;
     const values = this.machines
       .map(m => m.utilization)
       .filter(v => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v)))
@@ -508,7 +567,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   get pulseLabel(): string {
     return `${this.runningCount} running, ${this.idleCount} idle, ${this.alarmCount} in alarm, ` +
-           `${this.offlineCount} offline, of ${this.machines.length} machines`;
+           `${this.offlineCount} offline, of ${this.totalCount} machines`;
   }
 
   trackBySegment(_index: number, s: { state: string }): string { return s.state; }
@@ -517,6 +576,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
   minutes(value: unknown): number { return Math.max(0, Number(value) || 0); }
 
   get filteredMachines(): any[] {
+    // the server already filtered and paged the list
+    if (this.pagination) return this.machines;
     // Preserve the original API order and operating-state filter behavior.
     if (this.statusFilter === 'all') return this.machines;
     if (this.statusFilter === 'alarm') return this.machines.filter(m => m.alarm || m.status === 'ALARM');
@@ -553,24 +614,28 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   get totalPages(): number {
+    if (this.pagination) return this.pagination.total_pages;
     return Math.max(1, Math.ceil(this.filteredMachines.length / this.pageSize));
   }
 
   get displayPage(): number { return Math.min(this.currentPage, this.totalPages); }
 
   get pagedMachines(): any[] {
+    if (this.pagination) return this.machines;
     const start = (this.displayPage - 1) * this.pageSize;
     return this.filteredMachines.slice(start, start + this.pageSize);
   }
 
   get pageNumbers(): number[] {
-    return Array.from({ length: this.totalPages }, (_, i) => i + 1);
+    const start = Math.max(1, Math.min(this.currentPage - 2, this.totalPages - 4));
+    return Array.from({ length: Math.min(5, this.totalPages) }, (_, i) => start + i);
   }
 
   setFilter(f: 'all' | 'running' | 'idle' | 'alarm' | 'offline'): void {
     // clicking the already-active filter OR clicking Total → reset to all
     this.statusFilter = (f === 'all' || this.statusFilter === f) ? 'all' : f;
     this.currentPage  = 1;
+    this.fetchMetrics();
     this.resetAutoPageTimer();
     this.cdr.markForCheck();
   }
@@ -578,6 +643,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   goToPage(n: number): void {
     if (n < 1 || n > this.totalPages) return;
     this.currentPage = n;
+    this.fetchMetrics();
     this.resetAutoPageTimer();
     this.cdr.markForCheck();
   }
@@ -592,10 +658,11 @@ export class DashboardComponent implements OnInit, OnDestroy {
     if (!this.autoRotate) return;
     this.pageTurn++;
     this.autoPageTimer = setInterval(() => {
-      if (this.holdPage) return;
+      if (document.hidden || this.holdPage || this.totalPages <= 1) return;
       this.zone.run(() => {
         this.currentPage = this.currentPage >= this.totalPages ? 1 : this.currentPage + 1;
         this.pageTurn++;
+        this.fetchMetrics();
         this.cdr.markForCheck();
       });
     }, AUTO_PAGE_MS);
@@ -639,7 +706,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.destroy$.next();
     this.destroy$.complete();
     document.removeEventListener('visibilitychange', this.visibilityHandler);
-    this.socketService.offMachineUpdate();
+    this.unsubscribeLive?.();
+    this.socketService.clearMachineScope('fleet');
+    if (this.frame !== null) cancelAnimationFrame(this.frame);
+    this.updateQueue.clear();
     clearInterval(this.clockInterval);
     clearInterval(this.autoPageTimer);
     clearInterval(this.staleCheckTimer);

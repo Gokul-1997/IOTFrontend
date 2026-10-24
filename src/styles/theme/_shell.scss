@@ -222,7 +222,12 @@ app-notification-bell #notif-panel a[class~="text-blue-700"] { color: var(--link
   .tx-nav.open .tx-nav-link .caret { margin-left: auto; }
   .tx-nav.open .tx-menu { position: static; translate: none; box-shadow: none; border: 0; padding: .1rem 0 .5rem 1rem; min-width: 0; grid-template-columns: minmax(0, 1fr); animation: none; }
   .tx-burger { display: inline-grid !important; }
+  .tx-nav.open .tx-nav-account { display: grid; gap: .1rem; margin-top: .3rem; padding-top: .5rem; border-top: 1px solid var(--rule); }
+  .tx-nav-account a { display: flex; align-items: center; gap: .7rem; min-height: 2.9rem; padding: 0 .9rem; border-radius: 12px; color: var(--ink-2); text-decoration: none; font-weight: 500; }
+  .tx-nav-account a:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
+  .tx-nav-account mat-icon { width: 1.2rem; height: 1.2rem; font-size: 1.2rem; color: var(--ink-3); }
 }
+@media (min-width: 1081px) { .tx-nav-account { display: none; } }
 @media (max-width: 640px) {
   .tx-live, .tx-brand-sub, .tx-user-copy { display: none; }
   .tx-tools { gap: .15rem; }

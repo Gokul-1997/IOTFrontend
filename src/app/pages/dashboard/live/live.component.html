@@ -2,7 +2,9 @@
   <header class="tx-titlebar machine-band">
     <div class="band-main">
       <nav class="tx-crumb" aria-label="Breadcrumb"><a routerLink="/dashboard">Live Dashboard</a><span aria-hidden="true">/</span>Machine</nav>
-      <h1 class="tx-title">{{ machine?.machine_serial_no || machine?.name || 'Machine' }}</h1>
+      <!-- the name is a dropdown of the company's machines, with search: the next machine opens on this page -->
+      <app-machine-switcher class="tx-title machine-switch" [machineId]="machineId" [name]="machine?.machine_serial_no || machine?.name || ''"
+                            [status]="liveStatus" [alarm]="alarmActive"></app-machine-switcher>
       <div class="tx-subtitle">
         <span class="tx-pill status-pill" [ngClass]="statePill(liveStatus)"><i aria-hidden="true"></i>{{ liveStatus }}</span>
         <span *ngIf="alarmActive && liveStatus !== 'ALARM'" class="tx-pill alarm status-pill"><i aria-hidden="true"></i>ALARM</span>
@@ -35,7 +37,7 @@
       <div class="tx-card-head">
         <h2 class="tx-card-title" id="machine-context-heading"><mat-icon aria-hidden="true">precision_manufacturing</mat-icon>Machine overview</h2>
         <span class="twin-head-right">
-          <span class="machine-photo"><img [src]="machine?.image_url || machine?.image || 'images/product/machine-placeholder.svg'" [alt]="machine?.machine_serial_no || 'Industrial machine'" (error)="usePlaceholder($event)"></span>
+          <span class="machine-photo"><img [appStoredImage]="machine?.image_url || machine?.image || '/images/product/machine-placeholder.svg'" imageFallback="/images/product/machine-placeholder.svg" [alt]="machine?.machine_serial_no || 'Industrial machine'"></span>
           <span class="tx-chip">ID {{ machineId }}</span>
         </span>
       </div>
@@ -58,17 +60,22 @@
       </dl>
     </section>
 
-    <!-- the shift so far, straight under the machine: running / idle / alarm / off, breaks marked -->
-    <app-shift-timeline class="machine-timeline" [machineId]="machineId"></app-shift-timeline>
+    <!-- the shift so far, straight under the machine: running / idle / alarm / off, breaks marked.
+         This panel and the spindle one start again for each machine the name at the top opens. -->
+    @for (id of [machineId]; track id) {
+    <app-shift-timeline class="machine-timeline" [machineId]="id"></app-shift-timeline>
+    }
 
     <!-- spindle and feed: what they are now, with their units and when each was
          read, and how they moved over a chosen range (spindle-panel); beside
          the machine and its shift on a wide screen, under them on a narrow one -->
+    @for (id of [machineId]; track id) {
     <app-spindle-panel *ngIf="auth.hasWidget('dashboard:live', 'spindle-speed-chart') || auth.hasWidget('dashboard:live', 'feed-override-chart')"
-      class="machine-spindle" [machineId]="machineId"
+      class="machine-spindle" [machineId]="id"
       [liveLoad]="liveSpindleLoad" [liveFeed]="liveFeed" [liveAt]="liveAt"
       [showLoad]="auth.hasWidget('dashboard:live', 'spindle-speed-chart')"
       [showFeed]="auth.hasWidget('dashboard:live', 'feed-override-chart')"></app-spindle-panel>
+    }
   </div>
 
   <div class="tx-kpis machine-kpis">
@@ -160,7 +167,4 @@
     </div>
   </div>
 
-  <!-- the energy meter: every value the machine's meter sends, and nothing at
-       all for a machine without one (meter-panel) -->
-  <app-meter-panel mode="machine" [machineId]="machineId" class="machine-meter"></app-meter-panel>
 </div>

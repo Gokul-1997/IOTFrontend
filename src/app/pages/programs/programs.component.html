@@ -1,534 +1,250 @@
-<div class="page-wrapper">
-  <!-- Header bar, matching Machines/Components/Jobs. The heading used to be
-       dark grey text straight on the page gradient, which never cleared
-       4.5:1 anywhere on that background. -->
-  <div class="bg-top-bar">
-    <div class="toolbar-left">
-      <div class="page-title">
-        <mat-icon class="title-icon">swap_horiz</mat-icon>
+<div class="mexa-titlebar">
+  <div class="titlebar w-fit flex items-center gap-2 text-white">
+        <span class="material-icons" aria-hidden="true">swap_horiz</span>
+    <h1 class="mexa-title">Program Transfer</h1>
+    <p class="mexa-subtitle">( Upload a machine's programs — the gateway sends them one at a time, and sends backups )</p>
+  </div>
+</div>
+
+<section class="mexa-card pt-machine" aria-label="Choose a machine">
+  <div class="pt-select">
+    <label class="ui-label" for="ptMachine">Machine</label>
+    <select id="ptMachine" class="ui-input" [(ngModel)]="selectedMachineId" (ngModelChange)="changeMachine()"
+            [disabled]="loadingMachines || !machines.length">
+      <option *ngIf="!machines.length" [ngValue]="null">{{ loadingMachines ? 'Loading machines…' : 'No machines' }}</option>
+      <option *ngFor="let m of machines" [ngValue]="m.id">{{ m.machine_serial_no }}</option>
+    </select>
+  </div>
+  <!-- where the gateway sends this machine's programs, as set on the Machines page: seen here, so a wrong one is caught (23 Oct 2026) -->
+  <div *ngIf="selectedMachine as sm" class="pt-target-wrap">
+    <dl class="pt-target" [attr.aria-label]="'Where programs for ' + sm.machine_serial_no + ' go'">
+      <div>
+        <dt>Program path</dt>
+        <dd [class.is-missing]="!sm.program_path"><code *ngIf="sm.program_path; else pathNotSet">{{ sm.program_path }}</code><ng-template #pathNotSet>Not set</ng-template></dd>
+      </div>
+      <div>
+        <dt>IP address</dt>
+        <dd [class.is-missing]="!sm.machine_ip">{{ sm.machine_ip || 'Not set' }}</dd>
+      </div>
+      <div>
+        <dt>Controller</dt>
+        <dd [class.is-missing]="!sm.controller_type">{{ typeLabel(sm.controller_type) || 'Not set' }}</dd>
+      </div>
+    </dl>
+    <a *ngIf="canOpenMachines" class="pt-fix" routerLink="/machines" [queryParams]="{ search: sm.machine_serial_no }">
+      <span class="material-icons" aria-hidden="true">edit</span>Change on the Machines page
+    </a>
+  </div>
+
+  <!-- the company's one gateway, for every machine; S&T makes its token -->
+  <p *ngIf="!loadingMachines && machines.length" class="pt-gateway" role="status">
+    <span class="pt-dot" [attr.data-state]="gatewayState()" aria-hidden="true"></span>
+    <span>{{ gatewayLabel() }}</span>
+  </p>
+</section>
+
+<div *ngIf="machinesError" class="mexa-card" role="alert">
+  <app-state kind="error" title="Could not load the machines" [text]="machinesError" action="Try again" (act)="loadMachines()"></app-state>
+</div>
+<div *ngIf="!loadingMachines && !machinesError && !machines.length" class="mexa-card">
+  <app-state icon="precision_manufacturing" title="No machines yet" text="Add a machine under Master → Machines, or ask your admin for access."></app-state>
+</div>
+
+<ng-container *ngIf="selectedMachine as m">
+  <div class="pt-grid">
+    <!-- the line of programs the gateway sends, one at a time -->
+    <section class="mexa-card pt-card" aria-labelledby="ptProgramTitle">
+      <h2 id="ptProgramTitle" class="mexa-card-title mexa-card-title-left">Programs for the machine</h2>
+      <div *ngIf="m.next as p; else nothingWaiting" class="pt-file">
+        <span class="material-icons pt-file-icon" aria-hidden="true">description</span>
         <div>
-          <h1>Program Transfer</h1>
+          <strong>{{ p.program_name }}</strong>
+          <span class="pt-meta">{{ size(p.size_bytes) }} · uploaded {{ p.created_at | date:'d MMM y, h:mm a' }}</span>
         </div>
-        <span class="subtitle">G-code between the server library and CNC controllers (DNC)</span>
+        <button type="button" class="ui-btn ui-btn-ghost ui-btn-xs" (click)="download(p)" [attr.aria-label]="'Download ' + p.program_name">
+          <span class="material-icons" aria-hidden="true">download</span>
+        </button>
+      </div>
+      <ng-template #nothingWaiting><p class="pt-meta">Nothing waiting to be sent.</p></ng-template>
+      <ng-container *ngIf="m.next as p">
+        <!-- the gateway downloaded it: on its way, until the gateway reports -->
+        <p *ngIf="p.sent_to_gateway_at; else notTaken" class="pt-state" [class.is-warn]="p.report_late" [attr.role]="p.report_late ? 'alert' : null">
+          <span class="material-icons" aria-hidden="true">{{ p.report_late ? 'warning' : 'sync' }}</span>
+          <span>Sent to the gateway at {{ p.sent_to_gateway_at | date:'h:mm a' }} — waiting for its report<ng-container
+                *ngIf="m.waiting > 1"> · {{ m.waiting - 1 }} more after it</ng-container><ng-container *ngIf="p.report_late"><br><small>No report since then: the programs after it wait until the gateway reports DONE or FAILED.</small></ng-container></span>
+        </p>
+        <ng-template #notTaken>
+          <p class="pt-state">
+            <span class="material-icons" aria-hidden="true">hourglass_top</span>
+            <span>Next to send — {{ gateway ? 'waiting for the gateway' : 'the company has no gateway yet' }}<ng-container
+                  *ngIf="m.waiting > 1"> · {{ m.waiting - 1 }} more after it</ng-container></span>
+          </p>
+        </ng-template>
+      </ng-container>
+      <ng-container *ngIf="m.last_report as r">
+        <p *ngIf="r.delivery_status === 'DONE'" class="pt-state is-good">
+          <span class="material-icons" aria-hidden="true">check_circle</span>
+          <span>{{ r.program_name }} on the machine since {{ r.delivered_at | date:'d MMM y, h:mm a' }}</span>
+        </p>
+        <p *ngIf="r.delivery_status === 'FAILED'" class="pt-state is-bad" role="alert">
+          <span class="material-icons" aria-hidden="true">error</span>
+          <span>The machine could not use {{ r.program_name }}: {{ r.delivery_message }}<br><small>Upload a corrected file.</small></span>
+        </p>
+      </ng-container>
+      <p class="ui-hint">Programs go to the machine one at a time, oldest first: the gateway sends the next when the last is done.</p>
+      <button *ngIf="canUpload; else noUpload" type="button" class="ui-btn ui-btn-primary pt-action" (click)="openUpload()">
+        <span class="material-icons" aria-hidden="true">upload_file</span>Upload program
+      </button>
+      <ng-template #noUpload><p class="mexa-note mexa-note-note pt-noupload">{{ uploadBlockedReason }}</p></ng-template>
+    </section>
+
+    <!-- backups the gateway sends -->
+    <section class="mexa-card pt-card" aria-labelledby="ptBackupTitle">
+      <h2 id="ptBackupTitle" class="mexa-card-title mexa-card-title-left">Backup from the machine</h2>
+      <div *ngIf="m.last_backup as b; else noBackup" class="pt-file">
+        <span class="material-icons pt-file-icon" aria-hidden="true">backup</span>
+        <div>
+          <strong>{{ b.program_name }}</strong>
+          <span class="pt-meta">saved {{ b.created_at | date:'d MMM y, h:mm a' }}</span>
+        </div>
+        <button type="button" class="ui-btn ui-btn-ghost ui-btn-xs" (click)="download(b)" [attr.aria-label]="'Download backup ' + b.program_name">
+          <span class="material-icons" aria-hidden="true">download</span>
+        </button>
+      </div>
+      <ng-template #noBackup><p class="pt-meta">No backup yet.</p></ng-template>
+      <p *ngIf="m.backup_request as r" class="pt-waiting" role="status">
+        <span class="ui-spinner" aria-hidden="true"></span>
+        Backup asked for at {{ r.requested_at | date:'h:mm a' }} — waiting for the gateway
+      </p>
+      <p *ngIf="m.backup_failure as f" class="pt-state is-bad" role="alert">
+        <span class="material-icons" aria-hidden="true">error</span>
+        <span>{{ f.unanswered ? 'Backup not received' : 'Backup failed' }}: {{ f.message }}<br><small>{{ f.unanswered ? 'Asked for' : 'At' }} {{ f.at | date:'d MMM y, h:mm a' }}</small></span>
+      </p>
+      <p *ngIf="!gateway" class="ui-hint">Backups come through the company's gateway, which S&T sets up.</p>
+      <button *ngIf="canBackup" type="button" class="ui-btn ui-btn-primary pt-action" (click)="requestBackup()"
+              [disabled]="requestingBackup || !!m.backup_request">
+        <span class="material-icons" aria-hidden="true">cloud_download</span>{{ requestingBackup ? 'Asking…' : 'Backup now' }}
+      </button>
+    </section>
+  </div>
+
+  <!-- every file of the machine -->
+  <section class="mexa-card mexa-card-flush" aria-labelledby="ptFilesTitle">
+    <div class="mexa-cardbar pt-filesbar">
+      <h2 id="ptFilesTitle" class="mexa-card-title mexa-card-title-left">Files</h2>
+      <div class="mexa-seg" role="group" aria-label="Which files">
+        <button type="button" [attr.aria-pressed]="filter === ''" (click)="setFilter('')">All</button>
+        <button type="button" [attr.aria-pressed]="filter === 'uploads'" (click)="setFilter('uploads')">Uploads</button>
+        <button type="button" [attr.aria-pressed]="filter === 'backups'" (click)="setFilter('backups')">Backups</button>
       </div>
     </div>
-    <div class="toolbar-right">
-      <button *ngIf="tab === 'programs' && canUpload" class="btn-primary" (click)="showUpload = true">
-        <mat-icon>upload_file</mat-icon>
-        Upload Program
+    <div class="mexa-tablewrap" tabindex="0" role="region" aria-label="Program files">
+      <table class="mexa-table">
+        <caption class="sr-only">Files of {{ m.machine_serial_no }}, newest first</caption>
+        <thead>
+          <tr>
+            <th scope="col">Program</th>
+            <th scope="col">Type</th>
+            <th scope="col">At the machine</th>
+            <th scope="col" class="qty col-md">Size</th>
+            <th scope="col">Saved</th>
+            <th scope="col" class="col-lg">By</th>
+            <th scope="col" class="actions"><span class="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody *ngIf="loadingFiles" appSkeletonRows [cols]="7" [rows]="4" label="Loading files…"></tbody>
+        <tbody *ngIf="!loadingFiles">
+          <tr *ngIf="filesError">
+            <td colspan="7" class="mexa-empty">
+              <app-state kind="error" title="Could not load the files" [text]="filesError" action="Try again" (act)="loadFiles()"></app-state>
+            </td>
+          </tr>
+          <ng-container *ngIf="!filesError">
+            <!-- the file a notification opened is marked (shared/linked-record.ts) -->
+            <tr *ngFor="let f of files; trackBy: trackFile" [id]="'pt-file-' + f.id"
+                [class.is-linked]="f.id === linkedFileId" [attr.tabindex]="f.id === linkedFileId ? -1 : null">
+              <td class="strong">
+                <span *ngIf="f.id === linkedFileId" class="sr-only">From your notification: </span>
+                {{ f.program_name }}
+              </td>
+              <td><span class="mexa-badge" [ngClass]="f.kind === 'NEW' ? 'mexa-badge-info' : 'mexa-badge-neutral'">{{ kindLabel(f) }}</span></td>
+              <td class="wrap">
+                <ng-container *ngIf="f.kind === 'NEW'; else fromMachine">
+                  <span class="mexa-badge" [ngClass]="deliveryClass(f)"
+                        [attr.title]="f.delivery_status === 'SKIPPED' ? 'Uploaded before programs waited in line; a newer upload replaced it, so it was never sent.' : null">{{ deliveryLabel(f) }}</span>
+                  <span *ngIf="f.delivery_status === 'FAILED'" class="sub">{{ f.delivery_message }}</span>
+                </ng-container>
+                <ng-template #fromMachine>--</ng-template>
+              </td>
+              <td class="num qty col-md">{{ size(f.size_bytes) }}</td>
+              <td class="num">{{ f.created_at | date:'d MMM y, h:mm a' }}</td>
+              <td class="col-lg">{{ f.uploaded_by_name || (f.kind === 'NEW' ? '--' : 'Gateway') }}</td>
+              <td class="actions">
+                <span class="ui-btn-row pt-row-actions">
+                  <button type="button" class="ui-btn ui-btn-ghost ui-btn-xs" (click)="download(f)" [attr.aria-label]="'Download ' + f.program_name">
+                    <span class="material-icons" aria-hidden="true">download</span>
+                  </button>
+                  <button *ngIf="canDelete" type="button" class="ui-btn ui-btn-danger-ghost ui-btn-xs" (click)="deleteFile(f)"
+                          [attr.aria-label]="'Delete ' + f.program_name">
+                    <span class="material-icons" aria-hidden="true">delete_outline</span>
+                  </button>
+                </span>
+              </td>
+            </tr>
+            <tr *ngIf="!files.length">
+              <td colspan="7" class="mexa-empty">
+                <app-state [title]="filter === 'backups' ? 'No backups yet' : filter === 'uploads' ? 'No uploads yet' : 'No files yet'"
+                           [text]="filter === 'backups' ? 'Backups appear here when the gateway sends them.' : 'Upload a program for this machine to start.'"></app-state>
+              </td>
+            </tr>
+          </ng-container>
+        </tbody>
+      </table>
+    </div>
+    <app-mexa-pager *ngIf="!loadingFiles && !filesError && pagination.total > 0" [page]="pagination.page" [totalPages]="pagination.totalPages"
+                    [total]="pagination.total" [shown]="files.length" [limit]="limit" [sizes]="[20, 50, 100]"
+                    (pageChange)="goToPage($event)" (limitChange)="setLimit($event)"></app-mexa-pager>
+  </section>
+</ng-container>
+
+
+<!-- ── UPLOAD PROGRAM ── -->
+<div *ngIf="showUpload" class="ui-overlay">
+  <div class="ui-dialog ui-dialog-sm" role="dialog" aria-modal="true" aria-labelledby="ptUploadTitle">
+    <div class="ui-dialog-header">
+      <div>
+        <h2 id="ptUploadTitle" class="ui-dialog-title">Upload program</h2>
+        <p class="ui-dialog-subtitle">For {{ selectedMachine?.machine_serial_no }}. It joins the machine's line; the gateway sends it once the ones before it are done.</p>
+      </div>
+      <button type="button" class="ui-close" (click)="closeUpload()" aria-label="Close without uploading">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+        </svg>
       </button>
     </div>
-  </div>
-
-  <!-- Tabs — same folder-tab pattern as Reports, so the selected view and
-       the sheet it belongs to read as one surface. -->
-  <div class="ui-tabs ui-tabs-center" role="tablist" uiTabs aria-label="Program view">
-    <button type="button" role="tab" class="ui-tab" id="tab-programs"
-            [class.is-active]="tab === 'programs'"
-            [attr.aria-selected]="tab === 'programs'"
-            aria-controls="panel-programs"
-            [attr.tabindex]="tab === 'programs' ? 0 : -1"
-            (click)="switchTab('programs')">
-      <span class="ui-tab-icon material-icons" aria-hidden="true">folder</span>Programs
-      <span class="ui-tab-count">{{ total }}</span>
-    </button>
-    <button type="button" role="tab" class="ui-tab" id="tab-history"
-            [class.is-active]="tab === 'history'"
-            [attr.aria-selected]="tab === 'history'"
-            aria-controls="panel-history"
-            [attr.tabindex]="tab === 'history' ? 0 : -1"
-            (click)="switchTab('history')">
-      <span class="ui-tab-icon material-icons" aria-hidden="true">history</span>Transfer History
-      <span class="ui-tab-count">{{ transfersTotal }}</span>
-    </button>
-  </div>
-
-  <!-- ══════════ TRANSFER WORKSPACE ══════════ -->
-  <div class="ui-tabpanel" role="tabpanel" id="panel-programs" aria-labelledby="tab-programs"
-       *ngIf="tab === 'programs'">
-
-    <!-- machine selector + live connection status -->
-    <div class="bg-white rounded-xl shadow-sm border p-4 mb-4 flex flex-wrap items-end gap-4">
-      <div>
-        <label class="block text-xs font-medium text-gray-500 mb-1">CNC Machine</label>
-        <select [(ngModel)]="selectedMachineId" (ngModelChange)="onMachineChange()"
-          class="border rounded-lg px-3 py-2 text-sm w-72 focus:outline-none focus:ring-2 focus:ring-blue-500" aria-label="CNC Machine" >
-          <option [ngValue]="null">-- Select machine --</option>
-          <option *ngFor="let m of machines" [ngValue]="m.id">
-            {{ m.machine_serial_no }} {{ m.ip_address ? '— ' + m.ip_address : '— no IP set' }}
-          </option>
-        </select>
+    <form (ngSubmit)="upload()" class="contents" novalidate>
+      <div class="ui-dialog-body">
+        <div *ngIf="uploadError" class="ui-alert ui-alert-error mb-4" role="alert">{{ uploadError }}</div>
+        <div class="ui-field">
+          <label class="ui-label" for="ptUploadFile">Program file<span class="ui-req" aria-hidden="true">*</span></label>
+          <input id="ptUploadFile" type="file" class="ui-input" aria-required="true" aria-describedby="ptUploadHint"
+                 accept=".nc,.prg,.cnc,.txt,.tap,.eia,.min,.gcode,.ptp,.mpf,.spf" [disabled]="uploading" (change)="onFileSelected($event)">
+          <p id="ptUploadHint" class="ui-hint">An NC text program up to {{ maxMb }} MB: .nc .prg .cnc .txt .tap .eia .min .gcode .ptp .mpf .spf, or no extension (O1234).</p>
+          <p *ngIf="uploadFile && !uploadError" class="ui-hint">{{ uploadFile.name }} · {{ size(uploadFile.size) }}</p>
+        </div>
+        <progress *ngIf="uploading && uploadProgress !== null" class="pt-progress" max="100" [value]="uploadProgress" aria-label="Upload progress"></progress>
       </div>
-
-      <div *ngIf="selectedMachineId" class="flex items-center gap-2 pb-2">
-        <span class="w-2.5 h-2.5 rounded-full"
-              [class]="machineOnline === null ? 'bg-gray-300'
-                     : machineOnline ? 'bg-green-500 animate-pulse' : 'bg-red-500'"></span>
-        <span class="text-sm"
-              [class]="machineOnline === null ? 'text-gray-400'
-                     : machineOnline ? 'text-green-700' : 'text-red-700'">
-          {{ checkingStatus ? 'Checking…' : machineOnline === null ? 'Unknown' : machineOnline ? 'Controller online' : 'Controller offline' }}
-        </span>
-        <button (click)="checkStatus()" class="text-xs text-blue-600 hover:underline ml-1">recheck</button>
-      </div>
-    </div>
-
-    <!-- live progress -->
-    <div *ngIf="activeProgress.length" class="bg-white rounded-xl shadow-sm border p-4 mb-4">
-      <h3 class="text-sm font-semibold text-gray-700 dark:text-white mb-3">Transferring</h3>
-      <div *ngFor="let p of activeProgress" class="mb-3 last:mb-0">
-        <div class="flex justify-between text-xs text-gray-600 mb-1">
-          <span>
-            <span class="font-medium text-gray-800">{{ p.file_name }}</span>
-            <span class="ml-2 text-gray-400">{{ p.direction === 'DOWNLOAD' ? 'from machine' : 'to machine' }}</span>
-          </span>
-          <span>{{ p.percent != null ? p.percent + '%' : fileSize(p.bytes) }}</span>
-        </div>
-        <div class="h-2 bg-gray-100 rounded-full overflow-hidden">
-          <div class="h-full bg-blue-600 rounded-full transition-all duration-200"
-               [style.width.%]="p.percent != null ? p.percent : 100"></div>
-        </div>
-      </div>
-    </div>
-
-    <!-- two panes -->
-    <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
-
-      <!-- ── LOCAL LIBRARY ── -->
-      <div class="bg-white dark:bg-[var(--mexa-card)] dark:border-[var(--mexa-rule)] rounded-xl shadow-sm border overflow-hidden flex flex-col">
-        <div class="px-4 py-3 border-b bg-gray-50 dark:bg-[var(--mexa-row-alt)] dark:border-[var(--mexa-rule)]">
-          <div class="flex items-center justify-between mb-2">
-            <h3 class="font-semibold text-gray-700 dark:text-white text-sm">Server Library</h3>
-            <span class="text-xs text-gray-400">{{ total }} program{{ total === 1 ? '' : 's' }}</span>
-          </div>
-          <div class="flex gap-2">
-            <span class="mexa-searchbox flex-1">
-              <span class="material-icons" aria-hidden="true">search</span>
-              <input [(ngModel)]="search" (keyup.enter)="page = 1; load()" placeholder="Search programs by name"
-                class="mexa-search w-full" aria-label="Search programs" />
-            </span>
-            <button type="button" (click)="page = 1; load()" class="ui-btn ui-btn-ghost ui-btn-sm">Search</button>
-          </div>
-        </div>
-
-        <div class="mexa-tablewrap flex-1" style="max-height:420px" tabindex="0" role="region" aria-label="Programs in the server library">
-          <table class="mexa-table is-compact">
-            <thead>
-              <tr>
-                <th scope="col" class="center w-12">
-                  <label class="ux-check" title="Select all programs">
-                    <input type="checkbox" [checked]="allSelected" (change)="toggleAll()"
-                           class="rounded border-gray-300" aria-label="Select all programs" />
-                  </label>
-                </th>
-                <th scope="col">Program</th>
-                <th scope="col" class="qty">Size</th>
-                <th scope="col">Uploaded</th>
-                <th scope="col" class="actions">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr *ngFor="let p of programs" [class.is-selected]="isSelected(p.id)" [attr.aria-selected]="isSelected(p.id)">
-                <td class="center">
-                  <label class="ux-check">
-                    <input type="checkbox" [checked]="isSelected(p.id)" (change)="toggleProgram(p.id)"
-                           class="rounded border-gray-300" [attr.aria-label]="'Select ' + p.name" />
-                  </label>
-                </td>
-                <td class="wrap">
-                  <span class="block strong">{{ p.name }}</span>
-                  <span class="sub">{{ p.file_name }}</span>
-                </td>
-                <td class="qty">{{ fileSize(p.file_size) }}</td>
-                <td class="num">{{ p.created_at | date:'d MMM y' }}<span class="sub">{{ p.created_at | date:'h:mm a' }}</span></td>
-                <td class="actions">
-                  <span class="ui-btn-row">
-                    <button type="button" (click)="download(p)" class="ui-btn ui-btn-ghost ui-btn-xs" [attr.aria-label]="'Download ' + p.name">
-                      <span class="material-icons" aria-hidden="true">download</span>Download
-                    </button>
-                    <button type="button" *ngIf="canDelete" (click)="deleteProgram(p)" class="ui-btn ui-btn-danger-ghost ui-btn-xs" [attr.aria-label]="'Delete ' + p.name">
-                      <span class="material-icons" aria-hidden="true">delete_outline</span>Delete
-                    </button>
-                  </span>
-                </td>
-              </tr>
-              <tr *ngIf="!loading && programs.length === 0">
-                <td colspan="5" class="mexa-empty">
-                  No programs yet.<span *ngIf="canUpload"> Use "Upload Program" to add a G-code file.</span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div class="px-4 py-3 border-t bg-gray-50 dark:bg-[var(--mexa-row-alt)] dark:border-[var(--mexa-rule)] flex items-center justify-between">
-          <span class="text-xs text-gray-500">{{ selectedCount }} selected</span>
-          <!-- said, rather than a button that answers "Permission denied" -->
-          <span *ngIf="!canTransfer" class="text-xs text-gray-500">Sending to a machine is not part of your role.</span>
-          <button *ngIf="canTransfer" (click)="sendSelected()"
-            [disabled]="transferring || selectedCount === 0 || !selectedMachineId"
-            class="px-4 py-2 bg-green-600 text-white rounded-lg text-sm hover:bg-green-700 disabled:opacity-40">
-            {{ transferring ? 'Sending…' : 'Send to Machine →' }}
+      <div class="ui-dialog-footer is-split">
+        <p class="ui-hint !mt-0"><span class="ui-req" aria-hidden="true">*</span> Required fields</p>
+        <div class="flex items-center gap-2">
+          <button type="button" class="ui-btn ui-btn-ghost" (click)="closeUpload()" [disabled]="uploading">Cancel</button>
+          <button type="submit" class="ui-btn ui-btn-primary" [disabled]="uploading">
+            <span *ngIf="uploading" class="ui-spinner" aria-hidden="true"></span>
+            {{ uploading ? 'Uploading ' + (uploadProgress ?? 0) + '%' : 'Upload' }}
           </button>
         </div>
       </div>
-
-      <!-- ── CONTROLLER ── -->
-      <div class="bg-white dark:bg-[var(--mexa-card)] dark:border-[var(--mexa-rule)] rounded-xl shadow-sm border overflow-hidden flex flex-col">
-        <div class="px-4 py-3 border-b bg-gray-50 dark:bg-[var(--mexa-row-alt)] dark:border-[var(--mexa-rule)]">
-          <div class="flex items-center justify-between mb-2">
-            <h3 class="font-semibold text-gray-700 dark:text-white text-sm">
-              On Controller
-              <span *ngIf="selectedMachine" class="text-gray-400 font-normal">· {{ selectedMachine.machine_serial_no }}</span>
-            </h3>
-            <button type="button" *ngIf="selectedMachineId" (click)="loadMachineFiles()" class="ui-btn ui-btn-ghost ui-btn-xs">
-              <span class="material-icons" aria-hidden="true">refresh</span>Refresh
-            </button>
-          </div>
-          <div class="flex gap-2">
-            <span class="mexa-searchbox flex-1">
-              <span class="material-icons" aria-hidden="true">search</span>
-              <input [(ngModel)]="machineSearch" (keyup.enter)="loadMachineFiles()"
-                [disabled]="!selectedMachineId" placeholder="Search files on the machine"
-                class="mexa-search w-full" aria-label="Search files on the machine" />
-            </span>
-            <button type="button" (click)="loadMachineFiles()" [disabled]="!selectedMachineId" class="ui-btn ui-btn-ghost ui-btn-sm">Search</button>
-          </div>
-        </div>
-
-        <div class="mexa-tablewrap flex-1" style="max-height:420px" tabindex="0" role="region" aria-label="Programs on the machine's controller">
-          <div *ngIf="!selectedMachineId" class="mexa-empty">
-            Select a machine to browse the programs stored on its controller.
-          </div>
-
-          <div *ngIf="selectedMachineId && loadingFiles" class="flex items-center justify-center py-16">
-            <div class="w-7 h-7 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
-          </div>
-
-          <table *ngIf="selectedMachineId && !loadingFiles" class="mexa-table is-compact">
-            <thead>
-              <tr>
-                <th scope="col">File</th>
-                <th scope="col" class="qty">Size</th>
-                <th scope="col">Modified</th>
-                <th scope="col" class="actions">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr *ngFor="let f of machineFiles">
-                <td class="strong">{{ f.name }}</td>
-                <td class="qty">{{ fileSize(f.size) }}</td>
-                <td class="num" [class.muted]="!f.modified_at">
-                  <ng-container *ngIf="f.modified_at; else noTime">{{ f.modified_at | date:'d MMM y' }}<span class="sub">{{ f.modified_at | date:'h:mm a' }}</span></ng-container>
-                  <ng-template #noTime>--</ng-template>
-                </td>
-                <td class="actions">
-                  <button type="button" *ngIf="canFetch" (click)="fetchFile(f)" [disabled]="fetchingFile === f.name"
-                    class="ui-btn ui-btn-ghost ui-btn-xs" [attr.aria-label]="'Copy ' + f.name + ' into the server library'">
-                    <span class="material-icons" aria-hidden="true">file_download</span>{{ fetchingFile === f.name ? 'Getting…' : 'Get' }}
-                  </button>
-                </td>
-              </tr>
-              <tr *ngIf="machineFiles.length === 0">
-                <td colspan="4" class="mexa-empty">
-                  No program files found on this controller.
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div *ngIf="canFetch" class="px-4 py-3 border-t bg-gray-50 dark:bg-[var(--mexa-row-alt)] dark:border-[var(--mexa-rule)]">
-          <span class="text-xs text-gray-500">
-            "Get" copies the program from the controller into the server library.
-          </span>
-        </div>
-      </div>
-    </div>
-
-    <!-- pagination for the library -->
-    <div *ngIf="totalPages > 1" class="mexa-pager justify-end mt-4">
-      <button type="button" [disabled]="page <= 1" (click)="changePage(-1)" class="ui-btn ui-btn-ghost ui-btn-sm">
-        <span class="material-icons" aria-hidden="true">chevron_left</span>Previous
-      </button>
-      <span>Page {{ page }} of {{ totalPages }}</span>
-      <button type="button" [disabled]="page >= totalPages" (click)="changePage(1)" class="ui-btn ui-btn-ghost ui-btn-sm">
-        Next<span class="material-icons" aria-hidden="true">chevron_right</span>
-      </button>
-    </div>
-  </div>
-
-  <!-- ══════════ HISTORY ══════════ -->
-  <div class="ui-tabpanel" role="tabpanel" id="panel-history" aria-labelledby="tab-history"
-       *ngIf="tab === 'history'">
-
-    <div *ngIf="loading" class="flex items-center justify-center py-12">
-      <div class="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
-    </div>
-
-    <div *ngIf="!loading" class="mexa-tablewrap is-scroll" tabindex="0" role="region" aria-label="Transfer history">
-    <table class="mexa-table">
-      <caption class="sr-only">Program transfers, newest first</caption>
-      <thead>
-        <tr>
-          <th scope="col">Program</th>
-          <th scope="col">Direction</th>
-          <th scope="col">Machine</th>
-          <th scope="col" class="qty">Size</th>
-          <th scope="col">Status</th>
-          <th scope="col">Error</th>
-          <th scope="col">By</th>
-          <th scope="col">Authorised by</th>
-          <th scope="col">Replaced program</th>
-          <th scope="col">Time</th>
-        </tr>
-      </thead>
-      <tbody>
-        <ng-container *ngIf="transfers.length > 0; else noTransfers">
-          <tr *ngFor="let t of transfers">
-            <td>
-              <span class="block strong">{{ t.program_name }}</span>
-              <span class="sub">{{ t.file_name }}</span>
-            </td>
-            <td>
-              <span class="mexa-badge" [ngClass]="t.direction === 'DOWNLOAD' ? 'mexa-badge-info' : 'mexa-badge-violet'">
-                <span class="material-icons" aria-hidden="true">{{ t.direction === 'DOWNLOAD' ? 'south_west' : 'north_east' }}</span>{{ t.direction === 'DOWNLOAD' ? 'From machine' : 'To machine' }}
-              </span>
-            </td>
-            <td class="strong">{{ t.machine_serial }}</td>
-            <td class="qty">{{ fileSize(t.file_size) }}</td>
-            <td>
-              <span class="mexa-badge" [ngClass]="t.status === 'SUCCESS' ? 'mexa-badge-good' : t.status === 'FAILED' ? 'mexa-badge-bad' : 'mexa-badge-warn'">
-                <span class="material-icons" aria-hidden="true">{{ t.status === 'SUCCESS' ? 'check_circle' : t.status === 'FAILED' ? 'error_outline' : 'schedule' }}</span>{{ t.status === 'SUCCESS' ? 'Sent' : t.status === 'FAILED' ? 'Failed' : (t.status | titlecase) }}
-              </span>
-            </td>
-            <td class="wrap" [class.muted]="!t.error_message">{{ t.error_message || '--' }}</td>
-            <td [class.muted]="!t.transferred_by_name">{{ t.transferred_by_name || '--' }}</td>
-            <td>
-              <!-- Downloads are not gated, and rows written before the
-                   supervisor gate shipped have nobody recorded. -->
-              <span *ngIf="t.authorized_by_name">{{ t.authorized_by_name }}</span>
-              <span *ngIf="!t.authorized_by_name" class="is-missing">--</span>
-            </td>
-            <td>
-              <!-- The audit answer to "what was on the machine before this?".
-                   A dash means nothing was replaced, not that a backup was
-                   skipped — a transfer that could not back up never ran. -->
-              <span *ngIf="t.backup_program_name" class="mexa-badge mexa-badge-neutral" [title]="t.backup_program_name">
-                <span class="material-icons" aria-hidden="true">inventory_2</span>Saved
-              </span>
-              <span *ngIf="!t.backup_program_name" class="is-missing">--</span>
-            </td>
-            <td class="num">{{ t.started_at | date:'d MMM y, h:mm a' }}</td>
-          </tr>
-        </ng-container>
-        <ng-template #noTransfers>
-          <tr><td colspan="10" class="mexa-empty">No transfers yet. Programs sent to or fetched from a machine are listed here.</td></tr>
-        </ng-template>
-      </tbody>
-    </table>
-  </div>
-
-      <div *ngIf="!loading && totalPages > 1" class="mexa-pager justify-end mt-4">
-        <button type="button" [disabled]="page <= 1" (click)="changePage(-1)" class="ui-btn ui-btn-ghost ui-btn-sm">
-          <span class="material-icons" aria-hidden="true">chevron_left</span>Previous
-        </button>
-        <span>Page {{ page }} of {{ totalPages }}</span>
-        <button type="button" [disabled]="page >= totalPages" (click)="changePage(1)" class="ui-btn ui-btn-ghost ui-btn-sm">
-          Next<span class="material-icons" aria-hidden="true">chevron_right</span>
-        </button>
-      </div>
-  </div>
-
-  <!-- ══════════ UPLOAD MODAL ══════════ -->
-  <div *ngIf="showUpload" class="ui-overlay">
-    <div class="ui-dialog ui-dialog-sm" role="dialog" aria-modal="true" aria-labelledby="uploadTitle">
-
-      <div class="ui-dialog-header">
-        <div>
-          <h2 id="uploadTitle" class="ui-dialog-title">Upload Program</h2>
-          <p class="ui-dialog-subtitle">Add a G-code file to the server library.</p>
-        </div>
-        <button type="button" class="ui-close" (click)="showUpload = false" aria-label="Close without uploading">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
-          </svg>
-        </button>
-      </div>
-
-      <div class="ui-dialog-body">
-        <div class="ui-field">
-          <label class="ui-label" for="upFile">
-            G-code file<span class="ui-req" aria-hidden="true">*</span>
-          </label>
-          <input id="upFile" type="file" class="ui-input"
-                 accept=".nc,.prg,.cnc,.txt,.tap,.eia,.min,.gcode"
-                 (change)="onFileSelected($event)" aria-describedby="upFileHint" />
-          <p id="upFileHint" class="ui-hint">.nc .prg .cnc .txt .tap .eia .min .gcode — up to 10 MB</p>
-        </div>
-
-        <div class="ui-field">
-          <label class="ui-label" for="upName">Program name</label>
-          <input id="upName" class="ui-input" [(ngModel)]="uploadName"
-                 placeholder="e.g. O1234 — Flange Roughing" autocomplete="off" />
-        </div>
-
-        <div class="ui-field">
-          <label class="ui-label" for="upDesc">Description</label>
-          <textarea id="upDesc" class="ui-input" rows="2" [(ngModel)]="uploadDescription"
-                    placeholder="Operation, revision, anything worth knowing later"></textarea>
-        </div>
-      </div>
-
-      <div class="ui-dialog-footer">
-        <button type="button" class="ui-btn ui-btn-ghost" (click)="showUpload = false" [disabled]="uploading">
-          Cancel
-        </button>
-        <button type="button" class="ui-btn ui-btn-primary" (click)="upload()" [disabled]="uploading || !uploadFile">
-          <span *ngIf="uploading" class="ui-spinner" aria-hidden="true"></span>
-          {{ uploading ? 'Uploading…' : 'Upload' }}
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <!-- ══════════ OVERWRITE CONFIRMATION ══════════ -->
-  <div *ngIf="overwritePrompt" class="ui-overlay">
-    <div class="ui-dialog ui-dialog-sm" role="dialog" aria-modal="true" aria-labelledby="overwriteTitle">
-
-      <div class="ui-dialog-header">
-        <div>
-          <h2 id="overwriteTitle" class="ui-dialog-title">
-            {{ overwritePrompt.unverified ? 'Cannot check the controller' : 'File already on the controller' }}
-          </h2>
-          <p class="ui-dialog-subtitle">
-            <ng-container *ngIf="!overwritePrompt.unverified">
-              Already present on {{ selectedMachine?.machine_serial_no }}.
-            </ng-container>
-            <ng-container *ngIf="overwritePrompt.unverified">
-              {{ selectedMachine?.machine_serial_no }} cannot report which files it holds.
-            </ng-container>
-          </p>
-        </div>
-        <button type="button" class="ui-close" (click)="cancelOverwrite()" aria-label="Cancel the transfer">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
-          </svg>
-        </button>
-      </div>
-
-      <div class="ui-dialog-body">
-        <ul class="text-sm text-gray-700 dark:text-gray-200 bg-gray-50 dark:bg-[#1a1a1a] border border-gray-200 dark:border-[#3e3e3e] rounded-lg px-4 py-3 mb-3 max-h-40 overflow-auto">
-          <li *ngFor="let n of overwritePrompt.names" class="py-0.5">{{ n }}</li>
-        </ul>
-
-        <p class="ui-alert ui-alert-info">
-          The program currently on {{ selectedMachine?.machine_serial_no }} will be read back and saved
-          before the new one is sent. You can find it under <strong>Backups</strong> and send it again if
-          you need to. If the backup cannot be read, nothing is sent.
-        </p>
-        <p class="ui-alert ui-alert-warn" *ngIf="!overwritePrompt.unverified">
-          Make sure the operator is not currently running it.
-        </p>
-        <p class="ui-alert ui-alert-warn" *ngIf="overwritePrompt.unverified">
-          This controller does not support checking whether a file is already there, so we cannot tell you
-          if sending will replace one. Continue only if you know the operator is not running these programs.
-        </p>
-      </div>
-
-      <div class="ui-dialog-footer">
-        <button type="button" class="ui-btn ui-btn-ghost" (click)="cancelOverwrite()" [disabled]="transferring">
-          Cancel
-        </button>
-        <button type="button" class="ui-btn ui-btn-danger" (click)="confirmOverwrite()" [disabled]="transferring">
-          <span *ngIf="transferring" class="ui-spinner" aria-hidden="true"></span>
-          {{ transferring ? 'Overwriting…' : 'Overwrite' }}
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <!-- ══════════ SUPERVISOR AUTHORISATION ══════════ -->
-  <div *ngIf="authPrompt" class="ui-overlay">
-    <div class="ui-dialog ui-dialog-sm" role="dialog" aria-modal="true" aria-labelledby="authTitle">
-
-      <div class="ui-dialog-header">
-        <div>
-          <h2 id="authTitle" class="ui-dialog-title">Supervisor Authorisation</h2>
-          <p class="ui-dialog-subtitle">
-            Sending {{ selectedCount }} program{{ selectedCount === 1 ? '' : 's' }} to
-            {{ authPrompt.machineSerial }}.
-          </p>
-        </div>
-        <button type="button" class="ui-close" (click)="cancelAuthorization()" aria-label="Cancel the transfer">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
-          </svg>
-        </button>
-      </div>
-
-      <div class="ui-dialog-body">
-
-        <!-- phase 0: waiting on the server -->
-        <p *ngIf="authPrompt.busy && !authPrompt.authorizationId" class="ui-hint text-center py-6">
-          Sending code to the supervisor…
-        </p>
-
-        <!-- phase 1: more than one supervisor covers this machine -->
-        <div *ngIf="authPrompt.choices && !authPrompt.busy">
-          <label class="ui-label">Which supervisor is authorising this transfer?</label>
-          <div class="grid gap-2 max-h-48 overflow-auto">
-            <button *ngFor="let s of authPrompt.choices" type="button"
-                    class="ui-toggle text-left" (click)="requestCode(s.id)">
-              <span><span class="ui-toggle-label">{{ s.username }}</span></span>
-            </button>
-          </div>
-        </div>
-
-        <!-- phase 2: enter the code -->
-        <div *ngIf="authPrompt.authorizationId">
-          <p class="ui-hint !mt-0 mb-3">
-            A one-time code was sent to
-            <span class="font-medium">{{ authPrompt.supervisorName }}</span>&nbsp;({{ authPrompt.sentTo }}).
-          </p>
-
-          <label class="ui-label" for="authCode">Authorisation code</label>
-          <input id="authCode" class="ui-input text-lg tracking-[0.4em] text-center"
-                 [(ngModel)]="authPrompt.code" inputmode="numeric" autocomplete="one-time-code"
-                 maxlength="6" placeholder="000000" [disabled]="authPrompt.busy"
-                 (keyup.enter)="confirmAuthorization()"
-                 [class.is-invalid]="!!authPrompt.error"
-                 [attr.aria-invalid]="!!authPrompt.error"
-                 [attr.aria-describedby]="authPrompt.error ? 'authCodeErr' : 'authCodeHint'" />
-
-          <p *ngIf="authPrompt.error" id="authCodeErr" class="ui-error" role="alert">
-            {{ authPrompt.error }}
-          </p>
-
-          <p id="authCodeHint" class="ui-hint">
-            Expires in 10 minutes and works only for this machine.
-            <button type="button" (click)="requestCode()" [disabled]="authPrompt.busy"
-                    class="text-blue-600 dark:text-blue-400 hover:underline disabled:opacity-50">
-              Resend code
-            </button>
-          </p>
-
-          <p class="ui-alert ui-alert-warn mt-4">
-            Confirm the machine is safe before authorising. A wrong program can crash the spindle.
-          </p>
-        </div>
-      </div>
-
-      <div class="ui-dialog-footer">
-        <button type="button" class="ui-btn ui-btn-ghost" (click)="cancelAuthorization()" [disabled]="transferring">
-          Cancel
-        </button>
-        <button *ngIf="authPrompt.authorizationId" type="button" class="ui-btn ui-btn-danger"
-                (click)="confirmAuthorization()" [disabled]="authPrompt.busy || !authPrompt.code">
-          <span *ngIf="authPrompt.busy" class="ui-spinner" aria-hidden="true"></span>
-          {{ authPrompt.busy ? 'Authorising…' : 'Authorise & Send' }}
-        </button>
-      </div>
-    </div>
+    </form>
   </div>
 </div>
+

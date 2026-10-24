@@ -1,7 +1,9 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, NgZone, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterModule } from '@angular/router';
-import { EMPTY, Subject, Subscription, catchError, distinctUntilChanged, map, merge, switchMap, takeUntil, timer } from 'rxjs';
+import { EMPTY, Subject, Subscription, distinctUntilChanged, map, merge, switchMap, takeUntil } from 'rxjs';
+import { visibleRefresh } from '../../../shared/visible-refresh';
+import { StoredImageDirective } from '../../../shared/stored-image.directive';
 import { DashboardService } from '../dashboard.service';
 import { ChartsService } from '../../charts/charts.service';
 import { SocketService } from '../../../core/services/socket.service';
@@ -9,10 +11,19 @@ import { AuthService } from '../../../core/services/auth.service';
 import { ProductionChartComponent, HourlyReading } from './production-chart.component';
 import { ShiftTimelineComponent } from './shift-timeline.component';
 import { SpindlePanelComponent } from './spindle-panel.component';
-import { MeterPanelComponent } from '../../../shared/meter-panel/meter-panel.component';
 import { MetricHelpComponent } from '../../../shared/metric-help/metric-help.component';
 import { CncMachineComponent } from '../../../shared/cnc-machine/cnc-machine.component';
 import { MatIconModule } from '@angular/material/icon';
+import { MachineSwitcherComponent } from './machine-switcher.component';
+
+/* ─────────────────────────────────────────
+   SOCKET  → machine_status, rpm, feed_rate ONLY
+             instant live needle updates
+
+   API 30s → run_time, idle_time, utilization,
+             achieved_qty, target_qty, oee,
+             quality, production data
+───────────────────────────────────────── */
 
 const POLL_MS = 30_000;
 const SOCKET_FRESH_MS = 45_000;
@@ -34,7 +45,7 @@ export function durationSeconds(value: unknown): number | null {
 @Component({
   standalone: true,
   selector: 'app-live',
-  imports: [CommonModule, RouterModule, MatIconModule, ProductionChartComponent, ShiftTimelineComponent, CncMachineComponent, SpindlePanelComponent, MeterPanelComponent, MetricHelpComponent],
+  imports: [CommonModule, RouterModule, MatIconModule, ProductionChartComponent, ShiftTimelineComponent, CncMachineComponent, SpindlePanelComponent, MetricHelpComponent, MachineSwitcherComponent, StoredImageDirective],
   templateUrl: './live.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
@@ -44,6 +55,7 @@ export class LiveComponent implements OnInit, OnDestroy {
   private hourlyRequest?: Subscription;
   private clockInterval?: ReturnType<typeof setInterval>;
   private socketFields = new Map<string, number>();
+  private unsubscribeLive?: () => void;
 
   machineId = 0;
   machine: any = {};
@@ -98,7 +110,7 @@ export class LiveComponent implements OnInit, OnDestroy {
     void this.socketService.connect().catch(() => {});
     const plantId = this.auth.getUser()?.plant_id;
     if (plantId) this.socketService.joinPlant(plantId);
-    this.socketService.onMachineUpdate((data: any) => this.handleSocket(data));
+    this.unsubscribeLive = this.socketService.onMachineUpdate((data: any) => this.handleSocket(data));
 
     // Angular can reuse this component when moving directly between machine URLs.
     this.route.paramMap.pipe(
@@ -110,20 +122,17 @@ export class LiveComponent implements OnInit, OnDestroy {
           this.loadError = true;
           return EMPTY;
         }
-        return merge(timer(0, POLL_MS), this.refresh$).pipe(
-          switchMap(() => this.dashboardService.getMachineDetail(id).pipe(
-            catchError(() => {
-              this.loading = false;
-              this.loadError = true;
-              this.cdr.markForCheck();
-              return EMPTY;
-            })
-          ))
-        );
+        // paused while the tab is hidden, asked again when it returns or the live link comes back
+        return visibleRefresh(() => this.dashboardService.getMachineDetail(id), POLL_MS, merge(this.refresh$, this.socketService.connected$), () => {
+          this.loading = false;
+          this.loadError = true;
+          this.cdr.markForCheck();
+        });
       }), takeUntil(this.destroy$)
     ).subscribe(res => this.applyApiData(res));
 
     const tick = () => {
+      if (document.hidden) return;
       const now = new Date();
       this.currentTime = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
       this.currentDateStr = now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
@@ -136,6 +145,8 @@ export class LiveComponent implements OnInit, OnDestroy {
   private resetMachine(id: number): void {
     this.hourlyRequest?.unsubscribe();
     this.machineId = id;
+    // the server sends live updates only for the machines a page asks for
+    if (Number.isInteger(id) && id > 0) this.socketService.setMachineScope('detail', [id]);
     this.machine = {}; this.operator = {}; this.job = {}; this.oee = {};
     this.shift = {}; this.quality = {}; this.power = {}; this.production = {};
     this.runTime = null; this.idleTime = null;
@@ -290,7 +301,8 @@ export class LiveComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.destroy$.next(); this.destroy$.complete();
     this.hourlyRequest?.unsubscribe();
-    this.socketService.offMachineUpdate();
+    this.unsubscribeLive?.();
+    this.socketService.clearMachineScope('detail');
     clearInterval(this.clockInterval);
   }
 }

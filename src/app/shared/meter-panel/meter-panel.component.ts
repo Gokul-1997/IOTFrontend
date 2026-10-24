@@ -1,16 +1,14 @@
-import {
-  ChangeDetectionStrategy, ChangeDetectorRef, Component, Input, OnChanges, OnDestroy, OnInit, SimpleChanges
-} from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { NgApexchartsModule } from 'ng-apexcharts';
-import { BehaviorSubject, Subscription, catchError, interval, map, of, startWith, switchMap } from 'rxjs';
+import { BehaviorSubject, Subscription, catchError, filter, interval, map, of, startWith, switchMap } from 'rxjs';
 import { MeterService } from './meter.service';
 import { StateComponent } from '../state/state.component';
 
 /*
- * Everything a machine's energy meter reports, on the Energy screen (any
- * machine that has a meter) and on the machine page (that machine).
+ * Everything a machine's energy meter reports, at the foot of the Energy
+ * screen, for any machine that has a meter.
  *
  *   - now: power (kW, kVA, kVAr), voltage (phase to phase and to neutral,
  *     each phase), current (each phase), power factor and frequency — each
@@ -25,8 +23,10 @@ import { StateComponent } from '../state/state.component';
  * current transformers face the wrong way (negative kW, more Export than
  * Import), the panel says so in words instead of hiding the sign.
  *
- * On the machine page the panel stays out of the way for a machine with no
- * meter; on the Energy screen it says that no machine has one yet.
+ * A company with no meter sees nothing at all, and is asked once rather than
+ * every 30 s. While a meter is on show it refreshes every 30 s, and not while
+ * the browser tab is in the background. (The machine page showed it too until
+ * 6 Oct 2026.)
  */
 
 type RangeKey = '1h' | '4h' | '12h' | '24h' | '7d';
@@ -139,12 +139,13 @@ let uidSeq = 0;
     .mp-titlewrap { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; min-width: 0; }
     .mp-title { margin: 0; font-size: var(--fs-card-title, .9375rem); font-weight: 700; color: var(--mexa-ink); }
     .mp-select { max-width: 14rem; }
+    .mp-machine { font-size: var(--fs-label, .8125rem); font-weight: 600; color: var(--mexa-ink-2); }
     .mp-at { display: inline-flex; align-items: center; gap: .25rem; font-size: var(--fs-small, .75rem); color: var(--mexa-ink-3); }
     .mp-at.is-stale { color: #b45309; font-weight: 600; }
     :host-context(.dark) .mp-at.is-stale { color: #f7c667; }
     .mp-at .material-icons { font-size: 14px; }
     .mp-cards { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(14.5rem, 1fr)); margin: .25rem 0 .75rem; }
-    .mp-card { border: 1px solid var(--mexa-rule); border-radius: 12px; padding: .75rem .9rem; background: var(--mexa-card); min-width: 0; }
+    .mp-card { border: 1px solid var(--mexa-rule); border-radius: 12px; padding:0.75rem 0.9rem 0.75rem 1.2rem; background: var(--mexa-card); min-width: 0; }
     .mp-label { margin: 0; font-size: var(--fs-label, .8125rem); font-weight: 600; color: var(--mexa-ink-2); }
     .mp-value { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .45rem; margin: .2rem 0 .1rem; font-size: 1.6rem; font-weight: 700; line-height: 1.15;
                 color: var(--mexa-ink); font-variant-numeric: tabular-nums; }
@@ -155,11 +156,11 @@ let uidSeq = 0;
     .mp-rows dt { color: var(--mexa-ink-3); font-weight: 600; white-space: nowrap; }
     .mp-rows dd { margin: 0; color: var(--mexa-ink); font-variant-numeric: tabular-nums; text-align: right; }
     .mp-phases { display: grid; grid-template-columns: repeat(3, 1fr); gap: .3rem; margin: .35rem 0 .4rem; }
-    .mp-phase { border-radius: 8px; background: var(--mexa-row-alt); padding: .3rem .4rem; text-align: center; min-width: 0; }
+    .mp-phase { border-radius: 8px; padding: .3rem .4rem; text-align: center; min-width: 0; }
     .mp-phase b { display: block; font-size: 11px; font-weight: 700; color: var(--mexa-ink-3); }
     .mp-phase span { font-size: .9rem; font-weight: 700; color: var(--mexa-ink); font-variant-numeric: tabular-nums; }
     .mp-totals { display: grid; gap: .5rem; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); margin: 0 0 1rem; }
-    .mp-total { border-radius: 10px; background: var(--mexa-row-alt); padding: .5rem .7rem; }
+    .mp-total { border-radius: 10px; padding: .5rem .7rem; }
     .mp-total dt { margin: 0; font-size: var(--fs-small, .75rem); color: var(--mexa-ink-3); font-weight: 600; }
     .mp-total dd { margin: .1rem 0 0; font-size: 1.05rem; font-weight: 700; color: var(--mexa-ink); font-variant-numeric: tabular-nums; }
     .mp-total dd small { font-size: .75rem; font-weight: 600; color: var(--mexa-ink-2); margin-left: .2rem; }
@@ -172,17 +173,18 @@ let uidSeq = 0;
     @media (pointer: coarse) { .mexa-seg button { min-height: 40px; } }
   `],
   template: `
-    <section *ngIf="visible" class="mexa-card" [attr.aria-labelledby]="ids.title">
+    <section *ngIf="visible" [attr.aria-labelledby]="ids.title">
       <div class="mp-head">
         <div class="mp-titlewrap">
           <h2 class="mp-title" [id]="ids.title">Energy meter</h2>
           <!-- only machines that have sent meter readings are offered -->
-          <ng-container *ngIf="mode === 'energy' && meters.length">
+          <ng-container *ngIf="meters.length > 1; else oneMeter">
             <label class="sr-only" [for]="ids.machine">Machine</label>
             <select class="mexa-select mp-select" [id]="ids.machine" [ngModel]="data?.machine?.id" (ngModelChange)="setMachine($event)">
               <option *ngFor="let m of meters" [ngValue]="m.id">{{ m.serial }}</option>
             </select>
           </ng-container>
+          <ng-template #oneMeter><span class="mp-machine">{{ data?.machine?.serial }}</span></ng-template>
           <span class="mp-at" *ngIf="data?.machine" [class.is-stale]="!latest || latest.stale" aria-live="polite">
             <span class="material-icons" aria-hidden="true">{{ !latest || latest.stale ? 'history' : 'schedule' }}</span>{{ asOf }}
           </span>
@@ -192,12 +194,8 @@ let uidSeq = 0;
         </div>
       </div>
 
-      <app-state *ngIf="state === 'loading' && !data" kind="loading" title="Loading the energy meter…"></app-state>
       <app-state *ngIf="state === 'error'" kind="error" title="Could not load the energy meter"
         text="Check the connection, then try again." action="Try again" (act)="reload()"></app-state>
-      <app-state *ngIf="state !== 'error' && data && !data.machine" kind="empty" icon="electric_meter"
-        title="No machine has an energy meter yet"
-        text="When a machine's collector sends its meter readings, every phase, power factor, frequency and the meter's import and export totals appear here."></app-state>
 
       <ng-container *ngIf="state !== 'error' && data?.machine">
         <p *ngIf="data.checks?.ct_reversed" class="mexa-note mexa-note-warn">
@@ -212,96 +210,290 @@ let uidSeq = 0;
 
         <ng-container *ngIf="latest">
           <!-- ── now ── -->
-          <div class="mp-cards">
-            <article class="mp-card" [attr.aria-labelledby]="ids.power">
-              <p class="mp-label" [id]="ids.power">Power</p>
-              <p class="mp-value">{{ fmtAuto(latest.kw_total) }}<small>kW</small></p>
-              <p class="mp-sub">Total of the three phases</p>
-              <div class="mp-phases" role="list" aria-label="Power by phase">
-                <span class="mp-phase" role="listitem"><b>R</b><span>{{ fmtAuto(latest.kw1) }}</span></span>
-                <span class="mp-phase" role="listitem"><b>Y</b><span>{{ fmtAuto(latest.kw2) }}</span></span>
-                <span class="mp-phase" role="listitem"><b>B</b><span>{{ fmtAuto(latest.kw3) }}</span></span>
-              </div>
-              <dl class="mp-rows">
-                <ng-container *ngIf="latest.kva_total !== null"><dt>Apparent</dt><dd>{{ fmtAuto(latest.kva_total) }} kVA</dd></ng-container>
-                <ng-container *ngIf="latest.kvar_total !== null"><dt>Reactive</dt><dd>{{ fmtAuto(latest.kvar_total) }} kVAr</dd></ng-container>
-                <ng-container *ngIf="latest.kw_demand_max !== null || latest.kva_demand_max !== null">
-                  <dt>Highest demand</dt><dd>{{ fmtAuto(latest.kw_demand_max) }} kW · {{ fmtAuto(latest.kva_demand_max) }} kVA</dd>
-                </ng-container>
-              </dl>
-            </article>
+      
+<!-- Energy meter KPI cards -->
+<div class="mp-cards">
 
-            <article class="mp-card" [attr.aria-labelledby]="ids.volt">
-              <p class="mp-label" [id]="ids.volt">Voltage</p>
-              <p class="mp-value">{{ fmt(latest.v_ll_avg, 1) }}<small>V</small>
-                <span *ngIf="vBand as b" class="mexa-badge" [ngClass]="b.badge"><span class="material-icons" aria-hidden="true">{{ b.icon }}</span>{{ b.label }}</span>
-              </p>
-              <p class="mp-sub">Phase to phase, average · {{ limits.v_ll_nominal }} V ±{{ limits.v_tolerance_pct }} %</p>
-              <div class="mp-phases" role="list" aria-label="Voltage between phases">
-                <span class="mp-phase" role="listitem"><b>R–Y</b><span>{{ fmt(latest.v12, 1) }}</span></span>
-                <span class="mp-phase" role="listitem"><b>Y–B</b><span>{{ fmt(latest.v23, 1) }}</span></span>
-                <span class="mp-phase" role="listitem"><b>B–R</b><span>{{ fmt(latest.v31, 1) }}</span></span>
-              </div>
-              <dl class="mp-rows">
-                <ng-container *ngIf="latest.v1n !== null || latest.v2n !== null || latest.v3n !== null">
-                  <dt>Phase to neutral</dt><dd>{{ fmt(latest.v1n, 1) }} · {{ fmt(latest.v2n, 1) }} · {{ fmt(latest.v3n, 1) }} V</dd>
-                </ng-container>
-                <dt>Imbalance</dt>
-                <dd>{{ vImbalance === null ? '--' : fmt(vImbalance, 1) + ' %' }}
-                  <span *ngIf="vImbalance !== null && vImbalance > limits.v_imbalance_pct" class="mexa-badge mexa-badge-warn">Over {{ limits.v_imbalance_pct }} %</span></dd>
-                <ng-container *ngIf="vMaxRecorded !== null"><dt>Highest recorded</dt><dd>{{ fmt(vMaxRecorded, 1) }} V</dd></ng-container>
-              </dl>
-            </article>
+  <!-- POWER -->
+  <article class="mp-card mp-card-power" [attr.aria-labelledby]="ids.power">
+    <div class="mp-card-top">
+      <div>
+        <p class="mp-label" [id]="ids.power">Power</p>
+        <p class="mp-value">
+          {{ fmtAuto(latest.kw_total) }}<small>kW</small>
+        </p>
+        <p class="mp-sub">Total of three phases</p>
+      </div>
+      <div class="mp-icon mp-icon-blue">
+        <span class="material-icons" aria-hidden="true">bolt</span>
+      </div>
+    </div>
 
-            <article class="mp-card" [attr.aria-labelledby]="ids.amp">
-              <p class="mp-label" [id]="ids.amp">Current</p>
-              <p class="mp-value">{{ fmtAuto(latest.i_avg) }}<small>A</small></p>
-              <p class="mp-sub">Average of the three phases</p>
-              <div class="mp-phases" role="list" aria-label="Current by phase">
-                <span class="mp-phase" role="listitem"><b>R</b><span>{{ fmtAuto(latest.i1) }}</span></span>
-                <span class="mp-phase" role="listitem"><b>Y</b><span>{{ fmtAuto(latest.i2) }}</span></span>
-                <span class="mp-phase" role="listitem"><b>B</b><span>{{ fmtAuto(latest.i3) }}</span></span>
-              </div>
-              <dl class="mp-rows">
-                <dt>Imbalance</dt>
-                <dd>{{ iImbalanceText }}
-                  <span *ngIf="iImbalanceHigh" class="mexa-badge mexa-badge-warn">Over {{ limits.i_imbalance_pct }} %</span></dd>
-                <ng-container *ngIf="latest.i1_max !== null || latest.i2_max !== null || latest.i3_max !== null">
-                  <dt>Highest recorded</dt><dd>{{ fmtAuto(latest.i1_max) }} · {{ fmtAuto(latest.i2_max) }} · {{ fmtAuto(latest.i3_max) }} A</dd>
-                </ng-container>
-              </dl>
-            </article>
+    <div class="mp-phase-heading">PHASE DISTRIBUTION</div>
+    <div class="mp-phases" role="list" aria-label="Power by phase">
+      <span class="mp-phase mp-phase-r" role="listitem">
+        <b class="mp-phase-r">R</b><span>{{ fmtAuto(latest.kw1) }}</span>
+      </span>
+      <span class="mp-phase mp-phase-y" role="listitem">
+        <b class="mp-phase-y">Y</b><span>{{ fmtAuto(latest.kw2) }}</span>
+      </span>
+      <span class="mp-phase mp-phase-b" role="listitem">
+        <b class="mp-phase-b">B</b><span>{{ fmtAuto(latest.kw3) }}</span>
+      </span>
+    </div>
 
-            <article class="mp-card" [attr.aria-labelledby]="ids.pf">
-              <p class="mp-label" [id]="ids.pf">Power factor</p>
-              <p class="mp-value">{{ fmt(latest.pf_avg, 2) }}
-                <span *ngIf="pfBandNow as b" class="mexa-badge" [ngClass]="b.badge"><span class="material-icons" aria-hidden="true">{{ b.icon }}</span>{{ b.label }}</span>
-              </p>
-              <p class="mp-sub">Electricity boards expect 0.9 or better</p>
-              <div class="mp-phases" role="list" aria-label="Power factor by phase">
-                <span class="mp-phase" role="listitem"><b>R</b><span>{{ fmt(latest.pf1, 2) }}</span></span>
-                <span class="mp-phase" role="listitem"><b>Y</b><span>{{ fmt(latest.pf2, 2) }}</span></span>
-                <span class="mp-phase" role="listitem"><b>B</b><span>{{ fmt(latest.pf3, 2) }}</span></span>
-              </div>
-              <dl class="mp-rows" *ngIf="latest.frequency_hz !== null">
-                <dt>Frequency</dt>
-                <dd>{{ fmt(latest.frequency_hz, 2) }} Hz
-                  <span *ngIf="hzBandNow as b" class="mexa-badge" [ngClass]="b.badge">{{ b.label }}</span></dd>
-              </dl>
-            </article>
-          </div>
+    <dl class="mp-rows">
+      <ng-container *ngIf="latest.kva_total !== null">
+        <dt>Apparent power</dt>
+        <dd>{{ fmtAuto(latest.kva_total) }} kVA</dd>
+      </ng-container>
+      <ng-container *ngIf="latest.kvar_total !== null">
+        <dt>Reactive power</dt>
+        <dd>{{ fmtAuto(latest.kvar_total) }} kVAr</dd>
+      </ng-container>
+      <ng-container *ngIf="latest.kw_demand_max !== null || latest.kva_demand_max !== null">
+        <dt>Highest demand</dt>
+        <dd>{{ fmtAuto(latest.kw_demand_max) }} kW · {{ fmtAuto(latest.kva_demand_max) }} kVA</dd>
+      </ng-container>
+    </dl>
+  </article>
+
+  <!-- VOLTAGE -->
+  <article class="mp-card mp-card-voltage" [attr.aria-labelledby]="ids.volt">
+    <div class="mp-card-top">
+      <div>
+        <p class="mp-label" [id]="ids.volt">Voltage</p>
+        <p class="mp-value">
+          {{ fmt(latest.v_ll_avg, 1) }}<small>V</small>
+        </p>
+        <p class="mp-sub">Average phase-to-phase</p>
+      </div>
+      <div class="mp-icon mp-icon-teal">
+        <span class="material-icons" aria-hidden="true">electrical_services</span>
+      </div>
+    </div>
+
+    <div class="mp-status-row" *ngIf="vBand as b">
+      <span class="mp-status" [ngClass]="b.badge">
+        <span class="material-icons" aria-hidden="true">{{ b.icon }}</span>
+        {{ b.label }}
+      </span>
+      <span class="mp-status-caption">Voltage status</span>
+    </div>
+
+    <p class="mp-phase-heading">PHASE-TO-PHASE VOLTAGE</p>
+    <div class="mp-phases" role="list" aria-label="Voltage between phases">
+      <span class="mp-phase mp-phase-r" role="listitem">
+        <b class="mp-phase-r">R–Y</b><span>{{ fmt(latest.v12, 1) }}</span>
+      </span>
+      <span class="mp-phase mp-phase-y" role="listitem">
+        <b class="mp-phase-y">Y–B</b><span>{{ fmt(latest.v23, 1) }}</span>
+      </span>
+      <span class="mp-phase mp-phase-b" role="listitem">
+        <b class="mp-phase-b">B–R</b><span>{{ fmt(latest.v31, 1) }}</span>
+      </span>
+    </div>
+
+    <dl class="mp-rows">
+      <ng-container *ngIf="latest.v1n !== null || latest.v2n !== null || latest.v3n !== null">
+        <dt>Phase to neutral</dt>
+        <dd>{{ fmt(latest.v1n, 1) }} · {{ fmt(latest.v2n, 1) }} · {{ fmt(latest.v3n, 1) }} V</dd>
+      </ng-container>
+      <dt>Imbalance</dt>
+      <dd>
+        {{ vImbalance === null ? '--' : fmt(vImbalance, 1) + ' %' }}
+        <span *ngIf="vImbalance !== null && vImbalance > limits.v_imbalance_pct"
+              class="mexa-badge mexa-badge-warn">
+          Over {{ limits.v_imbalance_pct }} %
+        </span>
+      </dd>
+      <ng-container *ngIf="vMaxRecorded !== null">
+        <dt>Highest recorded</dt>
+        <dd>{{ fmt(vMaxRecorded, 1) }} V</dd>
+      </ng-container>
+    </dl>
+  </article>
+
+  <!-- CURRENT -->
+  <article class="mp-card mp-card-current" [attr.aria-labelledby]="ids.amp">
+    <div class="mp-card-top">
+      <div>
+        <p class="mp-label" [id]="ids.amp">Current</p>
+        <p class="mp-value">
+          {{ fmtAuto(latest.i_avg) }}<small>A</small>
+        </p>
+        <p class="mp-sub">Average of three phases</p>
+      </div>
+      <div class="mp-icon mp-icon-purple">
+        <span class="material-icons" aria-hidden="true">speed</span>
+      </div>
+    </div>
+
+    <p class="mp-phase-heading">PHASE CURRENT</p>
+    <div class="mp-phases" role="list" aria-label="Current by phase">
+      <span class="mp-phase mp-phase-r" role="listitem">
+        <b class="mp-phase-r">R</b><span>{{ fmtAuto(latest.i1) }}</span>
+      </span>
+      <span class="mp-phase mp-phase-y" role="listitem">
+        <b class="mp-phase-y">Y</b><span>{{ fmtAuto(latest.i2) }}</span>
+      </span>
+      <span class="mp-phase mp-phase-b" role="listitem">
+        <b class="mp-phase-b">B</b><span>{{ fmtAuto(latest.i3) }}</span>
+      </span>
+    </div>
+
+    <dl class="mp-rows">
+      <dt>Imbalance</dt>
+      <dd>
+        {{ iImbalanceText }}
+        <span *ngIf="iImbalanceHigh" class="mexa-badge mexa-badge-warn">
+          Over {{ limits.i_imbalance_pct }} %
+        </span>
+      </dd>
+      <ng-container *ngIf="latest.i1_max !== null || latest.i2_max !== null || latest.i3_max !== null">
+        <dt>Highest recorded</dt>
+        <dd>{{ fmtAuto(latest.i1_max) }} · {{ fmtAuto(latest.i2_max) }} · {{ fmtAuto(latest.i3_max) }} A</dd>
+      </ng-container>
+    </dl>
+  </article>
+
+  <!-- POWER FACTOR -->
+  <article class="mp-card mp-card-pf" [attr.aria-labelledby]="ids.pf">
+    <div class="mp-card-top">
+      <div>
+        <p class="mp-label" [id]="ids.pf">Power factor</p>
+        <p class="mp-value">{{ fmt(latest.pf_avg, 2) }}</p>
+        <p class="mp-sub">Target: 0.90 or better</p>
+      </div>
+      <div class="mp-icon mp-icon-green">
+        <span class="material-icons" aria-hidden="true">analytics</span>
+      </div>
+    </div>
+
+    <div class="mp-status-row" *ngIf="pfBandNow as b">
+      <span class="mp-status" [ngClass]="b.badge">
+        <span class="material-icons" aria-hidden="true">{{ b.icon }}</span>
+        {{ b.label }}
+      </span>
+      <span class="mp-status-caption">Power factor status</span>
+    </div>
+
+    <p class="mp-phase-heading">POWER FACTOR BY PHASE</p>
+    <div class="mp-phases" role="list" aria-label="Power factor by phase">
+      <span class="mp-phase mp-phase-r" role="listitem">
+        <b class="mp-phase-r">R</b><span>{{ fmt(latest.pf1, 2) }}</span>
+      </span>
+      <span class="mp-phase mp-phase-y" role="listitem">
+        <b class="mp-phase-y">Y</b><span>{{ fmt(latest.pf2, 2) }}</span>
+      </span>
+      <span class="mp-phase mp-phase-b" role="listitem">
+        <b class="mp-phase-b">B</b><span>{{ fmt(latest.pf3, 2) }}</span>
+      </span>
+    </div>
+
+    <dl class="mp-rows" *ngIf="latest.frequency_hz !== null">
+      <dt>Frequency</dt>
+      <dd>
+        {{ fmt(latest.frequency_hz, 2) }} Hz
+        <span *ngIf="hzBandNow as b" class="mexa-badge" [ngClass]="b.badge">
+          {{ b.label }}
+        </span>
+      </dd>
+    </dl>
+  </article>
+
+</div>
+
+
 
           <!-- the meter's own running totals -->
-          <h3 class="mp-section">Meter totals, since it was installed</h3>
-          <dl class="mp-totals">
-            <div class="mp-total"><dt>Total energy</dt><dd>{{ fmt(latest.kwh_total, 1) }}<small>kWh</small></dd></div>
-            <div class="mp-total"><dt>Import</dt><dd>{{ fmt(latest.kwh_import, 1) }}<small>kWh</small></dd></div>
-            <div class="mp-total"><dt>Export</dt><dd>{{ fmt(latest.kwh_export, 1) }}<small>kWh</small></dd></div>
-            <div class="mp-total"><dt>Reactive</dt><dd>{{ fmt(latest.kvarh_total, 1) }}<small>kVArh</small></dd></div>
-            <div class="mp-total"><dt>Apparent</dt><dd>{{ fmt(latest.kvah_total, 1) }}<small>kVAh</small></dd></div>
-            <div class="mp-total"><dt>Meter run time</dt><dd>{{ fmt(latest.run_hours, 1) }}<small>h</small></dd></div>
-            <div class="mp-total"><dt>Supply interruptions</dt><dd>{{ fmt(latest.aux_interrupts, 0) }}</dd></div>
-          </dl>
+        
+<!-- Meter totals -->
+<section class="mp-totals-section" aria-labelledby="meter-totals-title">
+  <div class="mp-section-heading">
+    <div>
+      <h3 class="mp-section" id="meter-totals-title">Meter totals</h3>
+      <p class="mp-section-sub">Cumulative readings since installation</p>
+    </div>
+    <span class="material-icons mp-section-icon" aria-hidden="true">database</span>
+  </div>
+
+  <dl class="mp-totals">
+
+    <div class="mp-total mp-total-energy">
+      <div class="mp-total-icon">
+        <span class="material-icons" aria-hidden="true">bolt</span>
+      </div>
+      <div class="mp-total-content">
+        <dt>Total energy</dt>
+        <dd>{{ fmt(latest.kwh_total, 1) }}<small>kWh</small></dd>
+      </div>
+    </div>
+
+    <div class="mp-total mp-total-import">
+      <div class="mp-total-icon">
+        <span class="material-icons" aria-hidden="true">south_west</span>
+      </div>
+      <div class="mp-total-content">
+        <dt>Import energy</dt>
+        <dd>{{ fmt(latest.kwh_import, 1) }}<small>kWh</small></dd>
+      </div>
+    </div>
+
+    <div class="mp-total mp-total-export">
+      <div class="mp-total-icon">
+        <span class="material-icons" aria-hidden="true">north_east</span>
+      </div>
+      <div class="mp-total-content">
+        <dt>Export energy</dt>
+        <dd>{{ fmt(latest.kwh_export, 1) }}<small>kWh</small></dd>
+      </div>
+    </div>
+
+    <div class="mp-total mp-total-reactive">
+      <div class="mp-total-icon">
+        <span class="material-icons" aria-hidden="true">waves</span>
+      </div>
+      <div class="mp-total-content">
+        <dt>Reactive energy</dt>
+        <dd>{{ fmt(latest.kvarh_total, 1) }}<small>kVArh</small></dd>
+      </div>
+    </div>
+
+    <div class="mp-total mp-total-apparent">
+      <div class="mp-total-icon">
+        <span class="material-icons" aria-hidden="true">show_chart</span>
+      </div>
+      <div class="mp-total-content">
+        <dt>Apparent energy</dt>
+        <dd>{{ fmt(latest.kvah_total, 1) }}<small>kVAh</small></dd>
+      </div>
+    </div>
+
+    <div class="mp-total mp-total-runtime">
+      <div class="mp-total-icon">
+        <span class="material-icons" aria-hidden="true">schedule</span>
+      </div>
+      <div class="mp-total-content">
+        <dt>Meter run time</dt>
+        <dd>{{ fmt(latest.run_hours, 1) }}<small>h</small></dd>
+      </div>
+    </div>
+
+    <div class="mp-total mp-total-interruptions">
+      <div class="mp-total-icon">
+        <span class="material-icons" aria-hidden="true">power_off</span>
+      </div>
+      <div class="mp-total-content">
+        <dt>Supply interruptions</dt>
+        <dd>{{ fmt(latest.aux_interrupts, 0) }}</dd>
+      </div>
+    </div>
+
+  </dl>
+</section>
+
+
         </ng-container>
 
         <!-- ── over the range ── -->
@@ -333,11 +525,7 @@ let uidSeq = 0;
     </section>
   `
 })
-export class MeterPanelComponent implements OnInit, OnChanges, OnDestroy {
-  /** 'energy': the Energy screen, with a choice of machines. 'machine': one machine's page. */
-  @Input() mode: 'energy' | 'machine' = 'energy';
-  /** The machine to show; on the Energy screen, null shows the first machine with a meter. */
-  @Input() machineId: number | null = null;
+export class MeterPanelComponent implements OnInit, OnDestroy {
 
   readonly ranges = RANGES;
   readonly metrics = METRICS;
@@ -359,18 +547,13 @@ export class MeterPanelComponent implements OnInit, OnChanges, OnDestroy {
   constructor(private api: MeterService, private cdr: ChangeDetectorRef) {}
 
   ngOnInit(): void {
-    this.selected = this.machineId;
-    this.query$.next({ id: this.selected, range: this.range });
     // a new machine or range loads at once; the same one refreshes every 30 s
+    // while it is worth asking (see worthPolling)
     this.sub = this.query$.pipe(
-      switchMap(q => interval(POLL_MS).pipe(startWith(0), map(() => q))),
-      switchMap(q => {
-        if (this.mode === 'machine' && !q.id) return of({ ok: false, data: null });
-        const call = this.mode === 'machine' ? this.api.forMachine(q.id!, q.range) : this.api.forEnergy(q.id, q.range);
-        return call.pipe(
-          map((res: any) => ({ ok: res?.status === 'success', data: res?.data })),
-          catchError(() => of({ ok: false, data: null })));
-      }))
+      switchMap(q => interval(POLL_MS).pipe(startWith(0), filter((_, i) => i === 0 || this.worthPolling), map(() => q))),
+      switchMap(q => this.api.forEnergy(q.id, q.range).pipe(
+        map((res: any) => ({ ok: res?.status === 'success', data: res?.data })),
+        catchError(() => of({ ok: false, data: null })))))
       .subscribe(({ ok, data }) => {
         if (ok && data) { this.data = data; this.state = 'ready'; }
         else this.state = 'error';
@@ -379,20 +562,15 @@ export class MeterPanelComponent implements OnInit, OnChanges, OnDestroy {
       });
   }
 
-  ngOnChanges(ch: SimpleChanges): void {
-    if (ch['machineId'] && !ch['machineId'].firstChange) {
-      this.selected = this.machineId;
-      this.state = 'loading';
-      this.query$.next({ id: this.selected, range: this.range });
-    }
-  }
-
   ngOnDestroy(): void { this.sub?.unsubscribe(); }
 
-  /** On the machine page, nothing at all for a machine without a meter. */
-  get visible(): boolean {
-    if (this.mode === 'energy') return true;
-    return !!this.data && (!!this.data.latest || !!this.data.summary?.readings);
+  /** Shown once a machine with a meter is known: a company with none sees nothing. */
+  get visible(): boolean { return !!this.data?.machine; }
+
+  /** Not every 30 s for a company with no meter, nor for a tab in the background.
+   *  A first load that failed is tried again: it is not yet known there is none. */
+  private get worthPolling(): boolean {
+    return !document.hidden && (this.data === null || !!this.data?.machine);
   }
 
   get meters(): any[] { return this.data?.meters ?? []; }

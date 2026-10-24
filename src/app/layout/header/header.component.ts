@@ -4,7 +4,6 @@ import { NavigationEnd, Router, RouterModule } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { NAV_MENUS, NavItem, pathMatches } from '../nav-menu';
 import { AuthService } from '../../core/services/auth.service';
-import { ThemeService } from '../../core/services/theme.service';
 import { NotificationBellComponent } from '../../shared/notification-bell/notification-bell.component';
 import { MatIconModule } from '@angular/material/icon';
 import { SocketService } from '../../core/services/socket.service';
@@ -37,7 +36,6 @@ export class HeaderComponent implements OnInit, OnDestroy {
   companyName = '';
   planName = '';
 
-  isAdmin = false;
   isSntSuper = false;
 
   /** The menu (layout/nav-menu.ts). */
@@ -48,7 +46,6 @@ export class HeaderComponent implements OnInit, OnDestroy {
   constructor(
     private router: Router,
     private auth: AuthService,
-    public  theme: ThemeService,
     public  socket: SocketService,
     private cdr: ChangeDetectorRef
   ) {}
@@ -73,7 +70,6 @@ export class HeaderComponent implements OnInit, OnDestroy {
     this.userName    = user.username || user.company_name || 'Admin';
     this.userEmail   = user.email || '';
     this.isSntSuper  = this.auth.isSntSuper();
-    this.isAdmin     = this.auth.isAdmin();
     this.userRole    = this.isSntSuper ? 'Platform Admin'
                      : user.roles?.includes('COMPANY_ADMIN') ? 'Company Admin'
                      : user.roles?.[0] || 'User';
@@ -121,7 +117,9 @@ export class HeaderComponent implements OnInit, OnDestroy {
 
     this.menus = this.allMenus
       .map(menu => {
-        if (menu.adminOnly) return this.isAdmin ? menu : null;
+        /* A company admin's Users and Roles are in Settings, not the bar
+           (6 Oct 2026). S&T keeps Admin in the bar — it is all S&T has. */
+        if (menu.adminOnly) return null;
 
         if (menu.children) {
           const filteredChildren = menu.children.filter((child: NavItem) =>
@@ -177,13 +175,6 @@ export class HeaderComponent implements OnInit, OnDestroy {
   isActive(path: string | undefined) { return pathMatches(this.router.url, path); }
   isChildActive(children: NavItem[] | undefined) { return !!children?.some(c => pathMatches(this.router.url, c.path)); }
 
-  /* State and persistence now live in ThemeService — before this, isDark
-     was a plain component field, always initialised to false, with nothing
-     reading or writing localStorage. It survived route changes (the header
-     sits outside <router-outlet>) but not a reload or a new tab: dark mode
-     never actually stuck. */
-  toggleTheme() { this.theme.toggle(); }
-
   isMobileMenuOpen = false;
   toggleMobileMenu() {
     this.isMobileMenuOpen = !this.isMobileMenuOpen;
@@ -225,8 +216,7 @@ export class HeaderComponent implements OnInit, OnDestroy {
       }
     }
     items.push({ label: 'My Profile', path: '/profile', hint: 'Your account details', icon: 'person', section: 'Account', key: 'profile' });
-    if (!this.isSntSuper) items.push({ label: 'Settings', path: '/settings', hint: 'Appearance and notifications', icon: 'tune', section: 'Account', key: 'settings' });
-    items.push({ label: 'Security (2-step sign-in)', path: '/security/2fa', hint: 'A code from your phone as well as the password', icon: 'lock', section: 'Account', key: 'security' });
+    items.push({ label: 'Settings', path: '/settings', hint: this.isSntSuper ? 'Appearance' : 'Appearance, notifications, users and roles', icon: 'tune', section: 'Account', key: 'settings' });
     if (!this.isSntSuper) items.push({ label: 'Notifications', path: '/notifications', hint: 'Everything sent to you', icon: 'notifications', section: 'Account', key: 'notifications' });
     return items;
   }

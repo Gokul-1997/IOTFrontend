@@ -3,3 +3,9 @@
   <main class="tx-page gokul-page" id="workspace-main" tabindex="-1"><router-outlet></router-outlet></main>
   <footer class="tx-footer"><span>{{ brand.product }} for <strong>{{ brand.client }}</strong></span><span>© {{ year }} <strong>{{ brand.vendor }}</strong></span></footer>
 </div>
+
+<!-- "Are you sure?" for every page, in the same dialog card (ConfirmService) -->
+<app-confirm-dialog></app-confirm-dialog>
+
+<!-- the report assistant, bottom right, for people with report access (Mexa AI) -->
+<app-assistant></app-assistant>

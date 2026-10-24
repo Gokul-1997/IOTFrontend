@@ -65,12 +65,12 @@ export const NAV_MENUS: NavItem[] = [
       { label: 'Operators', path: '/operators', icon: 'badge', permission: 'page:operators', hint: 'People on the floor' },
       { label: 'Plants', path: '/plants', icon: 'domain', permission: 'page:plants', hint: 'Sites' },
       { label: 'Machine Shifts', path: '/machine-shifts', icon: 'event_note', permission: 'page:machine-shifts', hint: 'Shift calendar per machine' },
-      // Tariff & limits, moved off the Energy Dashboard into its own page
-      { label: 'Energy Tariff', path: '/energy-tariff', icon: 'payments', permission: 'page:analytics-energy:settings', hint: 'Cost per kWh and limits' }
-      /* 2FA Security moved to the account menu: it is about the person, and
-         with no permission it made this menu appear for every role. */
+      // every rate in one place: the electricity tariff and each machine's hour rate
+      { label: 'Tariff & Rates', path: '/energy-tariff', icon: 'payments', permission: 'page:analytics-energy:settings', hint: 'Electricity tariff and machine hour rates' }
     ]
   },
+  /* S&T's whole menu (it opens on Companies). A company admin reaches Users
+     and Roles from Settings since 6 Oct 2026, not from the bar. */
   { label: 'Admin', path: '/admin/users', icon: 'admin_panel_settings', adminOnly: true }
 ];
 

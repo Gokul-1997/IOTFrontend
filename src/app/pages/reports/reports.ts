@@ -1,16 +1,18 @@
 import {
   Component,
   OnInit,
+  OnDestroy,
   HostListener,
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   ElementRef,
-  ViewChild
+  ViewChild,
+  inject
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule }  from '@angular/forms';
 import { ReportsService, ReportFilters, ReportType, MAX_DIRECT_DAYS, rangeDays } from './reports.service';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { OeeReportsComponent } from '../oee-reports/oee-reports';
 import { MachineOeeReportComponent } from './machine-oee-report.component';
 import { AuthService } from '../../core/services/auth.service';
@@ -18,8 +20,15 @@ import { UiTabsDirective } from '../../shared/ui-tabs.directive';
 import { ReportDateDirective } from '../../shared/report-date.directive';
 import { MetricHelpComponent } from '../../shared/metric-help/metric-help.component';
 import { MexaPagerComponent } from '../../shared/mexa-pager/mexa-pager';
+import { AutoApplyDirective } from '../../shared/auto-apply.directive';
+import { takeLinkedFilters } from '../../shared/linked-filters';
+import { Subscription } from 'rxjs';
 import { StateComponent } from '../../shared/state/state.component';
 import { qty } from '../../shared/format-number';
+import { ToastService } from '../../core/services/toast.service';
+import { downloadError, saveOrMessage } from '../../shared/report-file';
+import { pctText, pctTone } from '../../shared/report-value';
+import { AssistantService } from '../../core/services/assistant.service';
 
 type Tab = ReportType | 'oee-records' | 'machine-oee';
 
@@ -79,12 +88,27 @@ const COL_DEFS: Record<ReportType, ColDef[]> = {
 @Component({
   standalone: true,
   selector: 'app-reports',
-  imports: [MexaPagerComponent, StateComponent, MetricHelpComponent, ReportDateDirective, UiTabsDirective, CommonModule, FormsModule, OeeReportsComponent, MachineOeeReportComponent],
+  imports: [MexaPagerComponent, StateComponent, MetricHelpComponent, ReportDateDirective, UiTabsDirective, AutoApplyDirective, CommonModule, FormsModule, OeeReportsComponent, MachineOeeReportComponent],
   templateUrl: './reports.html',
   styleUrl: './reports.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class Reports implements OnInit {
+export class Reports implements OnInit, OnDestroy {
+  private reportSub?: Subscription;
+  private readonly assistant = inject(AssistantService);
+  ngOnDestroy(): void { this.reportSub?.unsubscribe(); this.assistant.setContext(null); }
+
+  /** The report assistant answers about what is on screen when a question does not say. */
+  private shareContext(): void {
+    if (!this.isBuilt) return;                           // the OEE tabs share their own
+    const f = this.filters;
+    this.assistant.setContext({
+      report: this.rt, title: this.tabLabel + ' report', from: f.date_from, to: f.date_to,
+      machine: f.machine_id ? this.labelOf(this.machines, f.machine_id) : null,
+      shift: f.shift_id ? this.labelOf(this.shifts, f.shift_id) : null
+    });
+  }
+
 
   @ViewChild('colPanel') colPanelRef?: ElementRef;
   @ViewChild('colBtn')   colBtnRef?:   ElementRef;
@@ -93,7 +117,9 @@ export class Reports implements OnInit {
      The OEE Records and Machine OEE tabs used to draw their own search and
      export row under this toolbar, whose buttons meanwhile acted on the
      hidden Production report. The toolbar now exports whichever tab is
-     open, in the formats that tab has, under that tab's own permission. */
+     open — CSV and Excel on every tab — under that tab's own permission.
+     There is no Email button (21 Oct 2026): a report too large to download
+     is emailed by itself, and the message saying so is all that is shown. */
   @ViewChild(OeeReportsComponent) oeeRecords?: OeeReportsComponent;
   @ViewChild(MachineOeeReportComponent) machineOee?: MachineOeeReportComponent;
 
@@ -102,20 +128,35 @@ export class Reports implements OnInit {
     if (this.activeTab === 'oee-records') return this.auth.hasWidget('oee-reports', 'export');
     return this.auth.hasAction('analytics-oee', 'export');
   }
-  /** Excel: the built reports and Machine OEE; OEE Records exports CSV only. */
-  get tabHasExcel(): boolean { return this.activeTab !== 'oee-records'; }
   get tabLabel(): string { return this.tabs.find(t => t.id === this.activeTab)?.label || 'report'; }
 
-  toolbarCsv(): void {
-    if (this.isBuilt) this.exportCsv();
-    else if (this.activeTab === 'oee-records') this.oeeRecords?.exportCSV();
-    else this.machineOee?.export('csv');
+  /** OEE Records' record count (it pages on the server): nothing to export at 0. */
+  oeeRecordsTotal = 0;
+  /** A built report's file on its way. */
+  exporting: '' | 'csv' | 'xlsx' = '';
+
+  /** Nothing to export yet: no rows (or no columns) for these filters, or a file already coming. */
+  get exportDisabled(): boolean {
+    if (this.isBuilt) {
+      return !!this.exporting || this.loading || this.selectedCount === 0 || (!this.rangeTooLong && this.rows.length === 0);
+    }
+    if (this.activeTab === 'oee-records') return this.oeeRecordsTotal === 0;
+    return false;
   }
-  toolbarExcel(): void {
-    if (this.isBuilt) this.downloadFullExcel();
-    else if (this.activeTab === 'machine-oee') this.machineOee?.export('xlsx');
+
+  toolbarCsv(): void { this.exportTab('csv'); }
+  toolbarExcel(): void { this.exportTab('xlsx'); }
+
+  private exportTab(format: 'csv' | 'xlsx'): void {
+    if (this.isBuilt) this.exportBuilt(format);
+    else if (this.activeTab === 'oee-records') this.oeeRecords?.export(format);
+    else this.machineOee?.export(format);
   }
-  toolbarPdf(): void { this.machineOee?.export('pdf'); }
+
+  /* ── A large report is emailed: this message is what the screen shows ── */
+  notice = '';
+  showNotice(message: string): void { this.notice = message; this.cdr.markForCheck(); }
+  onOeeRecordsTotal(total: number): void { this.oeeRecordsTotal = total; this.cdr.markForCheck(); }
 
   /* ── tabs ── */
   /* Every report lives here — the OEE Reports page and the OEE Dashboard's
@@ -123,11 +164,11 @@ export class Reports implements OnInit {
      role that may open it: the production reports need Reports, the OEE ones
      need OEE Reports (and the machine summary the OEE Dashboard's data too). */
   private readonly allTabs: { id: Tab; label: string; icon: string; allowed: () => boolean }[] = [
-    { id: 'production',  label: 'Production',  icon: '⚙️', allowed: () => this.auth.hasPermission('page:reports') },
-    { id: 'oee-hourly',  label: 'OEE Hourly',  icon: '📊', allowed: () => this.auth.hasPermission('page:reports') },
-    { id: 'shift-oee',   label: 'Shift OEE',   icon: '🔄', allowed: () => this.auth.hasPermission('page:reports') },
-    { id: 'oee-records', label: 'OEE Records', icon: '📋', allowed: () => this.auth.hasPermission('page:oee-reports') },
-    { id: 'machine-oee', label: 'Machine OEE', icon: '🏭',
+    { id: 'production',  label: 'Production',  icon: 'settings', allowed: () => this.auth.hasPermission('page:reports') },
+    { id: 'oee-hourly',  label: 'OEE Hourly',  icon: 'bar_chart', allowed: () => this.auth.hasPermission('page:reports') },
+    { id: 'shift-oee',   label: 'Shift OEE',   icon: 'loop', allowed: () => this.auth.hasPermission('page:reports') },
+    { id: 'oee-records', label: 'OEE Records', icon: 'note', allowed: () => this.auth.hasPermission('page:oee-reports') },
+    { id: 'machine-oee', label: 'Machine OEE', icon: 'precision_manufacturing',
       allowed: () => this.auth.hasPermission('page:oee-reports') && this.auth.hasPermission('page:analytics-oee') },
   ];
   tabs: { id: Tab; label: string; icon: string }[] = [];
@@ -177,14 +218,11 @@ export class Reports implements OnInit {
 
   /* ── delivery ──
      A range up to three months is answered in the page; beyond that the
-     server refuses it (413 RANGE_TOO_LARGE) and the report is emailed
-     instead. The rule is enforced on the server — this mirrors it so the UI
-     can explain the position before the user presses anything. */
+     server refuses it (413 RANGE_TOO_LARGE) — the Excel / CSV of it is then
+     emailed. The rule is enforced on the server — this mirrors it so the UI
+     can explain the position before anything is pressed. */
   maxDirectDays = MAX_DIRECT_DAYS;
-  emailing  = false;
-  emailNote = '';
-  emailErr  = '';
-  recipient = '';
+  loadErr = '';
 
   get rangeDays(): number { return rangeDays(this.filters.date_from, this.filters.date_to); }
   get rangeTooLong(): boolean { return this.rangeDays > this.maxDirectDays; }
@@ -197,8 +235,11 @@ export class Reports implements OnInit {
     private svc: ReportsService,
     private cdr: ChangeDetectorRef,
     public  auth: AuthService,
-    private route: ActivatedRoute
+    private route: ActivatedRoute,
+    private toast: ToastService
   ) {}
+
+  private readonly router = inject(Router);
 
   ngOnInit(): void {
     this.tabs = this.allTabs.filter(t => t.allowed());
@@ -206,7 +247,12 @@ export class Reports implements OnInit {
     // ?tab=… opens a given report (the old /oee-reports address lands on OEE Records)
     const wanted = this.route.snapshot.queryParamMap.get('tab') as Tab | null;
     if (wanted && this.tabs.some(t => t.id === wanted)) this.activeTab = wanted;
-    if (!this.isBuilt) return;
+    if (!this.isBuilt) return;     // Machine OEE takes its own ?from=&to=&shift_id=
+    // a Factory Overall tile opens the Production report on its day, shift and machine
+    const linked = takeLinkedFilters(this.route, this.router);
+    if (linked.from) { this.filters.date_from = linked.from; this.filters.date_to = linked.to!; }
+    if (linked.machine_id) this.filters.machine_id = String(linked.machine_id);
+    if (linked.shift_id) this.filters.shift_id = String(linked.shift_id);
     this.loadFilterLists();
     this.resetColSelection();
     this.loadReport();
@@ -297,11 +343,11 @@ export class Reports implements OnInit {
 
   /* ── load data ── */
   loadReport(): void {
-    this.emailNote = '';
-    this.emailErr  = '';
+    this.loadErr = '';
+    this.shareContext();
 
     /* Asking anyway would cost a round trip to be told no. The banner in the
-       template explains the choice and offers the email route. */
+       template says so, and that Excel or CSV will email the whole range. */
     if (this.rangeTooLong) {
       this.loading = false;
       this.rows    = [];
@@ -320,7 +366,11 @@ export class Reports implements OnInit {
       this.activeTab === 'oee-hourly' ? this.svc.getOeeHourlyData(this.filters)  :
                                         this.svc.getShiftOeeData(this.filters);
 
-    obs$.subscribe({
+    /* The filters apply themselves, so a second change can come while the
+       first answer is on its way: the earlier request is dropped and only
+       the latest choice is ever shown. */
+    this.reportSub?.unsubscribe();
+    this.reportSub = obs$.subscribe({
       next: (res: any) => {
         this.rows    = res.data.rows    || [];
         this.summary = res.data.summary || {};
@@ -333,41 +383,8 @@ export class Reports implements OnInit {
         /* The server is the authority on the limit; if it refuses a range the
            client thought was fine, say what it said. */
         if (err?.error?.code === 'RANGE_TOO_LARGE') {
-          this.emailErr = err.error.message || 'That range is too long to download. Email it instead.';
+          this.loadErr = err.error.message || 'That range is too long to show on screen. Press Excel or CSV to have it emailed.';
         }
-        this.cdr.markForCheck();
-      }
-    });
-  }
-
-  /** Send the current report, with its current columns, by email. */
-  sendByEmail(): void {
-    if (this.emailing) return;
-    this.emailing  = true;
-    this.emailNote = '';
-    this.emailErr  = '';
-    this.cdr.markForCheck();
-
-    this.svc.emailReport({
-      ...this.filters,
-      type:    this.rt,
-      columns: this.activeColumns.map(c => c.key),
-      email:   this.recipient.trim() || undefined,
-      /* Names, so the covering note reads "Machine: CNC-01" rather than an id. */
-      labels: {
-        machine:  this.filters.machine_id  ? this.labelOf(this.machines,  this.filters.machine_id)  : '',
-        shift:    this.filters.shift_id    ? this.labelOf(this.shifts,    this.filters.shift_id)    : '',
-        operator: this.filters.operator_id ? this.labelOf(this.operators, this.filters.operator_id) : ''
-      }
-    }).subscribe({
-      next: (res: any) => {
-        this.emailing  = false;
-        this.emailNote = res?.data?.message || 'The report is on its way.';
-        this.cdr.markForCheck();
-      },
-      error: (err: any) => {
-        this.emailing = false;
-        this.emailErr = err?.error?.message || 'The report could not be sent. Try again.';
         this.cdr.markForCheck();
       }
     });
@@ -409,25 +426,37 @@ export class Reports implements OnInit {
     return [1, -1, this.page - 1, this.page, this.page + 1, -1, t];
   }
 
-  /* ── OEE colour ── */
+  /* ── OEE figures: written and coloured as on every Reports tab (shared/report-value) ── */
   isOeeCol(key: string): boolean {
     return ['availability', 'performance', 'quality', 'oee'].includes(key);
   }
+  readonly pctText = pctText;
+  readonly pctTone = pctTone;
 
-  oeeColor(val: number): string {
-    if (val >= 85) return 'text-green-600 font-semibold';
-    if (val >= 60) return 'text-yellow-600 font-semibold';
-    return 'text-red-500 font-semibold';
-  }
-
-  /* ── export ── */
-  exportCsv(): void {
-    const filename = `${this.activeTab}_${this.filters.date_from}_to_${this.filters.date_to}.csv`;
-    this.svc.exportCsv(filename, this.activeColumns, this.sortedRows);
-  }
-
-  downloadFullExcel(): void {
-    this.svc.downloadExcel(this.rt, this.filters.date_from);
+  /* ── export ──
+     CSV and Excel are both built by the server from the screen's filters,
+     columns and order — so the two files are the same report, and the whole
+     range, not one day (the Excel was the first day only). A large one is
+     emailed instead; the message says so. */
+  private exportBuilt(format: 'csv' | 'xlsx'): void {
+    if (this.exporting) return;
+    this.exporting = format;
+    this.cdr.markForCheck();
+    const f = this.filters;
+    this.svc.exportFile(this.rt, format, f, this.activeColumns.map(c => c.key), this.sortCol || undefined, this.sortDir)
+      .subscribe({
+        next: async res => {
+          const message = await saveOrMessage(res, `${this.activeTab}_${f.date_from}_to_${f.date_to}.${format}`);
+          this.exporting = '';
+          if (message) this.showNotice(message);
+          this.cdr.markForCheck();
+        },
+        error: async err => {
+          this.exporting = '';
+          this.toast.error(await downloadError(err, 'The report could not be downloaded. Try again.'));
+          this.cdr.markForCheck();
+        }
+      });
   }
 
   /* ── KPI cards ── */

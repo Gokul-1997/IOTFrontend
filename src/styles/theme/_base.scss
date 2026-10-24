@@ -46,9 +46,9 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
    headers' art, the entrances, the machine drawings, the counters) stops. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
-    animation-duration: .001ms !important;
+    animation-duration: 0s !important;
     animation-iteration-count: 1 !important;
-    transition-duration: .001ms !important;
+    transition-duration: 0s !important;
     scroll-behavior: auto !important;
   }
 }

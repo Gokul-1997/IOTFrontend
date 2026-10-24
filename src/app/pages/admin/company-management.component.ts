@@ -1,12 +1,22 @@
-import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { Component, OnInit, ChangeDetectorRef, ElementRef, HostListener, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { forkJoin } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
-import { CompanyService } from '../../core/services/company.service';
+import { CompanyAssistantLimits, CompanyService, ProgramGatewayState } from '../../core/services/company.service';
 import { ToastService } from '../../core/services/toast.service';
 import { AuthService } from '../../core/services/auth.service';
 import { AdminTabsComponent } from './admin-tabs.component';
+import { ConfirmService } from '../../shared/confirm/confirm.service';
+import { environment } from '../../../environments/environment';
+
+/** Timezones for a company's day: a short list first, then every one the browser knows. */
+const COMMON_ZONES = ['Asia/Kolkata', 'Asia/Dubai', 'Asia/Singapore', 'Europe/London', 'Europe/Berlin', 'America/New_York', 'UTC'];
+function allZones(): string[] {
+  const all: string[] = (Intl as any).supportedValuesOf?.('timeZone') ?? [];
+  return [...COMMON_ZONES, ...all.filter(z => !COMMON_ZONES.includes(z))];
+}
+type AiFigure = 'person_daily' | 'company_daily' | 'monthly_usd';
 
 @Component({
   selector: 'app-company-management',
@@ -15,9 +25,87 @@ import { AdminTabsComponent } from './admin-tabs.component';
   templateUrl: './company-management.component.html',
 })
 export class CompanyManagementComponent implements OnInit {
+  /** "Are you sure?" in the app's own dialog, not the browser's confirm() box. */
+  private readonly confirm = inject(ConfirmService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
   companies: any[] = [];
   plans: any[] = [];
   loading = false;
+  companiesReady = false;
+  companiesError = '';
+  searchTerm = '';
+  statusFilter = 'all';
+  planFilter = 'all';
+
+  get activeCompanyCount(): number { return this.companies.filter(c => c.is_active).length; }
+  get inactiveCompanyCount(): number { return this.companies.filter(c => !c.is_active).length; }
+  get unassignedCompanyCount(): number { return this.companies.filter(c => !c.plan_id).length; }
+  get hasCompanyFilters(): boolean { return !!this.searchTerm.trim() || this.statusFilter !== 'all' || this.planFilter !== 'all'; }
+
+  get filteredCompanies(): any[] {
+    const query = this.searchTerm.trim().toLocaleLowerCase();
+    return this.companies.filter(company => {
+      const matchesQuery = !query || [company.company_name, company.company_code, company.contact_email]
+        .some(value => String(value || '').toLocaleLowerCase().includes(query));
+      const matchesStatus = this.statusFilter === 'all' || (this.statusFilter === 'active' ? !!company.is_active : !company.is_active);
+      const matchesPlan = this.planFilter === 'all' || (this.planFilter === 'none' ? !company.plan_id : String(company.plan_id) === this.planFilter);
+      return matchesQuery && matchesStatus && matchesPlan;
+    });
+  }
+
+  clearCompanyFilters(): void {
+    this.searchTerm = '';
+    this.statusFilter = 'all';
+    this.planFilter = 'all';
+  }
+
+  companyInitials(company: any): string {
+    return String(company.company_name || company.company_code || '?').trim().split(/\s+/).slice(0, 2)
+      .map(part => part.charAt(0)).join('').toUpperCase();
+  }
+
+  trackCompany(_index: number, company: any): number { return company.id; }
+
+  /** Native disclosure buttons stay keyboard-accessible; fixed placement
+   *  keeps their actions visible outside a scrolling table. */
+  positionCompanyMenu(event: Event): void {
+    const menu = event.target as HTMLDetailsElement;
+    if (!menu.open) return;
+    const panel = menu.querySelector<HTMLElement>('.admin-actions-popover');
+    const summary = menu.querySelector('summary');
+    if (!panel || !summary) return;
+    const bounds = summary.getBoundingClientRect();
+    const width = 216;
+    const padding = 12;
+    panel.style.width = `${Math.min(width, window.innerWidth - padding * 2)}px`;
+    panel.style.left = `${Math.max(padding, Math.min(bounds.right - width, window.innerWidth - width - padding))}px`;
+    const panelHeight = Math.min(panel.scrollHeight, window.innerHeight - padding * 2);
+    const below = bounds.bottom + 6;
+    panel.style.top = `${below + panelHeight <= window.innerHeight - padding ? below : Math.max(padding, bounds.top - panelHeight - 6)}px`;
+    panel.style.maxHeight = `${window.innerHeight - padding * 2}px`;
+  }
+
+  closeCompanyMenus(): void {
+    this.host.nativeElement.querySelectorAll<HTMLDetailsElement>('.admin-actions-menu[open]').forEach(menu => { menu.open = false; });
+  }
+
+  @HostListener('document:click', ['$event'])
+  onCompanyOutsideClick(event: MouseEvent): void {
+    this.host.nativeElement.querySelectorAll<HTMLDetailsElement>('.admin-actions-menu[open]').forEach(menu => {
+      if (!menu.contains(event.target as Node)) menu.open = false;
+    });
+  }
+
+  @HostListener('document:keydown.escape')
+  onCompanyMenuEscape(): void {
+    const menu = this.host.nativeElement.querySelector<HTMLDetailsElement>('.admin-actions-menu[open]');
+    if (menu) { menu.open = false; menu.querySelector('summary')?.focus(); }
+  }
+
+  @HostListener('window:resize')
+  @HostListener('window:scroll')
+  onCompanyViewportChange(): void { this.closeCompanyMenus(); }
 
   // Create/Edit modal
   showModal = false;
@@ -74,6 +162,38 @@ export class CompanyManagementComponent implements OnInit {
      leave Save live: pressing it replaced the company's real access with
      nothing. */
   accessLoadFailed = false;
+  /* The company has no grants at all: every page is open to it (all but the
+     AI). The modal shows that truthfully — those boxes ticked — so ticking
+     the AI alone and saving cannot take every other page away. */
+  accessUnrestricted = false;
+
+  /* ── Program Transfer gateway ──
+     One token per company, for all its machines (22 Oct 2026: S&T makes it,
+     not the company). Shown once, in the answer that makes it: kept here
+     only while the dialog is open, so it can be copied. */
+  gatewayCompany: any = null;
+  gatewayState: ProgramGatewayState | null = null;
+  gatewayLoading = false;
+  gatewayError = '';
+  gatewayWorking = false;
+  gatewayToken: string | null = null;
+  gatewayCopied = false;
+  readonly deviceApi = `${environment.apiUrl}/device/v1`;
+
+  /* ── Mexa AI: how much the company may use it ──
+     S&T's alone (23 Oct 2026, the user: "only the super admin decides how
+     much — up or down — not the company side"): questions a day for the
+     whole company, answers a day for each person, a monthly cost limit, and
+     the timezone whose midnight brings the day back — with the use so far. */
+  aiCompany: any = null;
+  aiLimits: CompanyAssistantLimits | null = null;
+  aiLoading = false;
+  aiSaving = false;
+  aiError = '';
+  aiSaved = '';
+  aiForm: { person_daily: number | null; company_daily: number | null; monthly_usd: number | null; timezone: string } =
+    { person_daily: null, company_daily: null, monthly_usd: null, timezone: 'Asia/Kolkata' };
+  aiZones: string[] = allZones();
 
   constructor(
     private companyService: CompanyService,
@@ -89,15 +209,35 @@ export class CompanyManagementComponent implements OnInit {
 
   loadCompanies() {
     this.loading = true;
+    this.companiesError = '';
     this.companyService.getCompanies().subscribe({
-      next: res => { this.companies = res; this.loading = false; this.cdr.detectChanges(); },
-      error: () => { this.toast.error('Failed to load companies'); this.loading = false; this.cdr.detectChanges(); }
+      next: res => {
+        if (!Array.isArray(res)) {
+          this.companiesError = 'Could not load companies. Please try again.';
+          this.loading = false;
+          this.cdr.detectChanges();
+          return;
+        }
+        this.companies = res;
+        this.companiesReady = true;
+        this.loading = false;
+        this.cdr.detectChanges();
+      },
+      error: err => {
+        this.companiesError = err?.error?.message || 'Could not load companies. Please try again.';
+        this.loading = false;
+        this.cdr.detectChanges();
+      }
     });
   }
 
   loadPlans() {
     this.companyService.getPlans().subscribe({
-      next: res => { this.plans = res; this.cdr.detectChanges(); },
+      next: res => {
+        this.plans = Array.isArray(res) ? res : [];
+        this.cdr.detectChanges();
+        if (!Array.isArray(res)) this.toast.error('Failed to load plans');
+      },
       error: () => this.toast.error('Failed to load plans')
     });
   }
@@ -296,7 +436,13 @@ export class CompanyManagementComponent implements OnInit {
         // legacy grants a company carries. Only what the modal can show and
         // edit belongs in the working set.
         const offered = new Set(all.flatMap((m: any) => m.permissions.map((p: any) => p.id)));
-        const held = current.map((p: any) => p.id).filter((id: number) => offered.has(id));
+        let held = current.map((p: any) => p.id).filter((id: number) => offered.has(id));
+        this.accessUnrestricted = held.length === 0;
+        if (this.accessUnrestricted) {
+          // what it has in effect: every page but the opt-in AI, which only a tick here gives
+          held = all.flatMap((m: any) => m.permissions)
+            .filter((p: any) => !String(p.permission_key || '').startsWith('page:assistant:')).map((p: any) => p.id);
+        }
         this.companyPermIds = new Set(held);
         this.accessOriginalIds = new Set(held);
         this.accessLoading = false;
@@ -333,6 +479,7 @@ export class CompanyManagementComponent implements OnInit {
     this.showAccessModal = false;
     this.accessCompany = null;
     this.accessLoadFailed = false;
+    this.accessUnrestricted = false;
     this.accessOriginalIds = new Set();
     this.cdr.detectChanges();
   }
@@ -454,8 +601,13 @@ export class CompanyManagementComponent implements OnInit {
   }
 
   // ── Deactivate ─────────────────────────────────
-  deactivateCompany(company: any) {
-    if (!confirm(`Deactivate "${company.company_name}"?\n\nEveryone in this company — its admin and every user it created — is signed out now and can't sign in until you activate it again. Alarm emails stop too.\n\nNothing is deleted.`)) return;
+  async deactivateCompany(company: any) {
+    const yes = await this.confirm.ask({
+      title: `Deactivate "${company.company_name}"?`,
+      message: "Everyone in this company — its admin and every user it created — is signed out now and can't sign in until you activate it again. Alarm emails stop too.\n\nNothing is deleted.",
+      confirmText: 'Deactivate'
+    });
+    if (!yes) return;
     this.loading = true;
     this.cdr.detectChanges();
     this.companyService.deleteCompany(company.id).subscribe({
@@ -465,8 +617,14 @@ export class CompanyManagementComponent implements OnInit {
   }
 
   // ── Activate ───────────────────────────────────
-  activateCompany(company: any) {
-    if (!confirm(`Activate "${company.company_name}"?\n\nEveryone who could sign in before it was deactivated can sign in again.`)) return;
+  async activateCompany(company: any) {
+    const yes = await this.confirm.ask({
+      title: `Activate "${company.company_name}"?`,
+      message: 'Everyone who could sign in before it was deactivated can sign in again.',
+      confirmText: 'Activate',
+      tone: 'primary'
+    });
+    if (!yes) return;
     this.loading = true;
     this.cdr.detectChanges();
     this.companyService.updateCompany(company.id, { is_active: true }).subscribe({
@@ -476,8 +634,15 @@ export class CompanyManagementComponent implements OnInit {
   }
 
   // ── Permanent Delete ──────────────────────────
-  permanentDeleteCompany(company: any) {
-    if (!confirm(`PERMANENTLY DELETE "${company.company_name}"?\n\nThis will delete:\n- All users in this company\n- All roles & permissions\n- All machines, shifts, operators\n- All data\n\nThis CANNOT be undone!`)) return;
+  async permanentDeleteCompany(company: any) {
+    const yes = await this.confirm.ask({
+      title: `Permanently delete "${company.company_name}"?`,
+      message: 'This cannot be undone. It deletes:',
+      items: ['All users in this company', 'All roles and permissions', 'All machines, shifts and operators', 'All of its data'],
+      confirmText: 'Delete permanently',
+      icon: 'delete_forever'
+    });
+    if (!yes) return;
     this.loading = true;
     this.cdr.detectChanges();
     this.companyService.permanentDeleteCompany(company.id).subscribe({
@@ -576,6 +741,229 @@ export class CompanyManagementComponent implements OnInit {
       next: () => { plant.is_active = !plant.is_active; this.cdr.detectChanges(); },
       error: () => this.toast.error('Failed to update status')
     });
+  }
+
+  // ── Mexa AI ───────────────────
+  openAiModal(company: any) {
+    this.aiCompany = company;
+    this.aiLimits = null;
+    this.aiSaved = '';
+    this.loadAi();
+  }
+
+  private loadAi() {
+    const company = this.aiCompany;
+    if (!company) return;
+    this.aiLoading = true;
+    this.aiError = '';
+    this.cdr.detectChanges();
+    this.companyService.getAssistantLimits(company.id).subscribe({
+      next: limits => {
+        if (this.aiCompany !== company) return;
+        this.showAi(limits);
+        this.aiLoading = false;
+        this.cdr.detectChanges();
+      },
+      error: err => {
+        if (this.aiCompany !== company) return;
+        this.aiLoading = false;
+        this.aiError = err?.error?.message
+          || (err?.status === 404 ? 'This server does not have it yet: update the API, then try again.' : 'Could not load. Try again.');
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  private showAi(limits: CompanyAssistantLimits) {
+    this.aiLimits = limits;
+    this.aiForm = { person_daily: limits.person_daily, company_daily: limits.company_daily, monthly_usd: limits.monthly_usd, timezone: limits.timezone };
+    if (!this.aiZones.includes(limits.timezone)) this.aiZones = [limits.timezone, ...this.aiZones];
+  }
+
+  closeAiModal() {
+    if (this.aiSaving) return;
+    this.aiCompany = null;
+    this.aiLimits = null;
+    this.cdr.detectChanges();
+  }
+
+  /** Each figure from 0 (off for the company) to the server's ceiling; money to the cent. */
+  aiBad(field: AiFigure): boolean {
+    const v = this.aiForm[field], max = this.aiLimits?.max[field] ?? 0;
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > max) return true;
+    return field === 'monthly_usd' ? Math.abs(Math.round(v * 100) - v * 100) > 1e-6 : !Number.isInteger(v);
+  }
+  get aiInvalid(): boolean { return (['person_daily', 'company_daily', 'monthly_usd'] as AiFigure[]).some(f => this.aiBad(f)); }
+  get aiChanged(): boolean {
+    const a = this.aiLimits, f = this.aiForm;
+    return !!a && (f.person_daily !== a.person_daily || f.company_daily !== a.company_daily
+      || f.monthly_usd !== a.monthly_usd || f.timezone !== a.timezone);
+  }
+  /** The company's daily total used in full for a month, at about US$0.0007–0.0018 a question. */
+  aiMonthEstimate(): { low: number; high: number } | null {
+    const d = this.aiForm.company_daily;
+    return typeof d === 'number' && d > 0 ? { low: d * 31 * 0.0007, high: d * 31 * 0.0018 } : null;
+  }
+  /** At that daily total the monthly limit may stop the AI before the month ends. */
+  get aiMonthTight(): boolean {
+    const e = this.aiMonthEstimate(), m = this.aiForm.monthly_usd;
+    return !!e && typeof m === 'number' && m > 0 && !this.aiBad('monthly_usd') && m < e.high;
+  }
+  usd(v: number | null | undefined): string {
+    if (typeof v !== 'number' || !Number.isFinite(v)) return '—';
+    return v > 0 && v < 0.01 ? 'under US$0.01' : `US$${v.toFixed(2)}`;
+  }
+
+  async saveAi() {
+    const company = this.aiCompany, before = this.aiLimits, f = this.aiForm;
+    if (!company || !before || this.aiSaving || this.aiInvalid || !this.aiChanged) return;
+    // more money is a decision: said in so many words before it is made
+    if ((f.monthly_usd as number) > before.monthly_usd) {
+      const yes = await this.confirm.ask({
+        title: `Raise what Mexa AI may cost "${company.company_name}"?`,
+        message: `Its monthly limit goes from ${this.usd(before.monthly_usd)} to ${this.usd(f.monthly_usd)}. The platform pays for every question.`,
+        confirmText: 'Raise the limit',
+        tone: 'primary',
+        icon: 'payments'
+      });
+      if (!yes || this.aiCompany !== company) return;
+    }
+    this.aiSaving = true;
+    this.aiError = '';
+    this.aiSaved = '';
+    this.cdr.detectChanges();
+    this.companyService.saveAssistantLimits(company.id,
+      { person_daily: f.person_daily!, company_daily: f.company_daily!, monthly_usd: f.monthly_usd!, timezone: f.timezone })
+      .subscribe({
+        next: limits => {
+          this.aiSaving = false;
+          if (this.aiCompany !== company) return;
+          this.showAi(limits);
+          const off = limits.person_daily === 0 || limits.company_daily === 0 || limits.monthly_usd === 0;
+          this.aiSaved = off ? `Mexa AI is off for ${company.company_name}.` : 'Saved.';
+          this.cdr.detectChanges();
+        },
+        error: err => {
+          this.aiSaving = false;
+          this.aiError = err?.error?.message || 'Could not save. Try again.';
+          this.cdr.detectChanges();
+        }
+      });
+  }
+
+  // ── Program Transfer gateway ───────────────────
+  openGatewayModal(company: any) {
+    this.gatewayCompany = company;
+    this.gatewayToken = null;
+    this.gatewayCopied = false;
+    this.loadGateway();
+  }
+
+  private loadGateway() {
+    const company = this.gatewayCompany;
+    if (!company) return;
+    this.gatewayLoading = true;
+    this.gatewayError = '';
+    this.cdr.detectChanges();
+    this.companyService.getProgramGateway(company.id).subscribe({
+      next: state => {
+        if (this.gatewayCompany !== company) return;
+        this.gatewayState = state;
+        this.gatewayLoading = false;
+        this.cdr.detectChanges();
+      },
+      error: err => {
+        if (this.gatewayCompany !== company) return;
+        this.gatewayState = null;
+        this.gatewayLoading = false;
+        this.gatewayError = err?.error?.message || 'Could not load the gateway. Try again.';
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  closeGatewayModal() {
+    if (this.gatewayWorking) return;
+    this.gatewayCompany = null;
+    this.gatewayState = null;
+    this.gatewayToken = null;      // never kept once the dialog is closed
+    this.cdr.detectChanges();
+  }
+
+  async makeGatewayToken() {
+    const company = this.gatewayCompany;
+    if (!company || this.gatewayWorking) return;
+    if (this.gatewayState?.gateway) {
+      const yes = await this.confirm.ask({
+        title: `Replace the gateway token of "${company.company_name}"?`,
+        message: 'The current token stops working at once: no program reaches any of its machines until the gateway has the new one.',
+        confirmText: 'Replace token'
+      });
+      if (!yes || this.gatewayCompany !== company) return;
+    }
+    this.gatewayWorking = true;
+    this.gatewayError = '';
+    this.cdr.detectChanges();
+    this.companyService.createProgramGatewayToken(company.id).subscribe({
+      next: res => {
+        this.gatewayWorking = false;
+        if (this.gatewayCompany !== company) return;
+        this.gatewayToken = res.token;
+        this.gatewayCopied = false;
+        this.loadGateway();
+      },
+      error: err => {
+        this.gatewayWorking = false;
+        this.gatewayError = err?.error?.message || 'Could not make the token. Try again.';
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  async stopGatewayToken() {
+    const company = this.gatewayCompany;
+    if (!company || this.gatewayWorking) return;
+    const yes = await this.confirm.ask({
+      title: `Stop the gateway token of "${company.company_name}"?`,
+      message: 'Its gateway stops at once — no programs to the machines, no backups — until it gets a new token.',
+      confirmText: 'Stop token',
+      icon: 'key_off'
+    });
+    if (!yes || this.gatewayCompany !== company) return;
+    this.gatewayWorking = true;
+    this.cdr.detectChanges();
+    this.companyService.revokeProgramGatewayToken(company.id).subscribe({
+      next: () => {
+        this.gatewayWorking = false;
+        this.gatewayToken = null;
+        this.toast.success(`Gateway token of ${company.company_name} stopped`);
+        this.loadGateway();
+      },
+      error: err => {
+        this.gatewayWorking = false;
+        this.gatewayError = err?.error?.message || 'Could not stop the token. Try again.';
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  copyGatewayToken() {
+    const token = this.gatewayToken;
+    if (!token) return;
+    navigator.clipboard?.writeText(token).then(
+      () => { this.gatewayCopied = true; this.cdr.detectChanges(); },
+      () => this.toast.error('Could not copy — select the token and copy it by hand')
+    );
+  }
+
+  /** "just now", "4 min ago", "3 h ago", "2 days ago" */
+  ago(iso: string): string {
+    const minutes = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+    if (minutes < 1) return 'just now';
+    if (minutes < 60) return `${minutes} min ago`;
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return `${hours} h ago`;
+    return `${Math.round(hours / 24)} days ago`;
   }
 
   // ── Helpers ────────────────────────────────────

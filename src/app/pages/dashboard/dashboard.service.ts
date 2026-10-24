@@ -10,10 +10,15 @@ export class DashboardService {
 
   constructor(private http: HttpClient) {}
 
-  getLive(page: number = 1, perPage: number = 8): Observable<any> {
+  getLive(page: number = 1, perPage: number = 8, status: string = 'all'): Observable<any> {
     return this.http.get<any>(
-      `${this.api}?page=${page}&per_page=${perPage}`
+      this.api, { params: { paged: '1', page, per_page: perPage, status } }
     );
+  }
+
+  /** Every machine by name with its status now, in the Live Dashboard's order — the machine page's switcher. */
+  getLiveMachines(): Observable<any> {
+    return this.http.get(`${this.api}/live`);
   }
 
   getMachineDetail(machineId: number): Observable<any> {

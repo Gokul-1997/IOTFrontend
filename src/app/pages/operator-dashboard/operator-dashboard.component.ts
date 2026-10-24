@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { NgApexchartsModule } from 'ng-apexcharts';
-import { Subject, takeUntil, catchError, of, Subject as RxSubject, debounceTime, distinctUntilChanged, Subscription } from 'rxjs';
+import { Subject, takeUntil, catchError, of, Subject as RxSubject, debounceTime, distinctUntilChanged } from 'rxjs';
 import { OperatorDashboardService } from './operator-dashboard.service';
 import { ToastService } from '../../core/services/toast.service';
 import { AuthService } from '../../core/services/auth.service';
@@ -14,6 +14,16 @@ import { FilterPanelDirective } from '../../shared/filter-panel.directive';
 import { AutoApplyDirective } from '../../shared/auto-apply.directive';
 import { updatedLabel } from '../../shared/updated-label';
 import { MetricHelpComponent } from '../../shared/metric-help/metric-help.component';
+import { UiTabsDirective } from '../../shared/ui-tabs.directive';
+import { MexaPagerComponent } from '../../shared/mexa-pager/mexa-pager';
+import { DashPart, DashTab, DashViewHooks, DashViews, viewInUrl, TileDrill } from '../../shared/dash-view/dash-view';
+import { DashViewTabsComponent } from '../../shared/dash-view/dash-view-tabs.component';
+
+/** Charts | Operator Performance Details, under the tiles both share. */
+const VIEWS: DashTab[] = [
+  { key: 'charts',  label: 'Charts',                       icon: 'bar_chart',  parts: ['kpis', 'charts'] },
+  { key: 'details', label: 'Operator Performance Details', icon: 'table_rows', parts: ['kpis', 'table'] }
+];
 
 /* ─────────────────────────────────────────────────────────────
    Phase 2 · Screen 7 — Operator Performance
@@ -24,22 +34,35 @@ import { MetricHelpComponent } from '../../shared/metric-help/metric-help.compon
    this operator is responsible for", and the screen says so rather
    than implying a person personally made every part.
 
-   The four chart cards each switch between Top 5 and Bottom 5, ranked by
-   the server over every operator — not over the page the table shows.
+   Each ranking switches between Top 5 and Bottom 5, ranked by the server
+   over every operator — not over the page the table shows. Operator Score,
+   Rejection Rate and Downtime Contribution share one card, a tab each
+   (6 Oct 2026); OEE keeps its own. All of it arrives in the one answer the
+   page loads, so a tab or Top 5 / Bottom 5 asks the server for nothing and
+   redraws only the chart it changes.
 ───────────────────────────────────────────────────────────── */
 
 type Which = 'top' | 'bottom';
 type Board = 'score' | 'rejection' | 'downtime' | 'oee';
+/** The tabs of the merged card. */
+type Tab = Exclude<Board, 'oee'>;
 
 @Component({
   selector: 'app-operator-dashboard',
   standalone: true,
-  imports: [MetricHelpComponent, AutoApplyDirective, FilterPanelDirective, ReportDateDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent],
+  imports: [DashViewTabsComponent, MexaPagerComponent, MetricHelpComponent, UiTabsDirective, AutoApplyDirective, FilterPanelDirective, ReportDateDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent],
   templateUrl: './operator-dashboard.component.html'
 })
-export class OperatorDashboardComponent implements OnInit, OnDestroy {
+export class OperatorDashboardComponent implements OnInit, OnDestroy, DashViewHooks {
 
-  /** Chart options keep the same reference until apply() bumps this. */
+  /* ── Charts | Operator Performance Details ──
+     The page's tabs (not to be confused with `tab` below: the ranking
+     card's own). Each part of the page is asked for only while it is on
+     screen and out of date (shared/dash-view). */
+  private url = viewInUrl(VIEWS);
+  readonly views = new DashViews(this, VIEWS, this.url.initial);
+
+  /** Chart options keep their reference until their own figures change (deps). */
   private charts = new ChartMemo();
 
   machines: any[] = [];
@@ -52,18 +75,31 @@ export class OperatorDashboardComponent implements OnInit, OnDestroy {
   sort = 'score';
   dir: 'asc' | 'desc' = 'desc';
 
+  /** The page's data, each part merged in as it arrives. */
   data: any = null;
-  loading = false;
+  /** Something on screen is waiting for its data ("Updating…"). */
+  get loading(): boolean { return this.views.loading; }
   errorMsg = '';
   updatedAt = '';
   exporting = '';
 
-  /** Which half each card shows. */
+  /** Which half each ranking shows. */
   which: Record<Board, Which> = { score: 'top', rejection: 'top', downtime: 'top', oee: 'top' };
 
+  /** The merged card's tabs, and the one on show. `short` is what a phone
+   *  shows; the tab is always named in full. */
+  readonly tabs: { key: Tab; label: string; short: string; topic: string; empty: string }[] = [
+    { key: 'score', label: 'Operator Score', short: 'Score', topic: 'operator_score',
+      empty: 'No operator has a score for this period.' },
+    { key: 'rejection', label: 'Rejection Rate', short: 'Rejection', topic: 'rejection_rate',
+      empty: 'Nothing produced, so there is no rejection rate.' },
+    { key: 'downtime', label: 'Downtime Contribution', short: 'Downtime', topic: 'downtime_contribution',
+      empty: 'No machine time was reported for these operators.' }
+  ];
+  tab: Tab = 'score';
+  get tabInfo() { return this.tabs.find(t => t.key === this.tab)!; }
+
   private destroy$ = new Subject<void>();
-  /** The request on its way; a newer filter choice replaces it, so an older answer can never land last. */
-  private loadSub?: Subscription;
   private search$ = new RxSubject<string>();
 
   /** The table's columns, in the mock's order. `key` is what the server sorts by. */
@@ -111,7 +147,16 @@ export class OperatorDashboardComponent implements OnInit, OnDestroy {
     this.load();
   }
 
-  ngOnDestroy(): void { this.destroy$.next(); this.destroy$.complete(); }
+  ngOnDestroy(): void { this.views.cancel(); this.destroy$.next(); this.destroy$.complete(); }
+
+  /** Open a page tab; nothing is asked for that is already up to date. */
+  setView(tab: string): void {
+    if (tab === this.views.tab) return;
+    this.errorMsg = '';
+    this.views.show(tab);
+    this.url.write(tab);
+    this.cdr.markForCheck();
+  }
 
   blankFilters() {
     const today = this.todayStr();
@@ -124,15 +169,35 @@ export class OperatorDashboardComponent implements OnInit, OnDestroy {
   reset(): void {
     this.f = this.blankFilters();
     this.page = 1; this.sort = 'score'; this.dir = 'desc';
+    this.drill.clear();
     this.load();
   }
+
+  /* ── KPI tile → the operators behind its number (shared/dash-view TileDrill) ── */
+  readonly drill = new TileDrill<'excellent' | 'good' | 'average' | 'needs_help'>('opDetails', 'opDetailsTitle');
+  readonly drillLabels: Record<string, string> = {
+    excellent:  'excellent performers',
+    good:       'good performers',
+    average:    'average performers',
+    needs_help: 'operators who need help'
+  };
+
+  /** A tile: Operator Performance Details, narrowed to that band. */
+  openTile(kind: '' | 'excellent' | 'good' | 'average' | 'needs_help'): void {
+    this.drill.pick(kind);
+    this.page = 1;
+    if (this.views.tab !== 'details') this.setView('details');
+    else this.load();
+    if (!this.views.loading) this.drill.revealIfAsked();
+  }
+
+  clearTile(): void { this.drill.clear(); this.page = 1; this.load(); }
 
   goTo(page: number): void {
     if (page < 1 || page > (this.data?.operators?.totalPages || 1) || page === this.page) return;
     this.page = page;
     this.load();
   }
-  changePage(delta: number): void { this.goTo(this.page + delta); }
 
   setPageSize(size: number): void { this.limit = Number(size) || 10; this.page = 1; this.load(); }
 
@@ -150,65 +215,79 @@ export class OperatorDashboardComponent implements OnInit, OnDestroy {
 
   isShowing(board: string, which: Which): boolean { return this.which[board as Board] === which; }
 
+  /** Top 5 / Bottom 5: the rows are already here — no request, and only this chart is redrawn. */
   show(board: Board, which: Which): void {
     if (this.which[board] === which) return;
     this.which = { ...this.which, [board]: which };
-    this.charts.bump();
     this.cdr.markForCheck();
   }
 
+  /** A tab of the merged card: the same, for the measure it ranks by. */
+  setTab(tab: Tab): void {
+    if (this.tab === tab) return;
+    this.tab = tab;
+    this.cdr.markForCheck();
+  }
+
+  /** Bring what is on screen up to date with the filters; the other tab follows when it is opened. */
   load(): void {
-    this.loading = true;
     this.errorMsg = '';
+    this.views.load();
     this.cdr.markForCheck();
-
-    this.loadSub?.unsubscribe();
-    this.loadSub = this.svc.getOperators({ ...this.f, sort: this.sort, dir: this.dir, page: this.page, limit: this.limit })
-      .pipe(takeUntil(this.destroy$), catchError(err => {
-        this.errorMsg = err?.error?.message || 'Unable to load operator performance.';
-        return of(null);
-      }))
-      .subscribe(res => this.apply(res));
   }
 
-  private apply(res: any): void {
-    this.charts.bump();
-    this.loading = false;
-    if (!res || res.status !== 'success' || !res.data) {
-      if (!this.errorMsg) this.errorMsg = 'No operator performance data available.';
-      this.cdr.markForCheck();
-      return;
-    }
-    const d = this.data = this.normalise(res.data);
-    this.operatorList = d.operator_list;
-    this.updatedAt = updatedLabel(d.updated_at);
-    this.cdr.markForCheck();
+  /* What each part depends on: the tiles and rankings on the filters (the
+     operator search narrows them too); the list on those and its order and page. */
+  partKeys(): Record<DashPart, string> {
+    const shared = JSON.stringify(this.f);
+    return { kpis: shared, charts: shared, table: JSON.stringify([shared, this.drill.kind, this.sort, this.dir, this.page, this.limit]) };
+  }
+
+  fetchParts(parts: DashPart[]) {
+    const table = parts.includes('table') ? { show: this.drill.kind || null, sort: this.sort, dir: this.dir, page: this.page, limit: this.limit } : {};
+    return this.svc.getOperators({ ...this.f, ...table, part: parts.join(',') }).pipe(takeUntil(this.destroy$));
   }
 
   /* A template expression that throws aborts the whole change-detection
-     pass, freezing unrelated components. Defend at the boundary. */
-  private normalise(d: any): any {
-    const empty = { top: [], bottom: [] };
-    const lb = d?.leaders ?? {};
-    return {
-      ...d,
-      attribution:  { operators: 0, shared_machines: 0, note: '', ...(d?.attribution ?? {}) },
-      oee_coverage: { machines: 0, with_cycle_time: 0, ...(d?.oee_coverage ?? {}) },
-      score_bands:  { excellent: 75, good: 60, average: 45, ...(d?.score_bands ?? {}) },
-      bands:        { excellent: 0, good: 0, average: 0, needs_help: 0, unrated: 0, ...(d?.bands ?? {}) },
-      leaders: {
+     pass, freezing unrelated components: each part is filled in where the
+     payload is short before it reaches the template. */
+  applyParts(parts: DashPart[], res: any, err?: any): boolean {
+    if (!res || res.status !== 'success' || !res.data) {
+      this.errorMsg = err?.error?.message || (err ? 'Unable to load operator performance.' : 'No operator performance data available.');
+      this.cdr.markForCheck();
+      return false;
+    }
+    const d = res.data;
+    const next: any = { ...(this.data ?? {}) };
+    if (parts.includes('kpis')) {
+      next.attribution  = { operators: 0, shared_machines: 0, note: '', ...(d.attribution ?? {}) };
+      next.oee_coverage = { machines: 0, with_cycle_time: 0, ...(d.oee_coverage ?? {}) };
+      next.score_bands  = { excellent: 75, good: 60, average: 45, ...(d.score_bands ?? {}) };
+      next.bands        = { excellent: 0, good: 0, average: 0, needs_help: 0, unrated: 0, ...(d.bands ?? {}) };
+      next.kpis         = d.kpis ?? {};
+      // the operator list for the filter comes with the tiles
+      this.operatorList = d.operator_list ?? this.operatorList;
+    }
+    if (parts.includes('charts')) {
+      const empty = { top: [], bottom: [] };
+      const lb = d.leaders ?? {};
+      next.leaders = {
         score: { ...empty, ...(lb.score ?? {}) }, rejection: { ...empty, ...(lb.rejection ?? {}) },
         downtime: { ...empty, ...(lb.downtime ?? {}) }, oee: { ...empty, ...(lb.oee ?? {}) }
-      },
-      operator_list: d?.operator_list ?? [],
-      operators: { data: [], total: 0, page: 1, limit: this.limit, totalPages: 1, ...(d?.operators ?? {}) }
-    };
+      };
+    }
+    if (parts.includes('table')) next.operators = { data: [], total: 0, page: 1, limit: this.limit, totalPages: 1, ...(d.operators ?? {}) };
+    this.data = next;
+    if (parts.includes('table')) this.drill.revealIfAsked();
+    this.updatedAt = updatedLabel(d.updated_at);
+    this.cdr.markForCheck();
+    return true;
   }
 
-  export(format: 'xlsx' | 'csv' | 'pdf'): void {
+  export(format: 'xlsx' | 'csv'): void {
     this.exporting = format;
     this.cdr.markForCheck();
-    this.svc.exportAs(format, { ...this.f, sort: this.sort, dir: this.dir })
+    this.svc.exportAs(format, { ...this.f, show: this.drill.kind || null, sort: this.sort, dir: this.dir })
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: blob => {
@@ -235,13 +314,6 @@ export class OperatorDashboardComponent implements OnInit, OnDestroy {
     return this.data?.leaders?.[board]?.[this.which[board]] ?? [];
   }
 
-  /** Every operator on the rejection card is at 0% — say so rather than draw five empty bars. */
-  get noRejects(): boolean {
-    const r = this.data?.leaders?.rejection;
-    const all = [...(r?.top ?? []), ...(r?.bottom ?? [])];
-    return all.length > 0 && all.every((x: any) => !x.value);
-  }
-
   /** OEE needs a cycle time on the machine's current job; say how many running machines lack one. */
   get oeeGap(): number {
     const c = this.data?.oee_coverage;
@@ -250,58 +322,77 @@ export class OperatorDashboardComponent implements OnInit, OnDestroy {
 
   /* ── charts ── */
 
-  private readonly palette = ['#2f2d8f', '#4a76c8', '#9b7ec8', '#17b3a3', '#6b7280'];
+  private readonly palette = ['#3B82F6', '#EF4444', '#F59E0B', '#10B981', '#06B6D4'];
 
-  private hbar(key: string, board: Board, axisTitle: string, fmt: (v: number) => string, fixedMax?: number): any {
-    return this.charts.memo(key, () => {
+  /** What a ranking's chart is drawn from: rebuilt — and the chart redrawn — only when this changes. */
+  private drawn(board: Board): string {
+    return `${board}|${this.which[board]}|${this.ink}|${JSON.stringify(this.rows(board))}`;
+  }
+
+  /* One horizontal bar per operator. A fresh options object whenever the
+     tab, the half or the figures change, so each chart is drawn new rather
+     than patched (ApexCharts leaks a tooltip on every series patch). */
+  private hbar(board: Tab): any {
+    return this.charts.memo('board', () => {
       const rows = this.rows(board);
+      const pct = (v: number) => `${this.fix(v)}%`;
+      const fmt = board === 'downtime' ? (v: number) => this.dur(v * 3600) : pct;
+      const axisTitle = board === 'score' ? 'Score (%)' : board === 'rejection' ? 'Rejection rate (%)' : 'Downtime (h)';
       /* Room past the longest bar for its label, and a scale that is never
-         0–1 with repeated ticks when every value is 0 (no rejects entered). */
+         0–1 with repeated ticks when every value is 0 (no rejects entered).
+         A multiple of 5, so the five ticks are whole numbers (0, 4, 8 … 20,
+         not 0, 3, 7 … 17). A score runs to 100 %: the axis goes on to 120
+         for the labels only. */
       const values = rows.map((r: any) => board === 'downtime' ? r.value / 3600 : r.value);
       const top = Math.max(0, ...values);
-      const max = fixedMax ?? (top > 0 ? Math.ceil(top * 1.3) : 10);
+      const max = board === 'score' ? 120 : (top > 0 ? Math.ceil((top * 1.3) / 5) * 5 : 10);
       return {
         series: [{ name: axisTitle, data: values }],
-        chart: { type: 'bar', height: 260, toolbar: { show: false }, fontFamily: 'inherit', animations: { enabled: false } },
+        chart: { type: 'bar', height: 280, toolbar: { show: false }, fontFamily: 'inherit', animations: { enabled: false } },
         plotOptions: { bar: { horizontal: true, borderRadius: 3, barHeight: '62%', distributed: true,
                               dataLabels: { position: 'top' } } },
         colors: this.palette,
-        dataLabels: { enabled: true, offsetX: 34, formatter: (v: number) => fmt(v),
+        dataLabels: { enabled: true, offsetX: board === 'downtime' ? 40 : 34, formatter: (v: number) => fmt(v),
                       style: { fontSize: '.72rem', fontWeight: 700, colors: [this.ink] } },
         legend: { show: false },
         xaxis: { categories: rows.map((r: any) => r.operator_name), title: { text: axisTitle },
-                 min: 0, max, tickAmount: 5,
-                 labels: { formatter: (v: any) => board === 'downtime' ? `${Math.round(Number(v))}h` : `${Math.round(Number(v))}` } },
-        yaxis: { labels: { maxWidth: 110 }, title: { text: 'Operator name' } },
+                 min: 0, max, tickAmount: board === 'score' ? 6 : 5,
+                 labels: { formatter: (v: any) => {
+                   const n = Math.round(Number(v));
+                   if (board === 'score' && n > 100) return '';
+                   return board === 'downtime' ? `${n}h` : `${n}`;
+                 } } },
+        yaxis: { labels: { maxWidth: 120 } },
         grid: { borderColor: 'rgba(148,163,184,.25)', padding: { right: 12 } },
         tooltip: { theme: 'light', y: { formatter: (v: number) => fmt(v) } },
         noData: { text: 'Nothing measured for this period' }
       };
-    });
+    }, this.drawn(board));
   }
 
-  get scoreChart(): any     { return this.hbar('score', 'score', 'Score', v => `${this.fix(v)}%`, 120); }
-  get rejectionChart(): any { return this.hbar('rejection', 'rejection', 'Score', v => `${this.fix(v)}%`); }
-  get downtimeChart(): any  { return this.hbar('downtime', 'downtime', 'Time', v => this.hms(v * 3600)); }
+  /** The chart of the tab on show — the only one of the three that exists. */
+  get boardChart(): any { return this.hbar(this.tab); }
 
-  /** A, P and Q for each operator on the OEE card, as the mock draws them. */
+  /** Availability, Performance and Quality for each operator, ranked by OEE. */
   get oeeChart(): any {
     return this.charts.memo('oee', () => {
       const rows = this.rows('oee');
       const col = (f: string) => rows.map((r: any) => r[f] ?? null);
       return {
         series: [
-          { name: 'A', data: col('availability_pct') },
-          { name: 'P', data: col('efficiency_pct') },
-          { name: 'Q', data: col('quality_rate_pct') }
+          { name: 'Availability', data: col('availability_pct') },
+          { name: 'Performance', data: col('efficiency_pct') },
+          { name: 'Quality', data: col('quality_rate_pct') }
         ],
-        chart: { type: 'bar', height: 220, toolbar: { show: false }, fontFamily: 'inherit', animations: { enabled: false } },
-        plotOptions: { bar: { borderRadius: 2, columnWidth: '62%' } },
-        colors: ['#2f2d8f', '#4a76c8', '#9b7ec8'],
+        chart: { type: 'bar', height: 270, toolbar: { show: false }, 
+        fontFamily: 'inherit', animations: { enabled: false } 
+      },
+        plotOptions: { bar: { borderRadius: 2, columnWidth: '50%' } },
+        colors: ['#F37362', '#FEBC3B', '#26A0FC'],
         dataLabels: { enabled: false },
         legend: { position: 'bottom', markers: { shape: 'circle' } },
         xaxis: { categories: rows.map((r: any) => r.operator_name), 
-          labels: { rotate: -30, trim: true } },
+          labels: { rotate:0, trim: true } },
         yaxis: { min: 0, max: 100, tickAmount: 5, labels: { formatter: (v: number) => `${Math.round(v)}%` } },
         grid: { borderColor: 'rgba(148,163,184,.25)' },
         tooltip: {
@@ -313,9 +404,19 @@ export class OperatorDashboardComponent implements OnInit, OnDestroy {
             return r ? `${r.operator_name} — OEE ${r.oee_pct == null ? '--' : r.oee_pct + '%'}` : '';
           } }
         },
-        noData: { text: 'Nothing measured for this period' }
+        noData: { text: 'Nothing measured for this period' },
+        responsive: [
+  {
+    breakpoint: 1600,
+    options: {
+      chart: {
+        height: 240
+      }
+    }
+  }
+]
       };
-    });
+    }, this.drawn('oee'));
   }
 
   /* ── view helpers ── */
@@ -326,6 +427,13 @@ export class OperatorDashboardComponent implements OnInit, OnDestroy {
   }
 
   private fix(v: number): string { return Number.isInteger(v) ? String(v) : Number(v).toFixed(1); }
+
+  /** "6 h 20 m" — a duration read at a glance, on the chart's bars. */
+  private dur(seconds: number): string {
+    const n = Math.max(0, Math.round(Number(seconds) || 0));
+    const h = Math.floor(n / 3600), m = Math.floor((n % 3600) / 60);
+    return h ? `${h} h ${m} m` : `${m} m`;
+  }
 
   /** Durations as the mock writes them: hh:mm:ss, hours running past 24. */
   hms(seconds: number | null | undefined): string {
@@ -346,18 +454,6 @@ export class OperatorDashboardComponent implements OnInit, OnDestroy {
     EXCELLENT: 'mexa-badge-good', GOOD: 'mexa-badge-info', AVERAGE: 'mexa-badge-warn',
     NEEDS_HELP: 'mexa-badge-bad', UNRATED: 'mexa-badge-neutral'
   };
-
-  /** Page buttons: all of them when few, else first, last and the neighbours of this one. */
-  get pageList(): (number | '…')[] {
-    const total = this.data?.operators?.totalPages || 1;
-    if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
-    const cur = this.page;
-    const set = new Set([1, total, cur - 1, cur, cur + 1].filter(n => n >= 1 && n <= total));
-    const nums = [...set].sort((a, b) => a - b);
-    const out: (number | '…')[] = [];
-    nums.forEach((n, i) => { if (i && n - nums[i - 1] > 1) out.push('…'); out.push(n); });
-    return out;
-  }
 
   private todayStr(): string {
     return new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }))

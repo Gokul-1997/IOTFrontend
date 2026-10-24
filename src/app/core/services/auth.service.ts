@@ -1,92 +1,184 @@
-import { Injectable } from '@angular/core';
+import { Injectable, OnDestroy } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Subject, tap } from 'rxjs';
+import { Observable, Subject, finalize, shareReplay, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { jwtDecode } from 'jwt-decode';
 import { Router } from '@angular/router';
 
 @Injectable({ providedIn: 'root' })
-export class AuthService {
+export class AuthService implements OnDestroy {
 
   private api = environment.apiUrl + '/auth';
   private refreshTimer: any;
+  private generation = 0;
+  private refreshInFlight: Observable<any> | null = null;
+  private refreshGeneration = -1;
+  get sessionVersion(): number { return this.generation; }
+
+  assertSession(version: number): void {
+    if (version !== this.generation) throw Object.assign(new Error('Session changed'), { code: 'SESSION_CHANGED' });
+  }
 
   /** Fires when a refresh brings a different set of grants than the browser
    *  held — so the header can rebuild its menu instead of showing a page the
    *  company no longer has until the next reload. */
   readonly grantsChanged$ = new Subject<void>();
+  /** File caches must recheck access when the server changes authorization,
+   * even when the user's visible menu grants remain the same. */
+  readonly authorizationRevisionChanged$ = new Subject<void>();
 
-  constructor(private http: HttpClient, private router: Router) {}
+  /** Fires on every sign-in and sign-out, so what belongs to one session is
+   *  dropped before the next: the live-data socket (it stays in the company
+   *  room it was opened for) and the unread count. Without it, whoever signed
+   *  in next in the same tab — another company's user included — kept the
+   *  previous person's socket and its machine updates. */
+  readonly sessionChanged$ = new Subject<'signed-in' | 'signed-out'>();
+
+  /** Whose session this tab is showing; see the storage listener below. */
+  private shownUserId: number | null = this.getUser()?.id ?? null;
+  private shownContext = this.contextKey(this.getUser());
+  private shownGrants = this.grantsKey(this.getUser());
+  private shownRevision = this.getUser()?.auth_revision;
+  private readonly storageListener = (event: StorageEvent) => {
+    if (event.key !== 'user' && event.key !== null) return;
+    const user = this.getUser();
+    const previousRevision = this.shownRevision;
+    this.shownRevision = user?.auth_revision;
+    if ((user?.id ?? null) !== this.shownUserId || this.contextKey(user) !== this.shownContext) {
+      // Reloading is asynchronous: retire this tab's requests, sockets and
+      // cached data now, before the next account's page replaces this one.
+      // The shared credentials already belong to the other tab's session.
+      this.generation++;
+      this.refreshInFlight = null;
+      clearTimeout(this.refreshTimer);
+      this.sessionChanged$.next('signed-out');
+      this.startOver();
+    }
+    else if (this.grantsKey(user) !== this.shownGrants) {
+      this.shownGrants = this.grantsKey(user);
+      this.grantsChanged$.next();
+    }
+    else if (user?.auth_revision !== previousRevision) {
+      this.authorizationRevisionChanged$.next();
+    }
+  };
+
+  constructor(private http: HttpClient, private router: Router) {
+    /* Every tab shares localStorage. When another tab signs out, or signs in
+       as someone else, this tab's pages, socket and data belong to the
+       previous person: start this tab over rather than mix the two. The same
+       person's changed roles or company/plant scope also require a fresh UI. */
+    if (typeof window !== 'undefined') {
+      window.addEventListener('storage', this.storageListener);
+    }
+  }
+
+  ngOnDestroy(): void {
+    clearTimeout(this.refreshTimer);
+    if (typeof window !== 'undefined') window.removeEventListener('storage', this.storageListener);
+  }
+
+  /** Reload the tab: the one way to be sure nothing of the previous session's
+   *  pages, sockets or requests survives. A method so tests can watch it. */
+  startOver(): void { location.reload(); }
 
   private setSession(res: any): void {
+    this.generation++;
     localStorage.setItem('token', res.accessToken);
     localStorage.setItem('refreshToken', res.refreshToken);
     localStorage.setItem('user', JSON.stringify(res.user));
+    this.shownUserId = res.user?.id ?? null;
+    this.shownContext = this.contextKey(res.user);
+    this.shownGrants = this.grantsKey(res.user);
+    this.shownRevision = res.user?.auth_revision;
     this.scheduleRefresh(res.accessToken);
+    this.sessionChanged$.next('signed-in');
   }
 
   login(data: any) {
+    const version = ++this.generation;
     return this.http.post<any>(`${this.api}/login`, data).pipe(
-      tap(res => this.setSession(res))
+      tap(res => { this.assertSession(version); this.setSession(res); })
     );
   }
 
   refreshToken() {
+    const version = this.generation;
+    if (this.refreshInFlight && this.refreshGeneration === version) return this.refreshInFlight;
     const refreshToken = localStorage.getItem('refreshToken');
-    return this.http.post<any>(`${this.api}/refresh`, { refreshToken }).pipe(
+    const pending = this.http.post<any>(`${this.api}/refresh`, { refreshToken }).pipe(
       tap(res => {
+        this.assertSession(version);
+        if (refreshToken !== localStorage.getItem('refreshToken')) throw Object.assign(new Error('Session changed'), { code: 'SESSION_CHANGED' });
         localStorage.setItem('token', res.accessToken);
         this.mergeGrants(res);
         this.scheduleRefresh(res.accessToken);
-      })
+      }),
+      finalize(() => { if (this.refreshInFlight === pending) this.refreshInFlight = null; }),
+      shareReplay({ bufferSize: 1, refCount: true })
     );
+    this.refreshGeneration = version;
+    this.refreshInFlight = pending;
+    return pending;
   }
 
-  /**
-   * Keep the stored grants in step with the server.
-   *
-   * hasPermission/hasAction/hasWidget all read `permissions` and
-   * `company_permissions` out of the user object saved at login, and nothing
-   * ever rewrote them: a page an admin revoked in Manage Access stayed usable
-   * in the UI until the person signed out and back in. The refresh response
-   * now carries both lists, so they are refreshed here every time the token
-   * is — roughly every 14 minutes for anyone with the app open.
-   *
-   * Only fields the server actually sent are applied. An older API that
-   * returns just a token must not blank the lists (an empty company list
-   * reads as "unrestricted").
-   */
-  private mergeGrants(res: any): void {
-    const hasPerms   = Array.isArray(res?.permissions);
-    const hasCompany = Array.isArray(res?.company_permissions);
-    if (!hasPerms && !hasCompany) return;
+  private contextKey(user: any): string {
+    return JSON.stringify([user?.id ?? null, user?.company_id ?? null, user?.plant_id ?? null,
+      [...(Array.isArray(user?.roles) ? user.roles : [])].sort(), user?.user_type ?? null, user?.is_snt_super ?? false]);
+  }
 
+  private grantsKey(user: any): string {
+    const norm = (value: any) => Array.isArray(value) ? [...value].sort() : value;
+    return JSON.stringify([norm(user?.permissions), norm(user?.company_permissions)]);
+  }
+
+  /** Apply only fields supplied by the server; older token-only responses
+   *  must preserve grants. A changed role or tenant scope starts the UI over
+   *  so previously loaded machine data and privileged pages cannot survive. */
+  private mergeGrants(res: any): void {
     const user = this.getUser();
     if (!user || !Object.keys(user).length) return;
-
-    const before = JSON.stringify([user.permissions, user.company_permissions]);
-    if (hasPerms)   user.permissions         = res.permissions;
-    if (hasCompany) user.company_permissions = res.company_permissions;
+    const before = this.grantsKey(user);
+    const contextBefore = this.contextKey(user);
+    const revisionBefore = user.auth_revision;
+    for (const field of ['permissions', 'company_permissions', 'roles']) {
+      if (Array.isArray(res?.[field])) user[field] = res[field];
+    }
+    for (const field of ['company_id', 'plant_id', 'user_type', 'is_snt_super', 'auth_revision', 'company_name', 'plan']) {
+      if (Object.prototype.hasOwnProperty.call(res ?? {}, field)) user[field] = res[field];
+    }
     localStorage.setItem('user', JSON.stringify(user));
-
-    // Order-insensitive: the API does not promise a stable row order, and a
-    // reshuffled but identical list is not a change worth rebuilding a menu for.
-    const norm = (v: any) => JSON.stringify(Array.isArray(v) ? [...v].sort() : v);
-    if (norm(user.permissions) + norm(user.company_permissions) !==
-        norm(JSON.parse(before)[0]) + norm(JSON.parse(before)[1])) {
+    const contextChanged = contextBefore !== this.contextKey(user);
+    this.shownContext = this.contextKey(user);
+    this.shownGrants = this.grantsKey(user);
+    this.shownRevision = user.auth_revision;
+    if (contextChanged || this.shownGrants !== before) {
       this.grantsChanged$.next();
+    }
+    else if (revisionBefore !== user.auth_revision) this.authorizationRevisionChanged$.next();
+    if (contextChanged) {
+      this.generation++;
+      this.sessionChanged$.next('signed-in');
+      this.startOver();
     }
   }
 
   /** `reason`, when given, is shown on the sign-in page — so someone signed
    *  out by the server (their company was turned off) is told why. */
   logout(reason?: string): void {
+    this.generation++;
+    this.refreshInFlight = null;
     clearTimeout(this.refreshTimer);
     const refreshToken = localStorage.getItem('refreshToken');
     if (refreshToken) {
       this.http.post(`${this.api}/logout`, { refreshToken }).subscribe({ error: () => {} });
     }
     localStorage.clear();
+    this.shownUserId = null;
+    this.shownContext = this.contextKey({});
+    this.shownGrants = this.grantsKey({});
+    this.shownRevision = undefined;
+    this.sessionChanged$.next('signed-out');
     if (reason) {
       try { sessionStorage.setItem('signedOutReason', reason); } catch { /* shown only if storage works */ }
     }
@@ -108,7 +200,17 @@ export class AuthService {
       const decoded: any = jwtDecode(token);
       const refreshTime = decoded.exp * 1000 - Date.now() - 60_000;
       if (refreshTime <= 0) return;
-      this.refreshTimer = setTimeout(() => this.refreshToken().subscribe(), refreshTime);
+      const version = this.generation;
+      // Browsers clamp delays beyond signed INT32 to a near-immediate timer.
+      // Re-evaluate distant expiries instead of starting a refresh loop.
+      const maximumDelay = 2_147_483_647;
+      this.refreshTimer = setTimeout(() => {
+        if (version !== this.generation) return;
+        if (refreshTime > maximumDelay) { this.scheduleRefresh(token); return; }
+        this.refreshToken().subscribe({ error: err => {
+          if (version === this.generation && (err?.status === 401 || err?.status === 403)) this.logout();
+        } });
+      }, Math.min(refreshTime, maximumDelay));
     } catch { this.logout(); }
   }
 
@@ -179,11 +281,27 @@ export class AuthService {
     return roleAllows && this.companyAllows(permission);
   }
 
+  /** Pages a company has only when S&T grants them — the AI assistant (23 Oct
+   *  2026: "super admin decides for that company"). "No grants means
+   *  unrestricted" never covers them. Mirrors the API (plan.service optIn). */
+  private static readonly OPT_IN = ['page:assistant'];
+  private isOptIn(permission: string): boolean {
+    return AuthService.OPT_IN.some(p => permission === p || permission.startsWith(p + ':'));
+  }
+
+  /** Mexa AI — its corner button and its full page: only where S&T gave
+   *  the company the AI and the company admin gave it to this person's role
+   *  (the company admin has it with the company) — never S&T itself. */
+  mayUseAssistant(): boolean {
+    return this.isLoggedIn() && !this.isSntSuper() && !!this.getUser()?.company_id && this.hasPermission('page:assistant');
+  }
+
   /** Has the company been granted this page? A company with no grants at all
-   *  is fresh and unrestricted — the reading everything else here takes. */
+   *  is fresh and unrestricted — the reading everything else here takes —
+   *  except for an opt-in page. */
   private companyAllows(permission: string): boolean {
     const companyPerms = this.getCompanyPermissions();
-    if (companyPerms.length === 0) return true;
+    if (companyPerms.length === 0) return !this.isOptIn(permission);
     return companyPerms.includes(permission) || companyPerms.some(p => p.startsWith(permission + ':'));
   }
 
@@ -197,16 +315,12 @@ export class AuthService {
     const key = `page:${module}:${action}`;
 
     // Company admin: check company_permissions (what super user allowed)
-    if (this.isCompanyAdmin()) {
-      const companyPerms = this.getCompanyPermissions();
-      return companyPerms.length === 0 || companyPerms.includes(key);
-    }
+    if (this.isCompanyAdmin()) return this.companyAllows(key);
 
     // Regular user: the role must hold it AND the company must have been
     // granted it (an empty grant list is a fresh, unrestricted company) — the
     // same rule as hasWidget, and as the API for the analytics dashboards.
-    const companyPerms = this.getCompanyPermissions();
-    if (companyPerms.length > 0 && !companyPerms.includes(key)) return false;
+    if (!this.companyAllows(key)) return false;
     return this.getPermissions().includes(key);
   }
 
@@ -219,13 +333,10 @@ export class AuthService {
   hasWidget(module: string, widget: string): boolean {
     if (this.isSntSuper()) return true;
     const key = `page:${module}:${widget}`;
-    const companyPerms = this.getCompanyPermissions();
     // Company admin sees everything their company has access to
-    if (this.isCompanyAdmin()) {
-      return companyPerms.length === 0 || companyPerms.includes(key);
-    }
+    if (this.isCompanyAdmin()) return this.companyAllows(key);
     // Regular users: check company-level access first, then role permissions
-    if (companyPerms.length > 0 && !companyPerms.includes(key)) return false;
+    if (!this.companyAllows(key)) return false;
     return this.getPermissions().includes(key);
   }
 
@@ -286,26 +397,11 @@ export class AuthService {
     }
   }
 
-  /* ── Self-service profile ──────────────────────────────────
-     Every authenticated user reaches their own account through these — the
-     admin-only GET/PUT /api/users/:id routes cannot answer "what is my own
-     profile", so a MANAGER/SUPERVISOR/OPERATOR had no route to it at all. */
+  /* Every authenticated user can view their profile and change their
+     password. Profile details are updated through administration. */
 
   getMyProfile() {
     return this.http.get<any>(`${this.api}/me`);
-  }
-
-  updateMyProfile(patch: { email?: string; mobile?: string }) {
-    return this.http.patch<any>(`${this.api}/me`, patch).pipe(
-      tap(res => {
-        // Keep the cached user in sync so the header reflects the new email
-        // immediately, without asking the user to log in again to see it.
-        if (res?.data) {
-          const user = this.getUser();
-          localStorage.setItem('user', JSON.stringify({ ...user, ...res.data }));
-        }
-      })
-    );
   }
 
   changeMyPassword(current_password: string, new_password: string) {

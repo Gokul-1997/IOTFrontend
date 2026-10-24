@@ -1,9 +1,11 @@
-import { Component, OnInit, OnDestroy, ChangeDetectorRef } from '@angular/core';
+import { visibleRefresh } from '../../shared/visible-refresh';
+import { Component, OnInit, OnDestroy, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
+import { Router, RouterLink } from '@angular/router';
 import { NgApexchartsModule } from 'ng-apexcharts';
-import { Subject, interval, startWith, switchMap, takeUntil, catchError, of } from 'rxjs';
+import { Subject, takeUntil, catchError, of } from 'rxjs';
 import { FactoryService } from './factory.service';
 import { ChartMemo } from '../../shared/chart-memo';
 import { SkeletonComponent } from '../../shared/skeleton/skeleton';
@@ -14,6 +16,7 @@ import { updatedLabel } from '../../shared/updated-label';
 import { MetricHelpComponent } from '../../shared/metric-help/metric-help.component';
 import { compactQty, qty } from '../../shared/format-number';
 import { SEVERITY } from '../../shared/severity';
+import { AuthService } from '../../core/services/auth.service';
 
 /* ─────────────────────────────────────────────────────────────
    Phase 2 · Screen 1 — Factory Overall Dashboard
@@ -26,11 +29,40 @@ import { SEVERITY } from '../../shared/severity';
 
 const POLL_MS = 60_000;
 
+/*
+ * Where each tile and card leads — the page with the records behind the
+ * number, opened on the Factory's own day, shift and machine (the pages take
+ * them with takeLinkedFilters). Only for the pages the person may open; for
+ * the rest the tile stays a plain figure. Live is "now", so it takes the
+ * status only; Energy and the Alarm Report have no shift filter.
+ */
+const TARGETS = {
+  live:       { path: '/dashboard',         permission: 'page:dashboard',          name: 'Live Dashboard',    day: false, shift: false, machine: false },
+  oee:        { path: '/oee-dashboard',     permission: 'page:analytics-oee',      name: 'OEE Dashboard',     day: true,  shift: true,  machine: true },
+  downtime:   { path: '/downtime-analysis', permission: 'page:analytics-downtime', name: 'Downtime Analysis', day: true,  shift: true,  machine: true },
+  energy:     { path: '/energy-dashboard',  permission: 'page:analytics-energy',   name: 'Energy Dashboard',  day: true,  shift: false, machine: true },
+  alarms:     { path: '/alarm-report',      permission: 'page:analytics-alarms',   name: 'Alarm Report',      day: true,  shift: false, machine: true },
+  production: { path: '/reports',           permission: 'page:reports',            name: 'Production report', day: true, shift: true,  machine: true }
+} as const;
+export type FactoryTarget = keyof typeof TARGETS;
+
 @Component({
   selector: 'app-factory',
   standalone: true,
-  imports: [MetricHelpComponent, AutoApplyDirective, FilterPanelDirective, ReportDateDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent],
-  templateUrl: './factory.component.html'
+  imports: [MetricHelpComponent, AutoApplyDirective, FilterPanelDirective, ReportDateDirective, CommonModule, FormsModule, MatIconModule, RouterLink, NgApexchartsModule, SkeletonComponent],
+  templateUrl: './factory.component.html',
+  styles: [`
+    /* a card's way to the page with its records */
+    .fx-more { margin: .6rem 0 0; text-align: right; }
+    .fx-more a, .fx-rank-link {
+      display: inline-flex; align-items: center; gap: .1rem; font-size: .8rem; font-weight: 600;
+      color: var(--mexa-submit); text-decoration: none; border-radius: 4px;
+    }
+    .fx-rank-link { font-size: inherit; font-weight: inherit; color: inherit; }
+    .fx-more a:hover, .fx-rank-link:hover { text-decoration: underline; }
+    .fx-more a:focus-visible, .fx-rank-link:focus-visible { outline: 2px solid var(--mexa-submit); outline-offset: 2px; }
+    .fx-more mat-icon { width: 1rem; height: 1rem; font-size: 1rem; }
+  `]
 })
 export class FactoryComponent implements OnInit, OnDestroy {
 
@@ -74,6 +106,37 @@ export class FactoryComponent implements OnInit, OnDestroy {
     private cdr: ChangeDetectorRef
   ) {}
 
+  private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+  readonly targets = TARGETS;
+
+  /** Share of target when any machine has a job target; the piece count otherwise. */
+  get hasProductionTarget(): boolean {
+    return this.data?.production?.target_pct !== null && this.data?.production?.target_pct !== undefined;
+  }
+  get productionValue(): string {
+    return this.hasProductionTarget ? `${this.data.production.target_pct}%` : String(this.data?.production?.produced ?? '--');
+  }
+
+  /** May this person open the page a tile leads to? */
+  can(target: FactoryTarget): boolean { return this.auth.hasPermission(TARGETS[target].permission); }
+
+  /** The page's address parameters: this dashboard's day, shift and machine, as far as that page filters by them. */
+  linkParams(target: FactoryTarget, extra: Record<string, string> = {}): Record<string, string | number> {
+    const t = TARGETS[target];
+    const params: Record<string, string | number> = { ...extra };
+    if (target === 'production') params['tab'] = 'production';
+    if (t.day && this.selectedDate) { params['from'] = this.selectedDate; params['to'] = this.selectedDate; }
+    if (t.shift && this.selectedShift) params['shift_id'] = this.selectedShift;
+    if (t.machine && this.selectedMachine) params['machine_id'] = this.selectedMachine;
+    return params;
+  }
+
+  /** A tile's number: open its page. */
+  open(target: FactoryTarget, extra: Record<string, string> = {}): void {
+    void this.router.navigate([TARGETS[target].path], { queryParams: this.linkParams(target, extra) });
+  }
+
   ngOnInit(): void {
     this.svc.getMeta()
       .pipe(takeUntil(this.destroy$), catchError(() => of(null)))
@@ -87,13 +150,8 @@ export class FactoryComponent implements OnInit, OnDestroy {
        change fetches at once and restarts the clock; a request still on its
        way is dropped for the newer one (switchMap), so a slow answer for the
        old filters can never land on top of the new. */
-    this.refresh$
-      .pipe(
-        startWith(undefined),
-        switchMap(() => interval(POLL_MS).pipe(startWith(0))),
-        switchMap(() => this.fetch$()),
-        takeUntil(this.destroy$)
-      )
+    visibleRefresh(() => this.fetch$(), POLL_MS, this.refresh$)
+      .pipe(takeUntil(this.destroy$))
       .subscribe(res => this.apply(res));
   }
 
@@ -247,14 +305,14 @@ export class FactoryComponent implements OnInit, OnDestroy {
   get shiftChart(): any {
     return this.charts.memo('shiftChart', () => {
     return {
-      chart:  { type: 'bar', height: 150, toolbar: { show: false }, fontFamily: 'inherit' },
-      plotOptions: { bar: { borderRadius: 6, columnWidth: '45%' } },
+      chart:  { type: 'bar', height: 240, toolbar: { show: false }, fontFamily: 'inherit' },
+      plotOptions: { bar: { borderRadius: 6, columnWidth: '45%', distributed: true } },
       dataLabels: { enabled: true },
-      colors: ['#2B3990'],
+      colors: ['#2F2D8F', '#9365B0'],
       xaxis:  { categories: this.shiftCategories },
       yaxis:  { title: { text: 'Qty' } },
       grid:   { borderColor: 'rgba(148,163,184,.25)' },
-      tooltip:{ theme: 'dark' }
+      tooltip:{ theme: 'light' }
     };
   });
   }
@@ -272,7 +330,7 @@ export class FactoryComponent implements OnInit, OnDestroy {
       yaxis:  { min: 0, title: { text: 'Units' } },
       legend: { position: 'bottom' },
       grid:   { borderColor: 'rgba(148,163,184,.25)' },
-      tooltip:{ theme: 'dark', shared: true, intersect: false }
+      tooltip:{ theme: 'light', shared: true, intersect: false }
     };
   });
   }
@@ -281,16 +339,20 @@ export class FactoryComponent implements OnInit, OnDestroy {
   get energyChart(): any {
     return this.charts.memo('energyChart', () => {
     return {
-      chart:  { height: 170, type: 'line', toolbar: { show: false }, fontFamily: 'inherit', sparkline: { enabled: false } },
+      chart:  { height: 230, 
+      type: 'line', 
+      toolbar: { show: false }, 
+      fontFamily: 'inherit', 
+      sparkline: { enabled: false } },
       stroke: { width: 2, curve: 'straight' },
-      colors: ['#9b7ec8'],
+      colors: ['#6E398F'],
       markers: { size: 4 },
       dataLabels: { enabled: false },
       // a small chart: every fourth hour, level, instead of 24 slanted labels on top of each other
-      xaxis:  { categories: this.trendCategories, tickAmount: 6, title: { text: 'Hour' }, labels: { rotate: 0, hideOverlappingLabels: true } },
+      xaxis:  { categories: this.trendCategories, tickAmount: 6, title: { text: 'Hour', offsetY: -30 }, labels: { rotate: -60, rotateAlways: true, hideOverlappingLabels: true } },
       yaxis:  { min: 0, title: { text: 'Units' }, labels: { formatter: compactQty } },
       grid:   { borderColor: 'rgba(148,163,184,.25)' },
-      tooltip:{ theme: 'dark', y: { formatter: (v: number) => `${qty(v, 2)} kWh` } }
+      tooltip:{ theme: 'light', y: { formatter: (v: number) => `${qty(v, 2)} kWh` } }
     };
   });
   }
@@ -345,11 +407,11 @@ export class FactoryComponent implements OnInit, OnDestroy {
   get oeeRadial(): any {
     return this.charts.memo('oeeRadial', () => {
     return {
-      chart: { type: 'radialBar', height: 220, fontFamily: 'inherit' },
+      chart: { type: 'radialBar', height: 280, fontFamily: 'inherit' },
       plotOptions: {
         radialBar: {
           startAngle: -168, endAngle: 168,
-          hollow: { size: '42%' },
+          hollow: { size: '50%' },
           track: { background: '#eceaf5', strokeWidth: '100%' },
           dataLabels: {
             name: { fontSize: '1.1rem', offsetY: -6, color: '#1f2430' },
@@ -364,11 +426,21 @@ export class FactoryComponent implements OnInit, OnDestroy {
           }
         }
       },
-      colors: ['#9b7ec8', '#4a76c8', '#2b3a8f'],
+      colors: ['#1E2B7E', '#274994', '#6E398F'],
       labels: ['Availability', 'Performance', 'Quality'],
       stroke: { lineCap: 'round' },
       legend: { show: false },
-      noData: { text: 'No OEE recorded for this period' }
+      noData: { text: 'No OEE recorded for this period' },
+      responsive: [
+        {
+          breakpoint: 1600,
+          options: {
+            chart: {
+              height: 360
+            }
+          }
+        }
+      ]
     };
   });
   }
@@ -376,9 +448,9 @@ export class FactoryComponent implements OnInit, OnDestroy {
   get runtimeDonut(): any {
     return this.charts.memo('runtimeDonut', () => {
     return {
-      chart: { type: 'donut', height: 200, fontFamily: 'inherit' },
+      chart: { type: 'donut', height: 280, fontFamily: 'inherit' },
       labels: ['Run Time', 'Idle Time'],
-      colors: ['#22c55e', '#f5a623'],
+      colors: ['#16A34A', '#F59E0B'],
       dataLabels: { enabled: true, formatter: (v: number) => `${Math.round(v)}%`,
                     style: { fontSize: '1rem', fontWeight: 700 } },
       plotOptions: { pie: { donut: { size: '58%' } } },

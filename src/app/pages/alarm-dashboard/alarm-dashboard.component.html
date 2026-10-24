@@ -6,15 +6,17 @@
 
 <!-- The same title bar as every dashboard: title and freshness on the left,
      the filters in the bar on the right (folded behind one button on a phone). -->
-<form class="mexa-titlebar" (ngSubmit)="submit()" appAutoApply (autoApply)="submit()">
-  <h1 class="mexa-title">Alarm Report Dashboard</h1>
-  <p class="mexa-updated" *ngIf="updatedAt || loading">
+<div class="mexa-titlebar justify-between" >
+  <div class="titlebar w-fit flex items-center gap-2 text-white">
+        <span class="material-icons" aria-hidden="true">notifications_active</span>
+  <h1 class="mexa-title">Alarm Report Dashboard</h1></div>
+  <!-- <p class="mexa-updated" *ngIf="updatedAt || loading">
     <mat-icon class="!w-4 !h-4 !text-base" [class.mexa-spin]="loading" aria-hidden="true">refresh</mat-icon>
-    {{ loading ? 'Updating…' : 'Updated ' + updatedAt }}
-  </p>
-  <span class="mexa-titlebar-spacer"></span>
+    
+  </p> -->
 
-  <div class="mexa-filters" appFilterPanel>
+  <!-- the filters sit under the title bar, in their own form, so a change still loads at once (appAutoApply) -->
+<form class="mexa-filters " appFilterPanel (ngSubmit)="submit()" appAutoApply (autoApply)="submit()">
     <span class="mexa-filter-set">
       <label class="mexa-filter-label" for="alMachine">Machine</label>
       <select id="alMachine" class="mexa-select" [(ngModel)]="f.machine_id" name="machine">
@@ -54,8 +56,33 @@
       <span class="mexa-filter-label" aria-hidden="true">–</span>
       <input id="alTo" type="date" appReportDate [rdAfter]="f.from" class="mexa-date" [(ngModel)]="f.to" name="to" aria-label="To date">
     </span>
-  </div>
-</form>
+  </form>
+ 
+</div>
+
+<div class="last-updated-vertical">
+  <svg
+    class="refresh-icon"
+    xmlns="http://www.w3.org/2000/svg"
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M20 7v5h-5"></path>
+    <path d="M4 17v-5h5"></path>
+    <path d="M5.6 9a7 7 0 0 1 11.9-3.5L20 12"></path>
+    <path d="M18.4 15a7 7 0 0 1-11.9 3.5L4 12"></path>
+  </svg>
+
+  <!-- <span class="updated-label">LAST UPDATED</span> -->
+  <span class="updated-time">{{ loading ? 'Updating…' : 'Updated ' + updatedAt }}</span>
+</div>
 
 
 <!-- ══════════ STATES ══════════ -->
@@ -63,32 +90,25 @@
 <!-- First load: placeholders shaped like the cards that are coming, so
      the page does not jump when the data lands. No values are shown —
      a placeholder reading would be a claim about a machine. -->
-<ng-container *ngIf="loading && !data">
+<ng-container *ngIf="loading && !views.has('kpis')">
   <app-skeleton kind="kpis" [count]="5" label="Loading dashboard"></app-skeleton>
-  <div class="mexa-grid lg:grid-cols-2">
-    <section class="mexa-card"><app-skeleton kind="chart"></app-skeleton></section>
-    <section class="mexa-card"><app-skeleton kind="chart"></app-skeleton></section>
-    <section class="mexa-card"><app-skeleton kind="chart"></app-skeleton></section>
-    <section class="mexa-card"><app-skeleton kind="chart"></app-skeleton></section>
-  </div>
 </ng-container>
 
-<ng-container *ngIf="data">
+<ng-container *ngIf="views.has('kpis')">
 
   <!-- Nothing ever recorded is a setup problem, not an empty filter. -->
   <p *ngIf="isUnconfigured" class="mexa-note mexa-note-warn">
-    <strong>No alarms have been recorded yet.</strong>
-    Alarms appear here as soon as the devices report an alarm code in their MQTT payload.
+    <strong>No alarms recorded yet.</strong> They appear as soon as a machine reports one.
   </p>
 
   <!-- ══════════ KPI TILES ══════════
-       Each card opens the alarms behind its number in Alarms Details below
-       (Max Duration sorts it longest first). Same card again shows all. -->
+       Each card opens the alarms behind its number in Alarms Details, on its
+       tab (Max Duration sorts it longest first). Same card again shows all. -->
   <div class="mexa-kpis">
-    <button type="button" class="mexa-kpi" (click)="drill('all')" aria-controls="alDetails">
+    <button type="button" class="mexa-kpi navy" (click)="drill('all')">
       <span class="mexa-kpi-head">
         <span class="mexa-kpi-label">Total Alarms</span>
-        <span class="mexa-kpi-icon navy" style="background:#2f2d8f" aria-hidden="true">
+        <span class="mexa-kpi-icon navy"  aria-hidden="true">
           <mat-icon>notifications</mat-icon>
         </span>
       </span>
@@ -97,7 +117,7 @@
       <!-- <span class="mexa-kpi-go">View all <mat-icon class="!w-4 !h-4 !text-base" aria-hidden="true">chevron_right</mat-icon></span> -->
     </button>
 
-    <button type="button" class="mexa-kpi" (click)="drill('critical')" aria-controls="alDetails"
+    <button type="button" class="mexa-kpi red" (click)="drill('critical')"
             [attr.aria-pressed]="drillKind === 'critical'">
       <span class="mexa-kpi-head">
         <span class="mexa-kpi-label">Critical Alarms</span>
@@ -110,11 +130,11 @@
       <!-- <span class="mexa-kpi-go">{{ drillKind === 'critical' ? 'Showing' : 'View' }} <mat-icon class="!w-4 !h-4 !text-base" aria-hidden="true">chevron_right</mat-icon></span> -->
     </button>
 
-    <button type="button" class="mexa-kpi" (click)="drill('normal')" aria-controls="alDetails"
+    <button type="button" class="mexa-kpi sky" (click)="drill('normal')"
             [attr.aria-pressed]="drillKind === 'normal'">
       <span class="mexa-kpi-head">
         <span class="mexa-kpi-label">Non-critical Alarms</span>
-        <span class="mexa-kpi-icon" [style.background]="SEV.noncritical.color" aria-hidden="true">
+        <span class="mexa-kpi-icon sky" [style.background]="SEV.noncritical.color" aria-hidden="true">
           <mat-icon>{{ SEV.noncritical.icon }}</mat-icon>
         </span>
       </span>
@@ -123,11 +143,11 @@
       <!-- <span class="mexa-kpi-go">{{ drillKind === 'normal' ? 'Showing' : 'View' }} <mat-icon class="!w-4 !h-4 !text-base" aria-hidden="true">chevron_right</mat-icon></span> -->
     </button>
 
-    <button type="button" class="mexa-kpi" (click)="drill('open')" aria-controls="alDetails"
+    <button type="button" class="mexa-kpi blue" (click)="drill('open')"
             [attr.aria-pressed]="drillKind === 'open'">
       <span class="mexa-kpi-head">
         <span class="mexa-kpi-label">Open Alarms</span>
-        <span class="mexa-kpi-icon blue" style="background:#4a76c8" aria-hidden="true">
+        <span class="mexa-kpi-icon blue"  aria-hidden="true">
           <mat-icon>pending</mat-icon>
         </span>
       </span>
@@ -136,11 +156,11 @@
       <!-- <span class="mexa-kpi-go">{{ drillKind === 'open' ? 'Showing' : 'View' }} <mat-icon class="!w-4 !h-4 !text-base" aria-hidden="true">chevron_right</mat-icon></span> -->
     </button>
 
-    <button type="button" class="mexa-kpi" (click)="drill('longest')" aria-controls="alDetails"
+    <button type="button" class="mexa-kpi purple" (click)="drill('longest')"
             [attr.aria-pressed]="drillKind === 'longest'">
       <span class="mexa-kpi-head">
         <span class="mexa-kpi-label">Max Duration</span>
-        <span class="mexa-kpi-icon purple" style="background:#6b7280" aria-hidden="true">
+        <span class="mexa-kpi-icon purple"  aria-hidden="true">
           <mat-icon>timelapse</mat-icon>
         </span>
       </span>
@@ -153,8 +173,22 @@
     </button>
   </div>
 
+</ng-container>
+
+<!-- ══════════ CHARTS | ALARMS DETAILS ══════════
+     The charts and the alarm list on two tabs, under the cards. Each tab
+     asks the API for its own part, and only when it is open (shared/dash-view). -->
+<app-dash-view-tabs [tabs]="views.tabs" [active]="views.tab" (activeChange)="setView($event)"
+                    label="Alarm Report views"></app-dash-view-tabs>
+
+<div class="ui-tab-content">
+  <div *ngIf="views.tab === 'charts'" id="dashPanel-charts" role="tabpanel" aria-labelledby="dashTab-charts" class="mexa-card">
+  <div *ngIf="loading && !views.has('charts')" class="mexa-grid grid-cols-2 xl:grid-cols-4 lg:grid-cols-2">
+    <section class="mexa-card" *ngFor="let i of [1, 2, 3, 4]"><app-skeleton kind="chart" label="Loading the charts"></app-skeleton></section>
+  </div>
+  <ng-container *ngIf="views.has('charts')">
   <!-- ══════════ ROW 2 ══════════ -->
-  <div class="mexa-grid xl:grid-cols-4 lg:grid-cols-2">
+  <div class="mexa-grid grid-cols-2 xl:grid-cols-4 lg:grid-cols-2">
 
     <section class="mexa-card">
       <h2 class="mexa-card-title">Top 5 Alarms By Machine</h2>
@@ -171,7 +205,7 @@
 
     <section class="mexa-card">
       <h2 class="mexa-card-title">Alarms by Shift</h2>
-      <div class="mexa-donutrow" *ngIf="shiftDonutSeries.length; else noShift">
+      <div class="flex gap-3" *ngIf="shiftDonutSeries.length; else noShift">
         <apx-chart
           [series]="shiftDonutSeries" [chart]="shiftDonut.chart" [labels]="shiftDonut.labels"
           [colors]="shiftDonut.colors" [dataLabels]="shiftDonut.dataLabels"
@@ -187,14 +221,43 @@
           </li>
         </ul>
       </div>
-      <ng-template #noShift><p class="mexa-empty">No alarms in this period.</p></ng-template>
+      <ng-template #noShift>
+            <div class="mexa-empty">
+              <div class="downtime-empty">
+          <svg class="empty-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle
+            cx="12"
+            cy="12"
+            r="9"
+            stroke="currentColor"
+            stroke-width="2"
+          />
+          <path
+            d="M12 7.5V13"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+          <circle
+            cx="12"
+            cy="16.5"
+            r="1"
+            fill="currentColor"
+          />
+        </svg>
+
+          <p class="empty-title">No alarms in this period.</p>
+        </div>
+        </div>
+
+      </ng-template>
     </section>
 
     <section class="mexa-card">
       <!-- The mock calls this "Alarm Type Distribution" but plots severity;
            named for what it actually shows. -->
       <h2 class="mexa-card-title">Alarm Severity Distribution</h2>
-      <div class="mexa-donutrow" *ngIf="data.kpis.total; else noSeverity">
+      <div class="flex gap-3" *ngIf="data.kpis.total; else noSeverity">
         <apx-chart
           [series]="severitySeries" [chart]="severityDonut.chart" [labels]="severityDonut.labels"
           [colors]="severityDonut.colors" [dataLabels]="severityDonut.dataLabels"
@@ -219,7 +282,35 @@
           </li>
         </ul>
       </div>
-      <ng-template #noSeverity><p class="mexa-empty">No alarms in this period.</p></ng-template>
+      <ng-template #noSeverity>
+        <div class="mexa-empty">
+              <div class="downtime-empty">
+          <svg class="empty-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle
+            cx="12"
+            cy="12"
+            r="9"
+            stroke="currentColor"
+            stroke-width="2"
+          />
+          <path
+            d="M12 7.5V13"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+          <circle
+            cx="12"
+            cy="16.5"
+            r="1"
+            fill="currentColor"
+          />
+        </svg>
+
+          <p class="empty-title">No alarms in this period.</p>
+        </div>
+        </div>
+      </ng-template>
     </section>
 
     <section class="mexa-card">
@@ -234,6 +325,14 @@
     </section>
   </div>
 
+  </ng-container>
+  </div>
+
+  <div *ngIf="views.tab === 'details'" id="dashPanel-details" role="tabpanel" aria-labelledby="dashTab-details" class="mexa-card">
+  <section *ngIf="loading && !views.has('table')" class="mexa-card">
+    <app-skeleton kind="table" [count]="8" label="Loading the alarm list"></app-skeleton>
+  </section>
+  <ng-container *ngIf="views.has('table')">
   <!-- ══════════ ALARMS DETAILS ══════════ -->
   <section class="mexa-card mexa-scroll-target" id="alDetails" aria-labelledby="alDetailsTitle">
     <div class="mexa-tablebar">
@@ -252,9 +351,6 @@
           <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="export('csv')" [disabled]="exporting">
             <mat-icon aria-hidden="true">download</mat-icon>{{ exporting === 'csv' ? 'Preparing…' : 'CSV' }}
           </button>
-          <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="export('pdf')" [disabled]="exporting">
-            <mat-icon aria-hidden="true">download</mat-icon>{{ exporting === 'pdf' ? 'Preparing…' : 'PDF' }}
-          </button>
         </span>
         <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="reset()">
           <mat-icon aria-hidden="true">restart_alt</mat-icon>Reset filters
@@ -269,6 +365,7 @@
     </p>
 
     <div class="mexa-tablewrap is-scroll" tabindex="0" role="region" aria-label="Alarms — scroll to see every row and column">
+      <div class="table-wrap">
       <table class="mexa-table">
         <caption class="sr-only">Alarms matching the current filters, newest first</caption>
         <thead>
@@ -305,10 +402,40 @@
             <td class="num whitespace-nowrap">{{ a.ended_at ? (a.ended_at | date:'d MMM y, h:mm:ss a') : '-' }}</td>
           </tr>
           <tr *ngIf="!data.alarms.data.length">
-            <td colspan="10" class="mexa-empty">No alarms match these filters.</td>
+            <td colspan="10">
+              
+              <div class="mexa-empty">
+              <div class="downtime-empty">
+          <svg class="empty-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle
+            cx="12"
+            cy="12"
+            r="9"
+            stroke="currentColor"
+            stroke-width="2"
+          />
+          <path
+            d="M12 7.5V13"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+          <circle
+            cx="12"
+            cy="16.5"
+            r="1"
+            fill="currentColor"
+          />
+        </svg>
+
+          <p class="empty-title">No alarms match these filters.</p>
+        </div>
+        </div>
+            </td>
           </tr>
         </tbody>
       </table>
+      </div>
     </div>
 
     <app-mexa-pager [page]="data.alarms.page" [totalPages]="data.alarms.totalPages" [total]="data.alarms.total"
@@ -316,3 +443,5 @@
                     (pageChange)="goTo($event)" (limitChange)="setLimit($event)"></app-mexa-pager>
   </section>
 </ng-container>
+  </div>
+</div>

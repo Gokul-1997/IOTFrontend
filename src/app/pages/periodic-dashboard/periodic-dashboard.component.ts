@@ -1,9 +1,9 @@
-import { Component, OnInit, OnDestroy, ChangeDetectorRef } from '@angular/core';
+import { Component, OnInit, OnDestroy, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { NgApexchartsModule } from 'ng-apexcharts';
-import { Subject, takeUntil, catchError, of, Subject as RxSubject, debounceTime, distinctUntilChanged, Subscription } from 'rxjs';
+import { Subject, Subscription, takeUntil, catchError, of, Subject as RxSubject, debounceTime, distinctUntilChanged } from 'rxjs';
 import { PeriodicDashboardService } from './periodic-dashboard.service';
 import { ToastService } from '../../core/services/toast.service';
 import { AuthService } from '../../core/services/auth.service';
@@ -12,6 +12,16 @@ import { SkeletonComponent } from '../../shared/skeleton/skeleton';
 import { FilterPanelDirective } from '../../shared/filter-panel.directive';
 import { AutoApplyDirective } from '../../shared/auto-apply.directive';
 import { updatedLabel } from '../../shared/updated-label';
+import { MexaPagerComponent } from '../../shared/mexa-pager/mexa-pager';
+import { DashPart, DashTab, DashViewHooks, DashViews, revealWhenShown, viewInUrl, TileDrill } from '../../shared/dash-view/dash-view';
+import { DashViewTabsComponent } from '../../shared/dash-view/dash-view-tabs.component';
+import { ConfirmService } from '../../shared/confirm/confirm.service';
+
+/** Charts | Maintenance Details (upcoming, by type, the tickets and the plan), under the tiles both share. */
+const TABS: DashTab[] = [
+  { key: 'charts',  label: 'Charts',              icon: 'bar_chart',  parts: ['kpis', 'charts'] },
+  { key: 'details', label: 'Maintenance Details', icon: 'table_rows', parts: ['kpis', 'table'] }
+];
 
 /* ─────────────────────────────────────────────────────────────
    Phase 2 · Screen 4 — Periodic Maintenance Dashboard
@@ -28,10 +38,19 @@ import { updatedLabel } from '../../shared/updated-label';
 @Component({
   selector: 'app-periodic-dashboard',
   standalone: true,
-  imports: [AutoApplyDirective, FilterPanelDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent],
+  imports: [DashViewTabsComponent, MexaPagerComponent, AutoApplyDirective, FilterPanelDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent],
   templateUrl: './periodic-dashboard.component.html'
 })
-export class PeriodicDashboardComponent implements OnInit, OnDestroy {
+export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHooks {
+  /** "Are you sure?" in the app's own dialog, not the browser's confirm() box. */
+  private readonly confirm = inject(ConfirmService);
+
+
+  /* ── Charts | Maintenance Details ──
+     Each part of the page is asked for only while it is on screen and out
+     of date (shared/dash-view). */
+  private url = viewInUrl(TABS);
+  readonly views = new DashViews(this, TABS, this.url.initial);
 
   /** Chart options keep the same reference until apply() bumps this. */
   private charts = new ChartMemo();
@@ -41,14 +60,24 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy {
   selectedMachine: number | null = null;
   search = '';
   statusFilter = '';
-  /** 'overdue' | 'today' | '' — set by the Attention Required panel. */
-  dueFilter = '';
+  /* ── KPI tile / Attention row → the tickets behind it (shared/dash-view TileDrill) ──
+     The narrowing is sent as `due`: overdue and due today are properties of
+     an open ticket's due date; completed is done. */
+  readonly drill = new TileDrill<'today' | 'overdue' | 'completed'>('peTickets', 'peTicketsTitle');
+  readonly drillLabels: Record<string, string> = {
+    today:     'tickets due today',
+    overdue:   'overdue tickets',
+    completed: 'completed tickets'
+  };
+  get dueFilter(): string { return this.drill.kind; }
   page = 1;
   readonly limit = 10;
 
   /* ── state ── */
+  /** The page's data, each part merged in as it arrives. */
   data: any = null;
-  loading = false;
+  /** Something on screen is waiting for its data ("Updating…"). */
+  get loading(): boolean { return this.views.loading; }
   errorMsg = '';
   updatedAt = '';
   running = false;
@@ -57,6 +86,9 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy {
   /* ── the plan ── */
   schedules: any[] = [];
   showPlan = false;
+  /** The machine the plan's schedules were asked for; null until the plan is opened. */
+  private plansFor: string | null = null;
+  private plansSub = Subscription.EMPTY;
   savingSchedule = false;
   scheduleForm: any = this.blankSchedule();
 
@@ -69,8 +101,6 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy {
   readonly STATUSES = ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'];
 
   private destroy$ = new Subject<void>();
-  /** The request on its way; a newer filter choice replaces it, so an older answer can never land last. */
-  private loadSub?: Subscription;
   private search$ = new RxSubject<string>();
 
   constructor(
@@ -110,13 +140,33 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy {
       .pipe(debounceTime(350), distinctUntilChanged(), takeUntil(this.destroy$))
       .subscribe(() => { this.page = 1; this.load(); });
 
-    this.loadSchedules();
     this.load();
   }
 
   ngOnDestroy(): void {
+    this.views.cancel();
     this.destroy$.next();
     this.destroy$.complete();
+  }
+
+  /** Open a tab; nothing is asked for that is already up to date. */
+  setView(tab: string): void {
+    if (tab === this.views.tab) return;
+    this.errorMsg = '';
+    this.views.show(tab);
+    this.url.write(tab);
+    this.cdr.markForCheck();
+  }
+
+  /** The title bar's plan button: the plan is on Maintenance Details, so opening it goes there. */
+  togglePlan(): void {
+    this.showPlan = !this.showPlan;
+    if (this.showPlan) {
+      this.setView('details');
+      this.ensureSchedules();
+      revealWhenShown('pePlan', 'pePlanTitle');
+    }
+    this.cdr.markForCheck();
   }
 
   onSearchInput(): void { this.search$.next(this.search); }
@@ -127,11 +177,22 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy {
     this.selectedMachine = null;
     this.search = '';
     this.statusFilter = '';
-    this.dueFilter = '';
+    this.drill.clear();
     this.page = 1;
-    this.loadSchedules();
     this.load();
   }
+
+  /** A tile: Maintenance Details, narrowed to the tickets behind its number. */
+  openTile(kind: '' | 'today' | 'overdue' | 'completed'): void {
+    this.drill.pick(kind);
+    this.statusFilter = '';
+    this.page = 1;
+    if (this.views.tab !== 'details') this.setView('details');
+    else this.load();
+    if (!this.views.loading) this.drill.revealIfAsked();
+  }
+
+  clearTile(): void { this.drill.clear(); this.page = 1; this.load(); }
 
   changePage(delta: number): void {
     const next = this.page + delta;
@@ -140,39 +201,67 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy {
     this.load();
   }
 
+  /** Bring what is on screen up to date with the filters; the other tab follows when it is opened. */
   load(): void {
-    this.loading = true;
     this.errorMsg = '';
+    this.views.load();
+    this.ensureSchedules();
     this.cdr.markForCheck();
-
-    this.loadSub?.unsubscribe();
-    this.loadSub = this.svc.getPeriodic({
-      machine_id: this.selectedMachine,
-      search: this.search,
-      status: this.statusFilter,
-      due: this.dueFilter,
-      page: this.page,
-      limit: this.limit
-    })
-      .pipe(takeUntil(this.destroy$), catchError(err => {
-        this.errorMsg = err?.error?.message || 'Unable to load periodic maintenance data.';
-        return of(null);
-      }))
-      .subscribe(res => this.apply(res));
   }
 
-  private apply(res: any): void {
-    this.charts.bump();
-    this.loading = false;
+  /** Something changed the tickets or the plan (saved, stopped, generated): every part loads again. */
+  private reloadAll(): void {
+    this.views.stale();
+    this.load();
+  }
 
+  /* What each part depends on: the tiles and charts on the machine alone;
+     the tables on it and the ticket search, status, due and page. */
+  partKeys(): Record<DashPart, string> {
+    const machine = JSON.stringify([this.selectedMachine]);
+    return {
+      kpis: machine, charts: machine,
+      table: JSON.stringify([this.selectedMachine, this.search, this.statusFilter, this.dueFilter, this.page, this.limit])
+    };
+  }
+
+  fetchParts(parts: DashPart[]) {
+    const table = parts.includes('table')
+      ? { search: this.search, status: this.statusFilter, due: this.dueFilter, page: this.page, limit: this.limit } : {};
+    return this.svc.getPeriodic({ machine_id: this.selectedMachine, ...table, part: parts.join(',') })
+      .pipe(takeUntil(this.destroy$));
+  }
+
+  applyParts(parts: DashPart[], res: any, err?: any): boolean {
     if (!res || res.status !== 'success' || !res.data) {
-      if (!this.errorMsg) this.errorMsg = 'No periodic maintenance data available.';
+      this.errorMsg = err?.error?.message || (err ? 'Unable to load periodic maintenance data.' : 'No periodic maintenance data available.');
       this.cdr.markForCheck();
-      return;
+      return false;
     }
-
-    const d = this.data = this.normalise(res.data);
+    const d = res.data;
+    const next: any = { ...(this.data ?? {}) };
+    if (parts.includes('kpis')) next.kpis = {
+      scheduled: 0, due_today: 0, due_this_week: 0, overdue: 0, completed: 0,
+      compliance_pct: null, compliance_basis: { on_time: 0, judged: 0 }, ...(d.kpis ?? {})
+    };
+    if (parts.includes('kpis') || parts.includes('charts')) next.technician_workload = d.technician_workload ?? [];
+    if (parts.includes('charts')) Object.assign(next, this.normalise(d));
+    if (parts.includes('table')) {
+      next.by_frequency = d.by_frequency ?? [];
+      next.upcoming     = d.upcoming     ?? [];
+      next.tickets      = { data: [], total: 0, page: 1, limit: this.limit, totalPages: 1, ...(d.tickets ?? {}) };
+    }
+    this.data = next;
+    if (parts.includes('table')) this.drill.revealIfAsked();
+    if (parts.includes('charts')) this.applyCharts(next);
     this.updatedAt = updatedLabel(d.updated_at);
+    this.cdr.markForCheck();
+    return true;
+  }
+
+  /** The charts' series, built once per answer rather than in getters. */
+  private applyCharts(d: any): void {
+    this.charts.bump();
 
     this.trendCategories = (d.compliance_trend || []).map((t: any) =>
       new Date(t.week_start).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }));
@@ -184,8 +273,6 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy {
     /* Donuts take a flat number array; the {name,data} series shape
        renders an empty chart with no error. */
     this.workloadSeries = (d.technician_workload || []).map((w: any) => Number(w.open) || 0);
-
-    this.cdr.markForCheck();
   }
 
   /*
@@ -200,30 +287,36 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy {
    */
   private normalise(d: any): any {
     return {
-      ...d,
       filters: d?.filters ?? { machine_id: null, search: null, status: null },
-      kpis: {
-        scheduled: 0, due_today: 0, due_this_week: 0, overdue: 0, completed: 0,
-        compliance_pct: null, compliance_basis: { on_time: 0, judged: 0 },
-        ...(d?.kpis ?? {})
-      },
       compliance_trend:    d?.compliance_trend    ?? [],
-      by_frequency:        d?.by_frequency        ?? [],
-      technician_workload: d?.technician_workload ?? [],
-      upcoming:            d?.upcoming            ?? [],
-      tickets: { data: [], total: 0, page: 1, limit: this.limit, totalPages: 1, ...(d?.tickets ?? {}) }
+      technician_workload: d?.technician_workload ?? []
     };
   }
 
   /* ── the plan ── */
 
-  loadSchedules(): void {
-    this.svc.getSchedules(this.selectedMachine)
-      .pipe(takeUntil(this.destroy$), catchError(() => of(null)))
+  /**
+   * The plan's schedules, asked for only while the plan is open and only
+   * when the machine has changed since — never on landing, and never by
+   * paging the tickets.
+   */
+  private ensureSchedules(): void {
+    const key = JSON.stringify([this.selectedMachine]);
+    if (!this.showPlan || this.plansFor === key) return;
+    this.plansFor = key;
+    this.plansSub.unsubscribe();
+    this.plansSub = this.svc.getSchedules(this.selectedMachine)
+      .pipe(takeUntil(this.destroy$), catchError(() => { this.plansFor = null; return of(null); }))
       .subscribe(res => {
         this.schedules = res?.data ?? [];
         this.cdr.markForCheck();
       });
+  }
+
+  /** A schedule was saved, stopped or generated from: the plan loads again when it is (or next is) open. */
+  private reloadSchedules(): void {
+    this.plansFor = null;
+    this.ensureSchedules();
   }
 
   blankSchedule() {
@@ -240,6 +333,7 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy {
       next_due_at: s.next_due_at ? String(s.next_due_at).slice(0, 10) : this.todayStr()
     };
     this.showPlan = true;
+    this.ensureSchedules();
     this.cdr.markForCheck();
   }
 
@@ -259,8 +353,8 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy {
           this.savingSchedule = false;
           this.scheduleForm = this.blankSchedule();
           this.toast.success('Schedule saved');
-          this.loadSchedules();
-          this.load();
+          this.reloadSchedules();
+          this.reloadAll();
         },
         error: err => {
           this.savingSchedule = false;
@@ -270,12 +364,17 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy {
       });
   }
 
-  deleteSchedule(s: any): void {
-    if (!confirm(`Stop scheduling "${s.title}"? Tickets it already raised are kept.`)) return;
+  async deleteSchedule(s: any): Promise<void> {
+    const yes = await this.confirm.ask({
+      title: `Stop scheduling "${s.title}"?`,
+      message: 'No new tickets are raised for it. Tickets it already raised are kept.',
+      confirmText: 'Stop scheduling'
+    });
+    if (!yes) return;
     this.svc.deleteSchedule(s.id)
       .pipe(takeUntil(this.destroy$))
       .subscribe({
-        next: () => { this.toast.success('Schedule stopped'); this.loadSchedules(); this.load(); },
+        next: () => { this.toast.success('Schedule stopped'); this.reloadSchedules(); this.reloadAll(); },
         error: err => this.toast.error(err?.error?.message || 'Could not stop the schedule')
       });
   }
@@ -289,8 +388,8 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy {
         next: res => {
           this.running = false;
           this.toast.success(res?.message || 'Schedules evaluated');
-          this.loadSchedules();
-          this.load();
+          this.reloadSchedules();
+          this.reloadAll();
         },
         error: err => {
           this.running = false;
@@ -302,12 +401,12 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy {
 
   /* ── export ── */
 
-  export(format: 'xlsx' | 'csv' | 'pdf'): void {
+  export(format: 'xlsx' | 'csv'): void {
     this.exporting = format;
     this.cdr.markForCheck();
 
     this.svc.exportAs(format, {
-      machine_id: this.selectedMachine, search: this.search, status: this.statusFilter
+      machine_id: this.selectedMachine, search: this.search, status: this.statusFilter, due: this.dueFilter
     })
       .pipe(takeUntil(this.destroy$))
       .subscribe({
@@ -334,11 +433,9 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy {
   /** Attention Required rows. Clicking the active one clears the filter,
    *  so a user cannot get stuck inside a filter they did not notice. */
   focusDue(kind: 'overdue' | 'today'): void {
-    this.dueFilter = this.dueFilter === kind ? '' : kind;
-    this.statusFilter = '';
-    this.page = 1;
-    this.load();
+    this.openTile(kind);
   }
+
 
   /** Technicians carrying at least one overdue ticket. */
   get overloadedTechnicians(): number {
@@ -404,7 +501,8 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy {
   /** True when there is genuinely no plan yet, as opposed to a filter that
    *  happens to match nothing. */
   get isUnconfigured(): boolean {
-    return !!this.data && this.schedules.length === 0 && (this.data.kpis?.scheduled ?? 0) === 0;
+    // how many schedules the company has comes with the tiles, so the plan need not be loaded to know
+    return !!this.data && this.data.kpis?.plans === 0 && (this.data.kpis?.scheduled ?? 0) === 0;
   }
 
   /** Compliance has no value until something has actually come due. */
@@ -470,7 +568,7 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy {
                 labels: { formatter: (v: number) => v?.toFixed(0) } },
       grid:   { borderColor: 'rgba(148,163,184,.25)' },
       // a week with nothing due is a gap in the line, not a zero
-      tooltip:{ theme: 'dark' },
+      tooltip:{ theme: 'light' },
       noData: { text: 'No completed cycles yet' }
     };
   });

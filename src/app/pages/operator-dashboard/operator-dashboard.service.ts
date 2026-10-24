@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { MasterDataService } from '../../core/services/master-data.service';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
@@ -9,17 +10,17 @@ export class OperatorDashboardService {
 
   private api = environment.apiUrl;
 
-  constructor(private http: HttpClient) {}
+  constructor(private http: HttpClient, private master: MasterDataService) {}
 
   getMeta(): Observable<any> {
-    return this.http.get<any>(`${this.api}/charts/meta`);
+    return this.master.get('charts');
   }
 
   /** Only filters the user actually set — a blank one would otherwise
    *  narrow the query to rows with an empty value. */
   private toQuery(f: any): any {
     const q: any = {};
-    for (const k of ['from', 'to', 'machine_id', 'shift_id', 'operator_id', 'search', 'sort', 'dir', 'page', 'limit']) {
+    for (const k of ['from', 'to', 'machine_id', 'shift_id', 'operator_id', 'search', 'show', 'sort', 'dir', 'page', 'limit', 'part']) {
       if (f[k] !== null && f[k] !== undefined && f[k] !== '') q[k] = f[k];
     }
     return q;
@@ -29,9 +30,9 @@ export class OperatorDashboardService {
     return this.http.get<any>(`${this.api}/dashboard/operators`, { params: this.toQuery(filters) });
   }
 
-  /** responseType 'blob': a JSON parse would corrupt xlsx and pdf bodies. */
-  exportAs(format: 'xlsx' | 'csv' | 'pdf', filters: any): Observable<Blob> {
-    const { page, limit, ...rest } = this.toQuery(filters);   // sort and dir kept: the file matches the table
+  /** responseType 'blob': a JSON parse would corrupt an xlsx body. */
+  exportAs(format: 'xlsx' | 'csv', filters: any): Observable<Blob> {
+    const { page, limit, part, ...rest } = this.toQuery(filters);   // sort and dir kept: the file matches the table
     return this.http.get(`${this.api}/dashboard/operators/export/${format}`,
       { params: rest, responseType: 'blob' });
   }

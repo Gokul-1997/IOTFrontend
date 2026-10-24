@@ -58,6 +58,21 @@ afterEach(() => {
 
 // ── isLoggedIn ────────────────────────────────────────────────────────────────
 
+test('a distant JWT expiry never overflows the browser timer into an immediate refresh', () => {
+  vi.useFakeTimers();
+  const refresh = vi.spyOn(service, 'refreshToken');
+  try {
+    const exp = Math.floor(Date.now() / 1000) + 365 * 86400;
+    const token = `e30.${btoa(JSON.stringify({ exp }))}.signature`;
+    service.scheduleRefresh(token);
+    vi.advanceTimersByTime(60_000);
+    expect(refresh).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(2_147_483_647);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(1);
+  } finally { vi.clearAllTimers(); vi.useRealTimers(); }
+});
+
 describe('AuthService.isLoggedIn', () => {
   test('returns false when no token in localStorage', () => {
     expect(service.isLoggedIn()).toBe(false);
@@ -583,6 +598,42 @@ describe('AuthService.refreshToken — grants', () => {
     expect(localStorage.getItem('token')).not.toBe('fake-token');
   });
 
+  test('a revoked admin role updates authorization and clears the previous UI session', () => {
+    seedUser({ roles: ['COMPANY_ADMIN'], plant_id: null, is_snt_super: false });
+    const startOver = vi.spyOn(service, 'startOver').mockImplementation(() => {});
+    const grantsChanged = vi.fn();
+    service.grantsChanged$.subscribe(grantsChanged);
+    const version = service.sessionVersion;
+    refresh({ roles: ['VIEWER'], permissions: ['page:machines:view'], user_type: 'USER', is_snt_super: false });
+    expect(service.isCompanyAdmin()).toBe(false);
+    expect(service.hasAction('job', 'delete')).toBe(false);
+    expect(service.getUser().user_type).toBe('USER');
+    expect(service.sessionVersion).toBe(version + 1);
+    expect(grantsChanged).toHaveBeenCalledOnce();
+    expect(startOver).toHaveBeenCalledOnce();
+  });
+
+  test('a same-user plant or company change persists null scope and starts over', () => {
+    seedUser({ plant_id: 9, company_id: 4 });
+    const startOver = vi.spyOn(service, 'startOver').mockImplementation(() => {});
+    const sessions: string[] = [];
+    service.sessionChanged$.subscribe(event => sessions.push(event));
+    refresh({ company_id: 6, plant_id: null, roles: ['MANAGER'], auth_revision: 8 });
+    expect(service.getUser()).toMatchObject({ company_id: 6, plant_id: null, auth_revision: 8 });
+    expect(sessions).toEqual(['signed-in']);
+    expect(startOver).toHaveBeenCalledOnce();
+  });
+
+  test('reordered roles and a new revision alone do not reset the UI', () => {
+    seedUser({ roles: ['MANAGER', 'VIEWER'], plant_id: 9 });
+    const startOver = vi.spyOn(service, 'startOver').mockImplementation(() => {});
+    const changed = vi.fn();
+    service.grantsChanged$.subscribe(changed);
+    refresh({ roles: ['VIEWER', 'MANAGER'], auth_revision: 2 });
+    expect(changed).not.toHaveBeenCalled();
+    expect(startOver).not.toHaveBeenCalled();
+  });
+
   describe('grantsChanged$ — what the header listens to', () => {
     test('fires when the grants differ', () => {
       seedUser({ company_permissions: ['page:a:view', 'page:b:view'] });
@@ -607,5 +658,29 @@ describe('AuthService.refreshToken — grants', () => {
       refresh({ company_permissions: ['page:b:view', 'page:a:view'] });
       expect(seen).not.toHaveBeenCalled();
     });
+  });
+});
+
+/* The AI assistant is opt-in (23 Oct 2026, "super admin decides for that
+   company"): a company has it only when S&T ticked it — a company with no
+   grants, open to every other page, does not — and inside the company only
+   the roles its admin gave it, as the API (access.middleware.js). */
+describe('an opt-in page: the AI assistant', () => {
+  test('a fresh company with no grants does not have it, though it has everything else', () => {
+    seedUser({ roles: ['COMPANY_ADMIN'], permissions: [], company_permissions: [] });
+    expect(service.hasPermission('page:assistant')).toBe(false);
+    expect(service.hasAction('assistant', 'view')).toBe(false);
+    expect(service.hasPermission('page:analytics-oee')).toBe(true);
+  });
+
+  test('granted by S&T: the company admin has it, a role only when its admin gave it', () => {
+    seedUser({ roles: ['COMPANY_ADMIN'], permissions: [], company_permissions: ['page:reports:view', 'page:assistant:view'] });
+    expect(service.hasPermission('page:assistant')).toBe(true);
+    seedUser({ roles: ['MANAGER'], permissions: ['page:reports:view'], company_permissions: ['page:reports:view', 'page:assistant:view'] });
+    expect(service.hasPermission('page:assistant')).toBe(false);
+    seedUser({ roles: ['MANAGER'], permissions: ['page:assistant:view'], company_permissions: ['page:assistant:view'] });
+    expect(service.hasPermission('page:assistant')).toBe(true);
+    seedUser({ roles: ['MANAGER'], permissions: ['page:assistant:view'], company_permissions: [] });
+    expect(service.hasWidget('assistant', 'view')).toBe(false);
   });
 });

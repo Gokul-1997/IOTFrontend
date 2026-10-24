@@ -3,7 +3,7 @@
     <div class="band-main">
       <h1 class="tx-title">Live Dashboard</h1>
       <div class="tx-legend machine-status-filters" *ngIf="auth.hasWidget('dashboard', 'status'); else plainNote" role="group" aria-label="Filter machines by status">
-        <button type="button" class="tx-legend-item status-filter all" [class.on]="statusFilter === 'all'" [attr.aria-pressed]="statusFilter === 'all'" (click)="setFilter('all')"><i class="tx-legend-dot all" aria-hidden="true"></i>Total <b>{{ machines.length }}</b></button>
+        <button type="button" class="tx-legend-item status-filter all" [class.on]="statusFilter === 'all'" [attr.aria-pressed]="statusFilter === 'all'" (click)="setFilter('all')"><i class="tx-legend-dot all" aria-hidden="true"></i>Total <b>{{ totalCount }}</b></button>
         <button type="button" class="tx-legend-item status-filter running" [class.on]="statusFilter === 'running'" [attr.aria-pressed]="statusFilter === 'running'" (click)="setFilter('running')"><i class="tx-legend-dot run" aria-hidden="true"></i>Running <b>{{ runningCount }}</b></button>
         <button type="button" class="tx-legend-item status-filter idle" [class.on]="statusFilter === 'idle'" [attr.aria-pressed]="statusFilter === 'idle'" (click)="setFilter('idle')"><i class="tx-legend-dot idle" aria-hidden="true"></i>Idle <b>{{ idleCount }}</b></button>
         <button type="button" class="tx-legend-item status-filter alarm" [class.on]="statusFilter === 'alarm'" [attr.aria-pressed]="statusFilter === 'alarm'" (click)="setFilter('alarm')"><i class="tx-legend-dot alarm" aria-hidden="true"></i>Alarm <b>{{ alarmCount }}</b></button>
@@ -27,7 +27,7 @@
           <ng-container *ngIf="floorUtilisation !== null && auth.hasWidget('dashboard', 'utilization'); else runningCore">
             <strong>{{ floorUtilisation | number:'1.0-0' }}<small>%</small></strong><span>floor utilisation</span>
           </ng-container>
-          <ng-template #runningCore><strong>{{ runningCount }}<small>/{{ machines.length }}</small></strong><span>running now</span></ng-template>
+          <ng-template #runningCore><strong>{{ runningCount }}<small>/{{ totalCount }}</small></strong><span>running now</span></ng-template>
         </div>
       </div>
       <!-- what utilisation means, beside the ring (the ring itself is an image) -->
@@ -43,11 +43,11 @@
     </div>
   </header>
 
-  <div class="tx-notice warn dashboard-notice" *ngIf="loadError" role="alert"><span>The latest refresh was unsuccessful. {{ machines.length ? 'The last available readings remain visible.' : 'Check the connection and try again.' }}</span> <button type="button" (click)="refresh()">Retry</button></div>
+  <div class="tx-notice warn dashboard-notice" *ngIf="loadError" role="alert"><span>The latest refresh was unsuccessful. {{ machines.length ? 'The last available readings remain visible; retrying automatically.' : 'Check the connection; retrying automatically.' }}</span> <button type="button" (click)="refresh()">Retry</button></div>
 
   <div class="tx-section-head grid-context">
     <h2>{{ statusFilter === 'all' ? 'All machines' : (statusFilter | titlecase) + ' machines' }}</h2>
-    <span>{{ filteredMachines.length }} machine{{ filteredMachines.length === 1 ? '' : 's' }} · {{ loading ? 'updating readings…' : 'select a machine for its live details' }}</span>
+    <span>{{ listCount }} machine{{ listCount === 1 ? '' : 's' }} · {{ loading ? 'updating readings…' : 'select a machine for its live details' }}</span>
     <button *ngIf="statusFilter !== 'all'" type="button" class="tx-link" (click)="setFilter('all')">Show all</button>
   </div>
 
@@ -57,7 +57,7 @@
       <!-- the stack light: the machine's state, as the tower on the machine shows it -->
       <span class="stack-light" aria-hidden="true"></span>
       <header class="floor-card-head">
-        <span class="machine-picture"><img [src]="m.image_url || 'images/product/machine-placeholder.svg'" [alt]="m.machine_serial_no || 'Industrial machine'" (error)="usePlaceholder($event)" loading="lazy"></span>
+        <span class="machine-picture"><img [appStoredImage]="m.image_url || '/images/product/machine-placeholder.svg'" imageFallback="/images/product/machine-placeholder.svg" [alt]="m.machine_serial_no || 'Industrial machine'" loading="lazy"></span>
         <div class="floor-card-name">
           <h2>{{ m.machine_serial_no || 'Machine ' + m.machine_id }}</h2>
           <p *ngIf="(m.alarm || m.status === 'ALARM') && (m.status === 'RUNNING' || m.status === 'IDLE' || m.status === 'OFFLINE'); else plainState" class="alarm-operating-state">Machine {{ m.status | lowercase }} · alarm active</p>
@@ -99,9 +99,9 @@
   </section>
 
   <div class="tx-empty dashboard-empty" *ngIf="!pagedMachines.length" role="status">
-    <strong>{{ loading ? 'Loading machines…' : machines.length ? 'No ' + statusFilter + ' machines' : loadError ? 'Unable to load machines' : 'No machines connected yet' }}</strong>
-    {{ loading ? 'Current readings will appear here.' : machines.length ? 'Choose another status to see your machines.' : 'Your connected machines will appear here when data is available.' }}
-    <div *ngIf="machines.length"><button type="button" class="tx-btn tx-btn-ghost" (click)="setFilter('all')">Show all machines</button></div>
+    <strong>{{ loading ? 'Loading machines…' : totalCount ? 'No ' + statusFilter + ' machines' : loadError ? 'Unable to load machines' : 'No machines connected yet' }}</strong>
+    {{ loading ? 'Current readings will appear here.' : totalCount ? 'Choose another status to see your machines.' : 'Your connected machines will appear here when data is available.' }}
+    <div *ngIf="totalCount"><button type="button" class="tx-btn tx-btn-ghost" (click)="setFilter('all')">Show all machines</button></div>
   </div>
 
   <footer class="mexa-pager dashboard-pagination" *ngIf="totalPages > 1">

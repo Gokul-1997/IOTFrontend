@@ -1,3 +1,4 @@
+import { StoredImageDirective } from '../../shared/stored-image.directive';
 import {
   ChangeDetectorRef,
   Component,
@@ -5,12 +6,14 @@ import {
   OnDestroy
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { Subject } from 'rxjs';
+import { Subject, Subscription } from 'rxjs';
 import { debounceTime, distinctUntilChanged, takeUntil } from 'rxjs/operators';
 
 import { MachinesService } from './machines.service';
 import { MachineFormComponent } from './machine-form.component';
+import { controllerTypeLabel } from './controller-types';
 
 import { MatTableModule } from '@angular/material/table';
 import { MatPaginatorModule } from '@angular/material/paginator';
@@ -21,11 +24,8 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { MatChipsModule } from '@angular/material/chips';
-import { MatBadgeModule } from '@angular/material/badge';
 import { ToastService } from '../../core/services/toast.service';
 import { AuthService } from '../../core/services/auth.service';
-import { Sort } from '@angular/material/sort';
 
 // Maps Material sort column names → DB prefixed column names expected by backend
 const SORT_MAP: Record<string, string> = {
@@ -37,15 +37,16 @@ const SORT_MAP: Record<string, string> = {
   is_active:          'm.is_active'
 };
 
+import { StateComponent } from '../../shared/state/state.component';
 @Component({
   standalone: true,
   selector: 'app-machines',
-  imports: [
+  imports: [StoredImageDirective,
     CommonModule, FormsModule, MachineFormComponent,
     MatTableModule, MatPaginatorModule, MatSortModule,
     MatButtonModule, MatIconModule, MatInputModule,
     MatSlideToggleModule, MatProgressSpinnerModule,
-    MatTooltipModule, MatChipsModule, MatBadgeModule
+    MatTooltipModule, StateComponent
   ],
   templateUrl: './machines.component.html',
   styleUrl: './machines.component.scss'
@@ -59,6 +60,7 @@ export class MachinesComponent implements OnInit, OnDestroy {
     'machine_serial_no',
     'model',
     'controller',
+    'ip',
     'spindle_rpm',
     'x_axis',
     'y_axis',
@@ -91,6 +93,7 @@ export class MachinesComponent implements OnInit, OnDestroy {
   deleting     = false;
   deleteError  = '';
 
+  private loadRequest?: Subscription;
   private searchSubject = new Subject<string>();
   private destroy$      = new Subject<void>();
 
@@ -98,10 +101,14 @@ export class MachinesComponent implements OnInit, OnDestroy {
     private service: MachinesService,
     private cdr:     ChangeDetectorRef,
     private toast:   ToastService,
-    public  auth:    AuthService
+    public  auth:    AuthService,
+    private route:   ActivatedRoute
   ) {}
 
   ngOnInit() {
+    // opened for one machine (Program Transfer → "Change on the Machines page"): the list starts filtered to it
+    this.search = (this.route.snapshot.queryParamMap.get('search') || '').slice(0, 100);
+
     // Debounce search so backend is only hit 400ms after user stops typing
     this.searchSubject.pipe(
       debounceTime(400),
@@ -121,14 +128,15 @@ export class MachinesComponent implements OnInit, OnDestroy {
   }
 
   load() {
+    this.loadRequest?.unsubscribe();
     this.loading = true;
-    this.service.getMachines({
+    this.loadRequest = this.service.getMachines({
       search:  this.search,
       page:    this.page,
       limit:   this.limit,
       sortBy:  this.sortBy,
       sortDir: this.sortDir
-    }).subscribe({
+    }).pipe(takeUntil(this.destroy$)).subscribe({
       next: res => {
         this.rows    = res.data;
         this.total   = res.total;
@@ -226,6 +234,16 @@ export class MachinesComponent implements OnInit, OnDestroy {
 
   rowIndex(i: number): number {
     return (this.page - 1) * this.limit + i + 1;
+  }
+
+  /** The machine's IP as the gateway gets it: its own report, else the one typed on the form. */
+  ipOf(r: { controller_ip?: string | null; ip_address?: string | null }): string {
+    return r.controller_ip?.trim() || r.ip_address?.trim() || '—';
+  }
+
+  /** "Fanuc · FANUC 0i-MF": the controller type chosen, then the Controller text. */
+  controllerText(r: { controller?: string | null; controller_type?: string | null }): string {
+    return [controllerTypeLabel(r.controller_type), r.controller?.trim()].filter(Boolean).join(' · ') || '—';
   }
 
   copyApiKey(apiKey: string) {

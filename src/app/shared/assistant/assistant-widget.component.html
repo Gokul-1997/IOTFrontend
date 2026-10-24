@@ -1,0 +1,12 @@
+<ng-container *ngIf="visible">
+  <!-- the launcher, bottom right on every signed-in page -->
+  <button #launcher type="button" class="as-launcher" [class.is-greeting]="greet" [class.is-open]="open"
+          (click)="open ? close() : openPanel()" [attr.aria-expanded]="open" aria-controls="as-panel"
+          [attr.aria-label]="open ? 'Close ' + name : 'Ask ' + name">
+    <span class="material-icons" aria-hidden="true">{{ open ? 'close' : 'auto_awesome' }}</span>
+  </button>
+
+  <!-- the chat, over the page: the page stays where it was -->
+  <app-assistant-chat *ngIf="open" id="as-panel" class="as-panel" variant="panel" role="dialog" aria-modal="false"
+                      aria-labelledby="as-title" (dismiss)="close()" (expand)="expand()"></app-assistant-chat>
+</ng-container>

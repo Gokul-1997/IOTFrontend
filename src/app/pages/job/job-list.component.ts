@@ -1,8 +1,10 @@
-import { ChangeDetectorRef, Component, OnInit, ViewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, OnInit, ViewChild, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Subscription } from 'rxjs';
 import { CommonModule } from '@angular/common';
 
 import { MatTableDataSource } from '@angular/material/table';
-import { MatPaginator } from '@angular/material/paginator';
+import { MatPaginator, PageEvent } from '@angular/material/paginator';
 
 import { MatTableModule } from '@angular/material/table';
 import { MatPaginatorModule } from '@angular/material/paginator';
@@ -13,6 +15,7 @@ import { JobService } from './job.service';
 import { JobCreateModalComponent } from './job-create-modal.component';
 import { AuthService } from '../../core/services/auth.service';
 
+import { StateComponent } from '../../shared/state/state.component';
 @Component({
   standalone: true,
   selector: 'app-job-list',
@@ -20,7 +23,7 @@ import { AuthService } from '../../core/services/auth.service';
     CommonModule,
     MatTableModule, MatPaginatorModule, MatSortModule,
     MatButtonModule, MatIconModule,
-    JobCreateModalComponent
+    JobCreateModalComponent, StateComponent
   ],
   templateUrl: './job-list.component.html'
 })
@@ -31,6 +34,20 @@ export class JobListComponent implements OnInit {
 
   activeSource  = new MatTableDataSource<any>();
   historySource = new MatTableDataSource<any>();
+
+  /* A failed request is not an empty list: "No jobs running" after a network
+     error told the floor every machine was free. */
+  activeState:  'loading' | 'ready' | 'error' = 'loading';
+  historyState: 'loading' | 'ready' | 'error' = 'loading';
+  historyPage = 1;
+  historyLimit = 10;
+  historyTotal = 0;
+  historyLoaded = false;
+  private historyDirty = true;
+  private historyFetchedAt = 0;
+  private historyRequest?: Subscription;
+  private activeRequest?: Subscription;
+  private destroyRef = inject(DestroyRef);
 
   showModal     = false;
   tab: 'active' | 'history' = 'active';
@@ -57,10 +74,6 @@ export class JobListComponent implements OnInit {
     if (p) { this.activeSource.paginator = p; this.cdr.markForCheck(); }
   }
 
-  @ViewChild('historyPaginator') set historyPaginator(p: MatPaginator) {
-    if (p) { this.historySource.paginator = p; this.cdr.markForCheck(); }
-  }
-
   constructor(
     private service: JobService,
     public auth: AuthService,
@@ -69,14 +82,23 @@ export class JobListComponent implements OnInit {
 
   ngOnInit() {
     this.loadActive();
-    this.loadHistory();
   }
+
+profileTab: 'account' | 'password' | 'security' = 'account';
+
+setProfileTab(tab: 'account' | 'password' | 'security'): void {
+  this.profileTab = tab;
+}
 
   /** Switch which list is on screen. */
   setTab(tab: 'active' | 'history') {
+    if (this.tab === tab) return;
     this.tab = tab;
+    if (tab === 'history' && (this.historyDirty || Date.now() - this.historyFetchedAt > 60_000)) this.loadHistory();
+    if (tab === 'active') this.historyRequest?.unsubscribe();
     this.cdr.markForCheck();
   }
+  
 
   /*
    * The app runs zoneless (Angular 21, no zone.js), so assigning .data inside
@@ -84,25 +106,39 @@ export class JobListComponent implements OnInit {
    * until the user happened to click something else.
    */
   loadActive() {
-    this.service.getJobs().subscribe({
-      next: (res: any) => { this.activeSource.data = res.data || []; this.cdr.markForCheck(); },
-      error: () => { this.activeSource.data = []; this.cdr.markForCheck(); }
+    this.activeRequest?.unsubscribe();
+    this.activeState = 'loading'; this.cdr.markForCheck();
+    this.activeRequest = this.service.getJobs().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (res: any) => { this.activeSource.data = res.data || []; this.activeState = 'ready'; this.cdr.markForCheck(); },
+      error: () => { this.activeSource.data = []; this.activeState = 'error'; this.cdr.markForCheck(); }
     });
   }
 
   loadHistory() {
-    this.service.getJobHistory().subscribe({
-      next: (res: any) => { this.historySource.data = res.data || []; this.cdr.markForCheck(); },
-      error: () => { this.historySource.data = []; this.cdr.markForCheck(); }
+    if (this.tab !== 'history') return;
+    this.historyRequest?.unsubscribe();
+    this.historyDirty = true;
+    this.historyState = 'loading'; this.cdr.markForCheck();
+    this.historyRequest = this.service.getJobHistory(this.historyPage, this.historyLimit).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (res: any) => {
+        this.historySource.data = res.data || []; this.historyTotal = res.total ?? this.historySource.data.length;
+        this.historyPage = res.page ?? this.historyPage;
+        this.historyLoaded = true; this.historyDirty = false; this.historyFetchedAt = Date.now();
+        this.historyState = 'ready'; this.cdr.markForCheck();
+      },
+      error: () => { this.historySource.data = []; this.historyState = 'error'; this.cdr.markForCheck(); }
     });
+  }
+
+  changeHistoryPage(event: PageEvent) {
+    this.historyPage = event.pageIndex + 1; this.historyLimit = event.pageSize; this.loadHistory();
   }
 
   openCreate() { this.showModal = true; }
 
-  closeModal() {
+  closeModal(created = false) {
     this.showModal = false;
-    this.loadActive();
-    this.loadHistory();
+    if (created) { this.loadActive(); this.historyDirty = true; }
   }
 
   // Show confirmation dialog
@@ -118,17 +154,16 @@ export class JobListComponent implements OnInit {
   }
 
   confirmStop() {
-    if (!this.confirmRow) return;
+    if (!this.confirmRow || this.stopping) return;
     this.stopping  = true;
     this.stopError = '';
-
-    this.service.stopJob(this.confirmRow.machine_id).subscribe({
+    this.service.stopJob(this.confirmRow.machine_id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
         this.stopping   = false;
         this.confirmRow = null;
         this.cdr.markForCheck();
         this.loadActive();
-        this.loadHistory();
+        this.historyDirty = true;
       },
       error: (err: any) => {
         this.stopping  = false;

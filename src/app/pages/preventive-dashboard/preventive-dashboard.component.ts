@@ -1,11 +1,13 @@
-import { Component, OnInit, OnDestroy, ChangeDetectorRef } from '@angular/core';
+import { Component, OnInit, OnDestroy, ChangeDetectorRef, inject } from '@angular/core';
+import { Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { NgApexchartsModule } from 'ng-apexcharts';
-import { Subject, takeUntil, catchError, of, Subject as RxSubject, debounceTime, distinctUntilChanged, Subscription } from 'rxjs';
+import { Subject, Subscription, takeUntil, catchError, of, Subject as RxSubject, debounceTime, distinctUntilChanged } from 'rxjs';
 import { PreventiveDashboardService } from './preventive-dashboard.service';
 import { ToastService } from '../../core/services/toast.service';
+import { AuthService } from '../../core/services/auth.service';
 import { ChartMemo } from '../../shared/chart-memo';
 import { SkeletonComponent } from '../../shared/skeleton/skeleton';
 import { MexaPagerComponent } from '../../shared/mexa-pager/mexa-pager';
@@ -14,6 +16,15 @@ import { FilterPanelDirective } from '../../shared/filter-panel.directive';
 import { AutoApplyDirective } from '../../shared/auto-apply.directive';
 import { updatedLabel } from '../../shared/updated-label';
 import { SEVERITY } from '../../shared/severity';
+import { DashPart, DashTab, DashViewHooks, DashViews, viewInUrl, TileDrill } from '../../shared/dash-view/dash-view';
+import { DashViewTabsComponent } from '../../shared/dash-view/dash-view-tabs.component';
+import { ConfirmService } from '../../shared/confirm/confirm.service';
+
+/** Charts | PM Ticket Details (the tickets and the alarm rules), under the tiles both share. */
+const TABS: DashTab[] = [
+  { key: 'charts',  label: 'Charts',            icon: 'bar_chart',  parts: ['kpis', 'charts'] },
+  { key: 'details', label: 'PM Ticket Details', icon: 'table_rows', parts: ['kpis', 'table'] }
+];
 
 /* ─────────────────────────────────────────────────────────────
    Phase 2 · Screen 3 — Preventive Maintenance Dashboard
@@ -31,12 +42,21 @@ import { SEVERITY } from '../../shared/severity';
 @Component({
   selector: 'app-preventive-dashboard',
   standalone: true,
-  imports: [AutoApplyDirective, FilterPanelDirective, ReportDateDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent, MexaPagerComponent],
+  imports: [DashViewTabsComponent, AutoApplyDirective, FilterPanelDirective, ReportDateDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent, MexaPagerComponent],
   templateUrl: './preventive-dashboard.component.html'
 })
-export class PreventiveDashboardComponent implements OnInit, OnDestroy {
+export class PreventiveDashboardComponent implements OnInit, OnDestroy, DashViewHooks {
+  /** "Are you sure?" in the app's own dialog, not the browser's confirm() box. */
+  private readonly confirm = inject(ConfirmService);
 
-  /** Chart options keep the same reference until apply() bumps this. */
+
+  /* ── Charts | PM Ticket Details ──
+     Each part of the page is asked for only while it is on screen and out
+     of date (shared/dash-view). */
+  private url = viewInUrl(TABS);
+  readonly views = new DashViews(this, TABS, this.url.initial);
+
+  /** Chart options keep the same reference until applyCharts() bumps this. */
   private charts = new ChartMemo();
 
   /* ── filters ── */
@@ -54,8 +74,10 @@ export class PreventiveDashboardComponent implements OnInit, OnDestroy {
   limit = 10;
 
   /* ── state ── */
+  /** The page's data, each part merged in as it arrives. */
   data: any = null;
-  loading   = false;
+  /** Something on screen is waiting for its data ("Updating…"). */
+  get loading(): boolean { return this.views.loading; }
   errorMsg  = '';
   updatedAt = '';
   running   = false;
@@ -63,6 +85,9 @@ export class PreventiveDashboardComponent implements OnInit, OnDestroy {
   /* ── threshold rules ── */
   thresholds: any[] = [];
   showRules = false;
+  /** The rules were asked for (they are company-wide: once is enough until one changes). */
+  private rulesAsked = false;
+  private rulesSub = Subscription.EMPTY;
   savingRule = false;
   ruleForm: any = this.blankRule();
 
@@ -77,15 +102,46 @@ export class PreventiveDashboardComponent implements OnInit, OnDestroy {
   reasonCategories: string[] = [];
 
   private destroy$ = new Subject<void>();
-  /** The request on its way; a newer filter choice replaces it, so an older answer can never land last. */
-  private loadSub?: Subscription;
   private search$  = new RxSubject<string>();
 
   constructor(
     private svc: PreventiveDashboardService,
     private toast: ToastService,
-    private cdr: ChangeDetectorRef
+    private cdr: ChangeDetectorRef,
+    private auth: AuthService,
+    private router: Router
   ) {}
+
+  /* ── KPI tile → the records behind its number (shared/dash-view TileDrill) ── */
+  readonly drill = new TileDrill<'open' | 'completed' | 'resolved' | 'raised'>('pvTickets', 'pvTicketsTitle');
+  readonly drillLabels: Record<string, string> = {
+    open:      'open PM tickets',
+    completed: 'completed PM tickets',
+    resolved:  'resolved PM tickets — what the average resolution time is taken over',
+    raised:    'every PM ticket'
+  };
+
+  /** A ticket tile: PM Ticket Details, narrowed to the tickets behind its number. */
+  openTile(kind: '' | 'open' | 'completed' | 'resolved' | 'raised'): void {
+    this.drill.pick(kind);
+    this.page = 1;
+    if (this.views.tab !== 'details') this.setView('details');
+    else this.load();
+    if (!this.views.loading) this.drill.revealIfAsked();
+  }
+
+  /** Back to the whole backlog. */
+  clearTile(): void { this.drill.clear(); this.page = 1; this.load(); }
+
+  /** The critical alarms are listed on the Alarm Report — for anyone who may open it. */
+  get canSeeAlarms(): boolean { return this.auth.hasPermission('page:analytics-alarms'); }
+
+  /** Total Critical Alarms: the Alarm Report's Alarms Details, critical only, for these dates and machine. */
+  openCriticalAlarms(): void {
+    void this.router.navigate(['/alarm-report'], { queryParams: {
+      view: 'details', show: 'critical', from: this.fromDate, to: this.toDate, machine_id: this.selectedMachine || null
+    } });
+  }
 
   ngOnInit(): void {
     this.svc.getMeta()
@@ -101,13 +157,22 @@ export class PreventiveDashboardComponent implements OnInit, OnDestroy {
       .pipe(debounceTime(350), distinctUntilChanged(), takeUntil(this.destroy$))
       .subscribe(() => { this.page = 1; this.load(); });
 
-    this.loadThresholds();
     this.load();
   }
 
   ngOnDestroy(): void {
+    this.views.cancel();
     this.destroy$.next();
     this.destroy$.complete();
+  }
+
+  /** Open a tab; nothing is asked for that is already up to date. */
+  setView(tab: string): void {
+    if (tab === this.views.tab) return;
+    this.errorMsg = '';
+    this.views.show(tab);
+    this.url.write(tab);
+    this.cdr.markForCheck();
   }
 
   onSearchInput(): void { this.search$.next(this.search); }
@@ -135,6 +200,7 @@ export class PreventiveDashboardComponent implements OnInit, OnDestroy {
     this.toDate = this.istDate(0);
     this.rangeError = '';
     this.search = '';
+    this.drill.clear();
     this.page = 1;
     this.load();
   }
@@ -150,39 +216,60 @@ export class PreventiveDashboardComponent implements OnInit, OnDestroy {
     this.load();
   }
 
+  /** Bring what is on screen up to date with the filters; the other tab follows when it is opened. */
   load(): void {
-    this.loading = true;
     this.errorMsg = '';
+    this.views.load();
     this.cdr.markForCheck();
-
-    this.loadSub?.unsubscribe();
-    this.loadSub = this.svc.getPreventive({
-      from: this.fromDate,
-      to: this.toDate,
-      machine_id: this.selectedMachine,
-      search: this.search,
-      page: this.page,
-      limit: this.limit
-    })
-      .pipe(takeUntil(this.destroy$), catchError(err => {
-        this.errorMsg = err?.error?.message || 'Unable to load preventive maintenance data.';
-        return of(null);
-      }))
-      .subscribe(res => this.apply(res));
   }
 
-  private apply(res: any): void {
-    this.charts.bump();
-    this.loading = false;
+  /** A rule changed, or tickets were raised: every part loads again. */
+  private reloadAll(): void {
+    this.views.stale();
+    this.load();
+  }
 
+  /* What each part depends on: the tiles and charts on the dates and the
+     machine; the ticket list — the backlog, not bounded by the dates — on
+     the machine, its search and its page. */
+  partKeys(): Record<DashPart, string> {
+    const window = JSON.stringify([this.fromDate, this.toDate, this.selectedMachine]);
+    // a tile's narrowing is bounded by the dates, as the tiles are; the backlog is not
+    const tile = this.drill.kind ? [this.drill.kind, this.fromDate, this.toDate] : null;
+    return { kpis: window, charts: window, table: JSON.stringify([this.selectedMachine, this.search, tile, this.page, this.limit]) };
+  }
+
+  fetchParts(parts: DashPart[]) {
+    const table = parts.includes('table') ? { search: this.search, show: this.drill.kind || null, page: this.page, limit: this.limit } : {};
+    return this.svc.getPreventive({ from: this.fromDate, to: this.toDate, machine_id: this.selectedMachine, ...table, part: parts.join(',') })
+      .pipe(takeUntil(this.destroy$));
+  }
+
+  applyParts(parts: DashPart[], res: any, err?: any): boolean {
     if (!res || res.status !== 'success' || !res.data) {
-      if (!this.errorMsg) this.errorMsg = 'No preventive maintenance data available.';
+      this.errorMsg = err?.error?.message || (err ? 'Unable to load preventive maintenance data.' : 'No preventive maintenance data available.');
       this.cdr.markForCheck();
-      return;
+      return false;
     }
-
-    const d = this.data = this.normalise(res.data);
+    const d = res.data;
+    const next: any = { ...(this.data ?? {}) };
+    if (parts.includes('kpis')) next.kpis = {
+      critical_alarms: 0, critical_alarms_open: 0, pm_generated: 0, pm_open: 0,
+      pm_completed: 0, pm_overdue: 0, avg_resolution_hours: null, resolved_count: 0, ...(d.kpis ?? {})
+    };
+    if (parts.includes('charts')) Object.assign(next, this.normalise(d));
+    if (parts.includes('table')) next.tickets = { data: [], total: 0, page: 1, limit: this.limit, totalPages: 1, ...(d.tickets ?? {}) };
+    this.data = next;
+    if (parts.includes('table')) this.drill.revealIfAsked();
+    if (parts.includes('charts')) this.applyCharts(next);
     this.updatedAt = updatedLabel(d.updated_at);
+    this.cdr.markForCheck();
+    return true;
+  }
+
+  /** The charts' series, built once per answer rather than in getters. */
+  private applyCharts(d: any): void {
+    this.charts.bump();
 
     this.trendCategories = (d.alarm_trend || []).map((t: any) =>
       new Date(t.day).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }));
@@ -205,7 +292,6 @@ export class PreventiveDashboardComponent implements OnInit, OnDestroy {
     this.reasonSeries = reasons.length
       ? [{ name: 'Occurrences', data: reasons.map((r: any) => r.occurrences ?? r.critical ?? 0) }] : [];
 
-    this.cdr.markForCheck();
   }
 
   /*
@@ -220,32 +306,41 @@ export class PreventiveDashboardComponent implements OnInit, OnDestroy {
    */
   private normalise(d: any): any {
     return {
-      ...d,
       filters:  d?.filters  ?? { from: this.fromDate, to: this.toDate, machine_id: null, search: null },
-      kpis: {
-        critical_alarms: 0, critical_alarms_open: 0, pm_generated: 0, pm_open: 0,
-        pm_completed: 0, pm_overdue: 0, avg_resolution_hours: null, resolved_count: 0,
-        ...(d?.kpis ?? {})
-      },
       alarm_trend:       d?.alarm_trend       ?? [],
       alarm_severity:    { critical: 0, non_critical: 0, information: 0, ...(d?.alarm_severity ?? {}) },
       alarms_by_machine: d?.alarms_by_machine ?? [],
       top_alarm_reasons: d?.top_alarm_reasons ?? [],
       ticket_status:     { open: 0, in_progress: 0, completed: 0, ...(d?.ticket_status ?? {}) },
-      tickets:           { data: [], total: 0, page: 1, limit: this.limit, totalPages: 1, ...(d?.tickets ?? {}) },
       alarm_triggers:    d?.alarm_triggers    ?? []
     };
   }
 
   /* ── threshold rules ── */
 
-  loadThresholds(): void {
-    this.svc.getThresholds()
-      .pipe(takeUntil(this.destroy$), catchError(() => of(null)))
+  /** The Alarm rules button: the rules are asked for when they are first shown, never on landing. */
+  toggleRules(): void {
+    this.showRules = !this.showRules;
+    this.ensureRules();
+    this.cdr.markForCheck();
+  }
+
+  private ensureRules(): void {
+    if (!this.showRules || this.rulesAsked) return;
+    this.rulesAsked = true;
+    this.rulesSub.unsubscribe();
+    this.rulesSub = this.svc.getThresholds()
+      .pipe(takeUntil(this.destroy$), catchError(() => { this.rulesAsked = false; return of(null); }))
       .subscribe(res => {
         this.thresholds = res?.data ?? [];
         this.cdr.markForCheck();
       });
+  }
+
+  /** A rule was saved or deleted: the rules load again (they are on screen — that is where it happened). */
+  private reloadRules(): void {
+    this.rulesAsked = false;
+    this.ensureRules();
   }
 
   blankRule() {
@@ -266,8 +361,8 @@ export class PreventiveDashboardComponent implements OnInit, OnDestroy {
           this.savingRule = false;
           this.ruleForm = this.blankRule();
           this.toast.success('Rule saved');
-          this.loadThresholds();
-          this.load();
+          this.reloadRules();
+          this.reloadAll();
         },
         error: err => {
           this.savingRule = false;
@@ -277,12 +372,18 @@ export class PreventiveDashboardComponent implements OnInit, OnDestroy {
       });
   }
 
-  deleteRule(r: any): void {
-    if (!confirm(`Delete the rule for "${r.alarm_type}"? Tickets it already raised are kept.`)) return;
+  async deleteRule(r: any): Promise<void> {
+    const yes = await this.confirm.ask({
+      title: `Delete the rule for "${r.alarm_type}"?`,
+      message: 'Tickets it already raised are kept.',
+      confirmText: 'Delete rule',
+      icon: 'delete_forever'
+    });
+    if (!yes) return;
     this.svc.deleteThreshold(r.id)
       .pipe(takeUntil(this.destroy$))
       .subscribe({
-        next: () => { this.toast.success('Rule deleted'); this.loadThresholds(); this.load(); },
+        next: () => { this.toast.success('Rule deleted'); this.reloadRules(); this.reloadAll(); },
         error: err => this.toast.error(err?.error?.message || 'Could not delete the rule')
       });
   }
@@ -296,7 +397,7 @@ export class PreventiveDashboardComponent implements OnInit, OnDestroy {
         next: res => {
           this.running = false;
           this.toast.success(res?.message || 'Rules evaluated');
-          this.load();
+          this.reloadAll();
         },
         error: err => {
           this.running = false;
@@ -311,7 +412,8 @@ export class PreventiveDashboardComponent implements OnInit, OnDestroy {
   /** True when there is genuinely nothing to report yet, as opposed to a
    *  filter that happens to match nothing. */
   get isUnconfigured(): boolean {
-    return !!this.data && this.thresholds.length === 0 && (this.data.kpis?.pm_generated ?? 0) === 0;
+    // how many rules the company has comes with the tiles, so the rules need not be loaded to know
+    return !!this.data && this.data.kpis?.rules === 0 && (this.data.kpis?.pm_generated ?? 0) === 0;
   }
 
   hours(v: number | null | undefined): string {
@@ -354,7 +456,7 @@ export class PreventiveDashboardComponent implements OnInit, OnDestroy {
   get trendChart(): any {
     return this.charts.memo('trendChart', () => {
     return {
-      chart:  { type: 'area', height: 200, toolbar: { show: false }, fontFamily: 'inherit' },
+      chart:  { type: 'area', height: 220, toolbar: { show: false }, fontFamily: 'inherit' },
       stroke: { width: 2, curve: 'smooth' },
       fill:   { type: 'gradient', gradient: { shadeIntensity: 0.3, opacityFrom: 0.4, opacityTo: 0.05 } },
       colors: ['#dc2626'],
@@ -362,7 +464,33 @@ export class PreventiveDashboardComponent implements OnInit, OnDestroy {
       xaxis:  { categories: this.trendCategories },
       yaxis:  { title: { text: 'Critical alarms' }, labels: { formatter: (v: number) => v?.toFixed(0) } },
       grid:   { borderColor: 'rgba(148,163,184,.25)' },
-      tooltip:{ theme: 'dark' }
+      tooltip:{ theme: 'light' },
+      responsive: [
+          {
+            breakpoint: 1600,
+            options: {
+              chart: {
+                height: 280
+              }
+            }
+          },
+          {
+            breakpoint: 1280,
+            options: {
+              chart: {
+                height: 250
+              }
+            }
+          },
+          {
+            breakpoint: 768,
+            options: {
+              chart: {
+                height: 220
+              }
+            }
+          }
+        ]
     };
   });
   }
@@ -373,7 +501,7 @@ export class PreventiveDashboardComponent implements OnInit, OnDestroy {
   get machineChart(): any {
     return this.charts.memo('machineChart', () => {
     return {
-      chart:  { type: 'bar', height: 200, toolbar: { show: false }, fontFamily: 'inherit' },
+      chart:  { type: 'bar', height: 230, toolbar: { show: false }, fontFamily: 'inherit' },
       plotOptions: { bar: { borderRadius: 4, columnWidth: '55%', distributed: true } },
       colors: this.palette,
       dataLabels: { enabled: false },
@@ -382,13 +510,13 @@ export class PreventiveDashboardComponent implements OnInit, OnDestroy {
       xaxis:  { categories: this.machineCategories },
       yaxis:  { title: { text: 'No. of Alarms' }, labels: { formatter: (v: number) => v?.toFixed(0) } },
       grid:   { borderColor: 'rgba(148,163,184,.25)' },
-      tooltip:{ theme: 'dark' },
+      tooltip:{ theme: 'light' },
       noData: { text: 'No critical alarms in this period' }
     };
   });
   }
 
-  private readonly palette = ['#2f2d8f', '#4a76c8', '#9b7ec8', '#17b3a3', '#6b7280'];
+  private readonly palette = ['#151458', '#073B9D', '#471E87', '#0B7267', '#3B414D'];
 
   /** Completed over raised. Null-safe: nothing raised is not 0% compliant. */
   get compliance(): string {
@@ -429,7 +557,7 @@ export class PreventiveDashboardComponent implements OnInit, OnDestroy {
   get severityDonut(): any {
     return this.charts.memo('severityDonut', () => {
     return {
-      chart: { type: 'donut', height: 240, fontFamily: 'inherit' },
+      chart: { type: 'donut', height: 180, fontFamily: 'inherit' },
       labels: [SEVERITY.critical.label, SEVERITY.noncritical.label, SEVERITY.info.label],
       colors: [SEVERITY.critical.color, SEVERITY.noncritical.color, SEVERITY.info.color],
       plotOptions: {
@@ -451,7 +579,7 @@ export class PreventiveDashboardComponent implements OnInit, OnDestroy {
   get reasonChart(): any {
     return this.charts.memo('reasonChart', () => {
     return {
-      chart: { type: 'bar', height: 200, toolbar: { show: false }, fontFamily: 'inherit' },
+      chart: { type: 'bar', height: 230, toolbar: { show: false }, fontFamily: 'inherit' },
       plotOptions: { bar: { horizontal: true, borderRadius: 3, barHeight: '80%', distributed: true } },
       colors: this.palette,
       dataLabels: { enabled: true, offsetY: 7, style: { fontSize: '.72rem', fontWeight: 700, colors: ['#fff'] } },

@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { MasterDataService } from '../../core/services/master-data.service';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
@@ -11,20 +12,22 @@ export class PeriodicDashboardService {
 
   private api = environment.apiUrl;
 
-  constructor(private http: HttpClient) {}
+  constructor(private http: HttpClient, private master: MasterDataService) {}
 
   getMeta(): Observable<any> {
-    return this.http.get<any>(`${this.api}/charts/meta`);
+    return this.master.get('charts');
   }
 
   getPeriodic(params: {
     machine_id?: number | null;
     search?: string;
     status?: string;
-    /** 'overdue' | 'today' — a property of the due date, not a status. */
+    /** 'overdue' | 'today' (the due date) | 'completed' (done) — from a tile or an Attention row. */
     due?: string;
     page?: number;
     limit?: number;
+    /** Which parts: 'kpis', 'charts', 'table', comma-separated (Backend dashboard/parts.js). */
+    part?: string;
   }): Observable<any> {
     const query: any = {};
     if (params.machine_id) query.machine_id = params.machine_id;
@@ -33,6 +36,8 @@ export class PeriodicDashboardService {
     if (params.due)        query.due        = params.due;
     if (params.page)       query.page       = params.page;
     if (params.limit)      query.limit      = params.limit;
+    // which parts of the dashboard: the tiles, the charts, the tables (Backend dashboard/parts.js)
+    if (params.part)       query.part       = params.part;
     return this.http.get<any>(`${this.api}/dashboard/periodic`, { params: query });
   }
 
@@ -61,15 +66,17 @@ export class PeriodicDashboardService {
    * Download an export.
    *
    * responseType 'blob' matters: the default JSON parse would corrupt an
-   * xlsx or pdf body before it ever reached the browser's save dialog.
+   * xlsx body before it ever reached the browser's save dialog.
    */
-  exportAs(format: 'xlsx' | 'csv' | 'pdf', params: {
-    machine_id?: number | null; search?: string; status?: string;
+  exportAs(format: 'xlsx' | 'csv', params: {
+    machine_id?: number | null; search?: string; status?: string; due?: string;
   }): Observable<Blob> {
     const query: any = {};
     if (params.machine_id) query.machine_id = params.machine_id;
     if (params.search)     query.search     = params.search;
     if (params.status)     query.status     = params.status;
+    // the file matches the list on screen, a tile's or Attention row's narrowing included
+    if (params.due)        query.due        = params.due;
     return this.http.get(`${this.api}/dashboard/periodic/export/${format}`,
       { params: query, responseType: 'blob' });
   }

@@ -1,5 +1,6 @@
 <div class="mexa-titlebar">
-  <div class="flex gap-2 items-center">
+  <div class="titlebar w-fit flex items-center gap-2 text-white">
+        <span class="material-icons" aria-hidden="true">warning_amber</span>
     <h1 class="mexa-title">Machine Alarms</h1>
     <p class="mexa-subtitle">Alarms and offline events to look into and resolve</p>
   </div>
@@ -25,25 +26,31 @@
   </div>
 
   <div *ngIf="!loading" class="mexa-tablewrap is-scroll" tabindex="0" role="region" aria-label="Alarms">
+    <div class="table-wrap">
     <table class="mexa-table">
       <caption class="sr-only">Machine alarms, newest first</caption>
       <thead>
         <tr>
           <th scope="col">Machine</th>
           <th scope="col">Alarm</th>
+          <th scope="col">Code</th>
           <th scope="col">Severity</th>
           <th scope="col">Started</th>
-          <th scope="col">Status</th>
+          <th scope="col" class="col-md">Status</th>
           <th scope="col" class="actions">Action</th>
         </tr>
       </thead>
       <tbody>
         <ng-container *ngIf="alarms.length > 0; else noAlarms">
-          <tr *ngFor="let alarm of alarms">
-            <td class="strong">{{ alarm.machine_serial_no }}</td>
+          <!-- the alarm a notification opened is marked (shared/linked-record.ts) -->
+          <tr *ngFor="let alarm of alarms" [id]="'alarm-' + alarm.id"
+              [class.is-linked]="alarm.id === linkedAlarmId" [attr.tabindex]="alarm.id === linkedAlarmId ? -1 : null">
+            <td class="strong"><span *ngIf="alarm.id === linkedAlarmId" class="sr-only">From your notification: </span>{{ alarm.machine_serial_no }}</td>
             <!-- the alarm in words; its code and type underneath when they add something -->
             <td class="wrap">
               <span class="block text-[var(--mexa-ink)]">{{ alarm.message || alarm.alarm_type || '--' }}</span>
+            </td>
+            <td class="wrap">
               <span *ngIf="alarm.alarm_code || (alarm.alarm_type && alarm.message && !alarm.message.startsWith(alarm.alarm_type))"
                     class="block text-xs text-[var(--mexa-ink-3)]">
                 {{ alarm.alarm_code }}<ng-container *ngIf="alarm.alarm_type && alarm.message && !alarm.message.startsWith(alarm.alarm_type)">{{ alarm.alarm_code ? ' · ' : '' }}{{ alarm.alarm_type }}</ng-container>
@@ -55,7 +62,7 @@
               </span>
             </td>
             <td class="num">{{ alarm.started_at | date:'d MMM y, h:mm:ss a' }}</td>
-            <td>
+            <td class="col-md">
               <span *ngIf="alarm.is_resolved" class="mexa-badge mexa-badge-good"><span class="material-icons" aria-hidden="true">check_circle</span>Resolved</span>
               <span *ngIf="!alarm.is_resolved" class="mexa-badge mexa-badge-warn"><span class="material-icons" aria-hidden="true">notifications_active</span>Active</span>
             </td>
@@ -64,14 +71,23 @@
               <ng-container *ngIf="!alarm.is_resolved && canResolve">
                 <div *ngIf="resolvingId === alarm.id" class="ui-btn-row">
                   <input [(ngModel)]="resolveNote" placeholder="Resolution note" class="ui-input alarm-note" aria-label="Resolution note" />
-                  <button type="button" (click)="resolve(alarm.id)" class="ui-btn ui-btn-primary ui-btn-xs">Save</button>
-                  <button type="button" (click)="resolvingId=null" class="ui-btn ui-btn-ghost ui-btn-xs">Cancel</button>
+                  <button type="button" (click)="resolve(alarm.id)" class="ui-btn ui-btn-primary ui-btn-xs">
+                    <span class="material-icons" aria-hidden="true">save</span>
+                    Save</button>
+                  <button type="button" (click)="resolvingId=null" class="ui-btn ui-btn-ghost ui-btn-xs">
+                    <span class="material-icons" aria-hidden="true">close</span>
+                    Cancel</button>
                 </div>
                 <div *ngIf="resolvingId !== alarm.id" class="ui-btn-row">
-                  <button type="button" (click)="resolvingId=alarm.id" class="ui-btn ui-btn-primary ui-btn-xs">Resolve</button>
-                  <span *ngIf="ticketedAlarmIds.has(alarm.id)" class="mexa-badge mexa-badge-neutral">Ticket created</span>
+                  <button type="button" (click)="resolvingId=alarm.id" class="ui-btn ui-btn-ghost ui-btn-xs">
+                    <span class="material-icons" aria-hidden="true">mark_chat_read</span>
+                    Resolve</button>
+                  <span *ngIf="ticketedAlarmIds.has(alarm.id)" class="mexa-badge mexa-badge-neutral">
+                    <span class="material-icons" aria-hidden="true">description</span>
+                    Ticket created</span>
                   <button type="button" *ngIf="!ticketedAlarmIds.has(alarm.id)" (click)="createTicketFromAlarm(alarm)" [disabled]="creatingTicketId === alarm.id"
                     class="ui-btn ui-btn-ghost ui-btn-xs">
+                    <span class="material-icons" aria-hidden="true">description</span>
                     {{ creatingTicketId === alarm.id ? 'Creating…' : 'Create ticket' }}
                   </button>
                 </div>
@@ -84,17 +100,10 @@
         </ng-template>
       </tbody>
     </table>
-  </div>
-
-  <div *ngIf="pagination.totalPages > 1" class="mexa-tablebar">
-    <span class="mexa-drill">Page <strong>{{ filter.page }}</strong> of {{ pagination.totalPages }}</span>
-    <div class="mexa-pager">
-      <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" [disabled]="filter.page <= 1" (click)="filter.page = filter.page - 1; load()">
-        <span class="material-icons" aria-hidden="true">chevron_left</span>Previous
-      </button>
-      <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" [disabled]="filter.page >= pagination.totalPages" (click)="filter.page = filter.page + 1; load()">
-        Next<span class="material-icons" aria-hidden="true">chevron_right</span>
-      </button>
     </div>
   </div>
+
+  <app-mexa-pager *ngIf="pagination.total > filter.limit || filter.page > 1" [page]="filter.page" [totalPages]="pagination.totalPages || 1"
+                  [total]="pagination.total || alarms.length" [shown]="alarms.length" [limit]="filter.limit" [sizes]="[20, 50, 100]"
+                  (pageChange)="filter.page = $event; load()" (limitChange)="filter.limit = $event; filter.page = 1; load()"></app-mexa-pager>
 </div>

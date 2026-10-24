@@ -1,0 +1,31 @@
+<section class="mexa-card" aria-labelledby="set-alarm-notifications">
+  <h2 id="set-alarm-notifications" class="mexa-card-title mexa-card-title-left">Alarm notifications</h2>
+  <div class="alarm-row">
+    <div><p id="set-receive-alarms" class="mexa-setting-label">Receive alarm notifications</p>
+      <p id="set-receive-alarms-hint" class="mexa-setting-hint">Critical alarm alerts in your web and mobile inbox.</p></div>
+    <button type="button" role="switch" class="mexa-switch" aria-labelledby="set-receive-alarms"
+      aria-describedby="set-receive-alarms-hint" [attr.aria-checked]="receive"
+      [disabled]="preferenceLoading || preferenceSaving || !!preferenceError" (click)="toggleReceive()"></button>
+  </div>
+  <p *ngIf="preferenceLoading || preferenceSaving || preferenceStatus" class="alarm-status" role="status">
+    {{ preferenceLoading ? 'Loading your preference…' : preferenceSaving ? 'Saving…' : preferenceStatus }}</p>
+  <div *ngIf="preferenceError" class="alarm-error" role="alert">{{ preferenceError }}
+    <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="loadPreference()">Retry preference</button></div>
+
+  <div *ngIf="companyAdmin" class="alarm-company" role="group" aria-labelledby="company-critical-label">
+    <div class="alarm-scope"><span class="material-icons" aria-hidden="true">error</span>Critical only · All company machines</div>
+    <div class="alarm-row">
+      <div><p id="company-critical-label" class="mexa-setting-label">Company critical alarm alerts</p>
+        <p id="company-critical-hint" class="mexa-setting-hint">Notify immediately, with no waiting period.</p></div>
+      <button type="button" role="switch" class="mexa-switch" aria-labelledby="company-critical-label" aria-describedby="company-critical-hint"
+        [attr.aria-checked]="companyEnabled" [disabled]="companyLoading || companySaving || companyConflict || !policy" (click)="toggleCompany()"></button>
+    </div>
+    <p *ngIf="showInboxHint" class="alarm-hint">Your inbox is off. Turn on Receive alarm notifications to receive these alerts.</p>
+    <p *ngIf="companyLoading" class="alarm-status" role="status">Loading company setting…</p>
+    <div *ngIf="companyError" class="alarm-error" role="alert">{{ companyError }}
+      <button *ngIf="companyConflict || !policy" type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="loadCompany()">Reload company setting</button></div>
+    <div *ngIf="policy && (companyChanged || companySaving)" class="alarm-actions"><p class="alarm-status">Change not saved</p>
+      <button type="button" class="ui-btn ui-btn-primary ui-btn-sm" [disabled]="companySaving || companyConflict" (click)="saveCompany()">{{ companySaving ? 'Saving…' : 'Save company setting' }}</button></div>
+    <p *ngIf="companyStatus" class="alarm-status" role="status">{{ companyStatus }}</p>
+  </div>
+</section>

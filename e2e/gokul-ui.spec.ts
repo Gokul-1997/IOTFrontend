@@ -14,17 +14,19 @@ test('Gokul navigation opens management pages and remembers the selected theme',
   await page.getByRole('button', { name: 'Master', exact: true }).click();
   await page.getByRole('link', { name: 'Machines', exact: true }).click();
   await expect(page).toHaveURL(/\/machines$/);
-  await page.getByRole('button', { name: 'Switch to dark theme' }).click();
+  // light or dark is chosen in Settings (no button in the bar since 6 Oct 2026)
+  await page.goto('/settings');
+  await page.getByRole('switch', { name: 'Dark mode' }).click();
   await page.reload();
   await expect(page.locator('html')).toHaveClass(/dark/);
-  await expect(page.getByRole('button', { name: 'Switch to light theme' })).toBeVisible();
+  await expect(page.getByRole('switch', { name: 'Dark mode' })).toHaveAttribute('aria-checked', 'true');
 });
 
 test('phone navigation closes on Escape and route selection without horizontal overflow', async ({ authedPage: page }) => {
   await mockApi(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/dashboard');
-  const opener = page.getByRole('button', { name: 'Open navigation' });
+  const opener = page.getByRole('button', { name: 'Open menu' });
   await opener.click();
   await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
   await page.keyboard.press('Escape');

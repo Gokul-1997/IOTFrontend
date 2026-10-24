@@ -45,7 +45,7 @@ test('cards are the first content and retain machine image, details, times and o
   await expect(page.getByRole('button', { name: 'Dashboards', exact: true })).toBeVisible();
   mkdirSync('dist/previews', { recursive: true });
   await page.screenshot({ path: 'dist/previews/gokul-card-dashboard.png', fullPage: true });
-  await page.getByRole('button', { name: 'Switch to dark theme' }).click();
+  await page.evaluate(() => document.documentElement.classList.add('dark'));
   await page.screenshot({ path: 'dist/previews/gokul-card-dashboard-dark.png', fullPage: true });
   expect(analyticsRequests).toEqual([]);
   expect(errors).toEqual([]);

@@ -11,11 +11,14 @@
 <!-- ══════════ TITLE BAR ══════════ -->
 <form class="mexa-titlebar" (ngSubmit)="submit()" appAutoApply (autoApply)="submit()">
   <div class="flex gap-2">
-  <h1 class="mexa-title">Maintenance Dashboard</h1>
-<p class="mexa-updated" *ngIf="updatedAt || loading">
+    <div class="titlebar w-fit flex items-center gap-2 text-white">
+        <span class="material-icons" aria-hidden="true">build_circle</span>
+      
+  <h1 class="mexa-title">Maintenance Dashboard</h1></div>
+<!-- <p class="mexa-updated" *ngIf="updatedAt || loading">
   <mat-icon class="!w-4 !h-4 !text-base" [class.mexa-spin]="loading" aria-hidden="true">refresh</mat-icon>
   {{ loading ? 'Updating…' : 'Updated ' + updatedAt }}
-</p>
+</p> -->
 </div>
   <!-- One machine, named. The fleet counts that used to sit here belong on
        the Factory screen; here they described a different machine from the
@@ -63,6 +66,30 @@
   </div>
 </form>
 
+<div class="last-updated-vertical">
+  <svg
+    class="refresh-icon"
+    xmlns="http://www.w3.org/2000/svg"
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M20 7v5h-5"></path>
+    <path d="M4 17v-5h5"></path>
+    <path d="M5.6 9a7 7 0 0 1 11.9-3.5L20 12"></path>
+    <path d="M18.4 15a7 7 0 0 1-11.9 3.5L4 12"></path>
+  </svg>
+
+  <!-- <span class="updated-label">LAST UPDATED</span> -->
+  <span class="updated-time"> {{ loading ? 'Updating…' : 'Updated ' + updatedAt }}</span>
+</div>
+
 <!-- ══════════ STATES ══════════ -->
 <p *ngIf="errorMsg" class="mexa-note mexa-note-bad" role="alert">{{ errorMsg }}</p>
 <!-- First load: placeholders shaped like the cards that are coming. No
@@ -73,33 +100,69 @@
   </div>
 </ng-container>
 
+<p class="sr-only" role="status" aria-live="polite">{{ alertNote }}</p>
+
 <ng-container *ngIf="data">
 <ng-container *ngIf="focusRow as r">
 
   <!-- ══════════ ROW 1 — machine · spindle · servo · fans & batteries (the design's top row) ══════════ -->
   <div class="mt-row1">
 
-    <!-- the machine: photo, state, and the job on it -->
-    <section class="mexa-card mt-machine" aria-labelledby="mtName">
+    <!-- the machine: photo, state, what needs attention, and the job on it -->
+    @let live = rowStatus(r) !== 'OFFLINE';
+    <section class="mexa-card mt-machine" aria-labelledby="mtName" appPauseOffscreen>
       <div class="mt-machine-head">
         <h2 id="mtName" class="mt-machine-name">{{ r.machine_serial_no }}</h2>
-        <span class="mt-state" [ngClass]="'is-' + rowStatus(r).toLowerCase()">
+        <span class="mt-state" [ngClass]="'is-' + rowStatus(r).toLowerCase()" [class.is-new-alert]="freshAlerts.has('machine')">
           <span class="mt-state-dot" aria-hidden="true"></span>{{ stateWord(rowStatus(r)) }}
         </span>
       </div>
-      <img class="mt-machine-img" [src]="r.image_url || '/images/product/machine_login_02.png'"
-           [alt]="'Photo of ' + r.machine_serial_no" loading="lazy" />
+      <!-- the one line that says whether anything on this machine needs a look -->
+      <p class="mt-attention" *ngIf="attention.length || live"
+         [class.is-critical]="attention[0]?.band === 'Critical'" [class.is-stable]="attention[0]?.band === 'Stable'"
+         [attr.title]="attention.length ? attentionText : null">
+        <svg class="mt-attention-icon" viewBox="0 0 20 20" aria-hidden="true">
+          @if (attention.length) {
+            <path d="M10 2.5 18.5 17h-17L10 2.5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+            <path d="M10 8v4M10 14.4v.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          } @else {
+            <circle cx="10" cy="10" r="7.6" fill="none" stroke="currentColor" stroke-width="1.7"/>
+            <path d="m6.6 10.2 2.3 2.3 4.6-4.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          }
+        </svg>
+        @if (attention.length) {
+          <span class="mt-attention-text"><strong>{{ attention[0].label }}{{ attention[0].value ? ' ' + attention[0].value : '' }}</strong>{{ attentionTail }}</span>
+          <span class="sr-only">Needs attention: {{ attentionText }}</span>
+        } @else {
+          <span class="mt-attention-text">All reported readings normal</span>
+        }
+      </p>
+      <img class="mt-machine-img" [appStoredImage]="r.image_url || '/images/product/machine_login_02.png'"
+           [alt]="'Photo of ' + r.machine_serial_no" />
       <p class="mt-lastseen" *ngIf="rowStatus(r) === 'OFFLINE'">
         {{ r.received_at ? 'Last reading ' + (r.received_at | date:'d MMM, h:mm a') : 'No reading in this window' }}
       </p>
-      <dl class="mt-facts">
-        <div><dt>Machine Id</dt><dd>{{ r.machine_id }}</dd></div>
-        <div><dt>Component ID</dt><dd>{{ r.component_id || '--' }}</dd></div>
-        <div><dt>Operator</dt><dd>{{ r.operator_name || 'Unassigned' }}</dd></div>
-        <div><dt>Operation Number</dt><dd>{{ r.sequence_number != null ? 'N' + r.sequence_number : '--' }}</dd></div>
-        <div><dt>Part</dt><dd>{{ r.part_name || '--' }}</dd></div>
-        <div><dt>Run Time</dt><dd>{{ hm(r.run_seconds) }}</dd></div>
+      <div class="mt-facts-top">
+          <div class="flex">
+              <div><dt>Operator</dt><dd>{{ r.operator_name || 'Unassigned' }}</dd></div>
+          </div>
+          <!-- <div class="flex justify-between">
+              <div class="mt-facts-inner"><dt>Machine Id</dt><dd>{{ r.machine_id }}</dd></div>
+              <div class="mt-facts-inner"><dt>Component ID</dt><dd>{{ r.component_id || '--' }}</dd></div>
+              <div class="mt-facts-inner"><dt>Run Time</dt><dd>{{ hm(r.run_seconds) }}</dd></div>
+          </div> -->
+          <dl class="mt-facts">
+        <div class="mt-facts-inner"><dt>Machine Id</dt><dd>{{ r.machine_id }}</dd></div>
+        <div class="mt-facts-inner"><dt>Component ID</dt><dd>{{ r.component_id || '--' }}</dd></div>
+        <div class="mt-facts-inner"><dt>Run Time</dt><dd>{{ hm(r.run_seconds) }}</dd></div>       
+        
       </dl>
+          <div class="flex justify-start gap-3 mt-3">
+              <div class="mt-facts-inner"><dt>Operation Number</dt><dd>{{ r.sequence_number != null ? 'N' + r.sequence_number : '--' }}</dd></div>
+        <div class="mt-facts-inner"><dt>Part</dt><dd>{{ r.part_name || '--' }}</dd></div>
+          </div>
+      </div>
+      
     </section>
 
     <!-- spindle: load, temperature, insulation resistance, then the encoders -->
@@ -108,60 +171,134 @@
         Spindle RPM : {{ r.spindle_speed != null ? (r.spindle_speed | number:'1.0-0') : '--' }}
       </h2>
       <div class="mt-gauges">
-        <div class="mt-gauge">
+        <div class="mt-gauge" [class.is-new-alert]="freshAlerts.has('spindle_load')">
           <p class="mt-gauge-label">Spindle Load</p>
-          <app-condition-gauge [value]="r.spindle_load" [max]="150" [zones]="LOAD_ZONES" unit="%"
-            [ariaLabel]="'Spindle load ' + reading(r.spindle_load, '%', 0)"></app-condition-gauge>
+          <app-condition-gauge class="mobile-gauge" [value]="r.spindle_load" [max]="150" [zones]="LOAD_ZONES" unit="%"
+            [ariaLabel]="'Spindle load ' + reading(r.spindle_load, '%', 0)">
+
+          </app-condition-gauge>
           <p class="mt-word" [ngClass]="bandText(band(r.spindle_load, LOAD_BANDS))">{{ band(r.spindle_load, LOAD_BANDS) || 'Not reported' }}</p>
         </div>
-        <div class="mt-gauge">
+        <div class="mt-gauge" [class.is-new-alert]="freshAlerts.has('spindle_temp')">
           <p class="mt-gauge-label">Spindle Temp</p>
-          <app-condition-gauge [value]="r.spindle_motor_temp" [max]="120" [zones]="TEMP_ZONES" unit="°C"
+          <app-condition-gauge class="mobile-gauge" [value]="r.spindle_motor_temp" [max]="120" [zones]="TEMP_ZONES" unit="°C"
             [ariaLabel]="'Spindle temperature ' + reading(r.spindle_motor_temp, '°C', 0)"></app-condition-gauge>
           <p class="mt-word" [ngClass]="bandText(band(r.spindle_motor_temp, TEMP_BANDS))">{{ band(r.spindle_motor_temp, TEMP_BANDS) || 'Not reported' }}</p>
         </div>
-        <div class="mt-gauge">
+        <div class="mt-gauge" [class.is-new-alert]="freshAlerts.has('spindle_ir')">
           <p class="mt-gauge-label">Spindle IR</p>
-          <app-condition-gauge [value]="r.spindle_insulation_res" [max]="200" [zones]="IR_ZONES" unit=" MΩ"
+          <app-condition-gauge class="mobile-gauge" [value]="r.spindle_insulation_res" [max]="200" [zones]="IR_ZONES" unit=" MΩ"
             [ariaLabel]="'Spindle insulation resistance ' + reading(r.spindle_insulation_res, 'megohm', 0)"></app-condition-gauge>
           <p class="mt-word" [ngClass]="bandText(bandLow(r.spindle_insulation_res, IR_BANDS))">{{ bandLow(r.spindle_insulation_res, IR_BANDS) || 'Not reported' }}</p>
         </div>
       </div>
+      <div class="bar-cht">
       <ng-container *ngIf="anyReading([r.encoder_temp_x, r.encoder_temp_y, r.encoder_temp_z]); else noEnc">
-        <apx-chart *ngIf="axisBars('enc', [r.encoder_temp_x, r.encoder_temp_y, r.encoder_temp_z], ['Encoder Temp X', 'Encoder Temp Y', 'Encoder Temp Z'], '°C') as b"
+        <apx-chart class="mt-bars" *ngIf="axisBars('enc', [r.encoder_temp_x, r.encoder_temp_y, r.encoder_temp_z], ['Encoder Temp X', 'Encoder Temp Y', 'Encoder Temp Z'], '°C') as b"
           [series]="b.series" [chart]="b.chart" [plotOptions]="b.plotOptions" [colors]="b.colors"
           [dataLabels]="b.dataLabels" [legend]="b.legend" [xaxis]="b.xaxis" [yaxis]="b.yaxis"
           [grid]="b.grid" [tooltip]="b.tooltip"></apx-chart>
       </ng-container>
-      <ng-template #noEnc><p class="mexa-empty">Encoder temperature not reported.</p></ng-template>
+      </div>
+      <ng-template #noEnc><div class="mexa-empty">
+
+        <div class="downtime-empty">
+          <svg class="empty-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle
+            cx="12"
+            cy="12"
+            r="9"
+            stroke="currentColor"
+            stroke-width="2"
+          />
+          <path
+            d="M12 7.5V13"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+          <circle
+            cx="12"
+            cy="16.5"
+            r="1"
+            fill="currentColor"
+          />
+        </svg>
+
+          <p class="empty-title">Encoder temperature not reported.</p>
+          <p class="empty-text">Encoder temperature not reported for this machine.</p>
+        </div>
+      </div></ng-template>
     </section>
 
     <!-- servo: load per axis, then motor temperature per axis -->
     <section class="mexa-card" aria-labelledby="mtServo">
-      <h2 id="mtServo" class="mexa-card-title mb-5">Servo Details</h2>
+      <h2 id="mtServo" class="mexa-card-title mb-7">Servo Details</h2>
       <div class="mt-gauges">
-        <div class="mt-gauge" *ngFor="let a of ['x','y','z']">
+        <div class="mt-gauge" *ngFor="let a of ['x','y','z']" [class.is-new-alert]="freshAlerts.has('servo_load_' + a)">
           <p class="mt-gauge-label">Servo Load {{ a.toUpperCase() }}</p>
           <app-condition-gauge [value]="r['servo_load_' + a]" [max]="150" [zones]="LOAD_ZONES" unit="%"
             [ariaLabel]="'Servo load ' + a.toUpperCase() + ' ' + reading(r['servo_load_' + a], '%', 0)"></app-condition-gauge>
           <p class="mt-word" [ngClass]="bandText(band(r['servo_load_' + a], LOAD_BANDS))">{{ band(r['servo_load_' + a], LOAD_BANDS) || 'Not reported' }}</p>
         </div>
       </div>
+      <div class="bar-cht">
       <ng-container *ngIf="anyReading([r.servo_temp_x, r.servo_temp_y, r.servo_temp_z]); else noServoTemp">
-        <apx-chart *ngIf="axisBars('servoT', [r.servo_temp_x, r.servo_temp_y, r.servo_temp_z], ['Servo Temp X', 'Servo Temp Y', 'Servo Temp Z'], '°C') as b"
+        <apx-chart class="mt-bars" *ngIf="axisBars('servoT', [r.servo_temp_x, r.servo_temp_y, r.servo_temp_z], ['Servo Temp X', 'Servo Temp Y', 'Servo Temp Z'], '°C') as b"
           [series]="b.series" [chart]="b.chart" [plotOptions]="b.plotOptions" [colors]="b.colors"
           [dataLabels]="b.dataLabels" [legend]="b.legend" [xaxis]="b.xaxis" [yaxis]="b.yaxis"
           [grid]="b.grid" [tooltip]="b.tooltip"></apx-chart>
         <p *ngIf="servoTempMissing" class="mexa-card-hint mt-center">{{ servoTempMissing }} not reporting a temperature.</p>
       </ng-container>
-      <ng-template #noServoTemp><p class="mexa-empty">Servo temperature not reported.</p></ng-template>
+      </div>
+      <ng-template #noServoTemp>
+        <div class="mexa-empty">
+<div class="downtime-empty">
+          <svg class="empty-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle
+            cx="12"
+            cy="12"
+            r="9"
+            stroke="currentColor"
+            stroke-width="2"
+          />
+          <path
+            d="M12 7.5V13"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+          <circle
+            cx="12"
+            cy="16.5"
+            r="1"
+            fill="currentColor"
+          />
+        </svg>
+
+          <p class="empty-title">Servo temperature not reported.</p>
+          <p class="empty-text">Servo temperature not reported for this machine.</p>
+        </div>
+        </div>
+      </ng-template>
     </section>
 
-    <!-- fans and batteries -->
-    <div class="mt-cooling">
-      <section class="mexa-card mt-fans" aria-label="Cooling fans">
-        <div class="mt-fan" *ngFor="let f of fanTiles">
-          <svg class="mt-fan-icon" viewBox="0 0 24 24" aria-hidden="true">
+    <!-- fans and batteries. A fan's icon turns only while the controller says
+         it is turning and the machine is reporting live; the battery icons
+         fill to their band. Motion pauses off-screen and in a hidden tab
+         (appPauseOffscreen) and stays still for reduced-motion users. -->
+    <div class="mt-cooling" appPauseOffscreen>
+      <section class="mexa-card mt-fans-card" aria-label="Cooling fans">
+        <!-- how many fans the controller reports, and each by its number -->
+        <p class="mt-fans-head" *ngIf="fansReported">
+          CNC fans <span class="mt-count" [attr.aria-label]="fanTiles.length + (fanTiles.length === 1 ? ' fan' : ' fans')">{{ fanTiles.length }}</span>
+        </p>
+        <div class="mt-fans" [class.is-one-row]="fanTiles.length <= fanCols" [style.--mt-fan-cols]="fanCols">
+        <div class="mt-fan" *ngFor="let f of fanTiles; trackBy: fanKey"
+             [class.is-still]="!f.running" [class.is-fault]="f.status === 'Critical'"
+             [class.is-new-alert]="freshAlerts.has('fan:' + f.name)">
+          <span class="mt-fan-hub">
+          <svg class="mt-fan-icon" [class.is-spinning]="live && f.running" [style.--mt-spin]="f.spin" viewBox="0 0 24 24" aria-hidden="true">
             <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
               <path d="M12 12c0-4 1.2-7 3.6-7 2.4 0 3 3.2.6 5.2-1.3 1.1-2.8 1.5-4.2 1.8Z"/>
               <path d="M12 12c3.5 2 5.4 4.5 4.2 6.6-1.2 2.1-4.3 1-4.9-2-.4-1.7 0-3.2.7-4.6Z"/>
@@ -169,15 +306,18 @@
               <circle cx="12" cy="12" r="1.4"/>
             </g>
           </svg>
+          </span>
+          <div>
           <p class="mt-fan-name">{{ f.name }}</p>
           <p class="mt-fan-place" *ngIf="f.place">{{ f.place }}</p>
+          <p class="mt-fan-reading" *ngIf="f.reading">{{ f.reading }}</p>
           <p class="mt-word" [ngClass]="bandText(f.status)">{{ f.status }}</p>
+          </div>
         </div>
-      </section>
-
-      <div class="mt-tiles">
-        <section class="mexa-card mt-tile" aria-label="CNC fans">
-          <svg class="mt-fan-icon" viewBox="0 0 24 24" aria-hidden="true">
+        </div>
+        <!-- <div class="mt-fan">
+            <span class="mt-fan-hub">
+          <svg class="mt-fan-icon" [class.is-spinning]="live && fansRunning" viewBox="0 0 24 24" aria-hidden="true">
             <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
               <path d="M12 12c0-4 1.2-7 3.6-7 2.4 0 3 3.2.6 5.2-1.3 1.1-2.8 1.5-4.2 1.8Z"/>
               <path d="M12 12c3.5 2 5.4 4.5 4.2 6.6-1.2 2.1-4.3 1-4.9-2-.4-1.7 0-3.2.7-4.6Z"/>
@@ -185,49 +325,111 @@
               <circle cx="12" cy="12" r="1.4"/>
             </g>
           </svg>
+          </span>
+          <div>
           <p class="mt-tile-name">CNC Fans</p>
           <p class="mt-word" [ngClass]="bandText(fansOverall)">{{ fansOverall }}</p>
-        </section>
-        <section class="mexa-card mt-tile" aria-label="CNC battery">
+          </div>
+        </div> -->
+      </section>
+      <!-- <section class="mexa-card mt-tile" aria-label="CNC fans">
+          
+        </section> -->
+
+      <div class="mt-tiles">
+        
+        <section class="mexa-card mt-tile" aria-label="CNC battery" [class.is-new-alert]="freshAlerts.has('battery:cnc')">
+          <span class="mt-battery-holder">
+          <svg class="mt-battery" viewBox="0 0 14 24" aria-hidden="true"><rect x="1.5" y="3.5" width="11" height="19" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="4.5" y="1" width="5" height="2.5" rx=".8" fill="currentColor"/><rect class="mt-battery-fill" x="3.6" y="5.6" width="6.8" height="14.8" rx=".8" [style.fill]="bandColour(cncBattery.word)" [style.transform]="'scaleY(' + cncBattery.level + ')'"/></svg>
+            </span>
+          <div>
           <p class="mt-tile-name">CNC battery</p>
           <p class="mt-tile-value">
-            <svg class="mt-battery" viewBox="0 0 14 24" aria-hidden="true"><rect x="1.5" y="3.5" width="11" height="19" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="4.5" y="1" width="5" height="2.5" rx=".8" fill="currentColor"/><path d="M4.5 10h5M4.5 13.5h5M4.5 17h5" stroke="currentColor" stroke-width="1.6"/></svg>
-            <span>{{ r.cnc_battery_voltage != null ? (r.cnc_battery_voltage | number:'1.2-2') + ' v' : '--' }}</span>
+            <span>{{ cncBattery.value }}</span>
           </p>
-          <p class="mt-word" [ngClass]="bandText(bandLow(r.cnc_battery_voltage, BATTERY_BANDS))">{{ bandLow(r.cnc_battery_voltage, BATTERY_BANDS) || 'Not reported' }}</p>
+          <p class="mt-word" [ngClass]="bandText(cncBattery.word)">{{ cncBattery.word || 'Not reported' }}</p>
+          </div>
         </section>
-        <section class="mexa-card mt-tile" aria-label="APC battery">
-          <p class="mt-tile-name">APC battery</p>
-          <p class="mt-tile-value">
-            <svg class="mt-battery" viewBox="0 0 14 24" aria-hidden="true"><rect x="1.5" y="3.5" width="11" height="19" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="4.5" y="1" width="5" height="2.5" rx=".8" fill="currentColor"/><path d="M4.5 10h5M4.5 13.5h5M4.5 17h5" stroke="currentColor" stroke-width="1.6"/></svg>
-            <span>{{ r.apc_battery_voltage != null ? (r.apc_battery_voltage | number:'1.2-2') + ' v' : '--' }}</span>
-          </p>
-          <p class="mt-word" [ngClass]="bandText(bandLow(r.apc_battery_voltage, BATTERY_BANDS))">{{ bandLow(r.apc_battery_voltage, BATTERY_BANDS) || 'Not reported' }}</p>
+        <section class="mexa-card mt-tile" aria-label="APC battery" [class.mt-apc]="apcAxes.length"
+                 [class.is-new-alert]="freshAlerts.has('battery:apc')">
+          <!-- one battery per axis, as the controller flags them (X Y Z, and A, B or W on a 4- or 5-axis machine) -->
+          @if (apcAxes.length) {
+            <div class="mt-apc-head">
+              <p class="mt-tile-name">APC battery <span class="mt-count">{{ apcAxes.length }} axes</span></p>
+              <p class="mt-word" [ngClass]="bandText(apcBattery.word)">{{ apcBattery.word }}</p>
+            </div>
+            <p class="mt-tile-value mt-apc-volts" *ngIf="apcVolts">{{ apcVolts }}</p>
+            <app-axis-batteries [axes]="apcAxes" [fresh]="freshAxes"></app-axis-batteries>
+          } @else {
+            <span class="mt-battery-holder">
+            <svg class="mt-battery" viewBox="0 0 14 24" aria-hidden="true"><rect x="1.5" y="3.5" width="11" height="19" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="4.5" y="1" width="5" height="2.5" rx=".8" fill="currentColor"/><rect class="mt-battery-fill" x="3.6" y="5.6" width="6.8" height="14.8" rx=".8" [style.fill]="bandColour(apcBattery.word)" [style.transform]="'scaleY(' + apcBattery.level + ')'"/></svg>
+            </span>
+            <div>
+            <p class="mt-tile-name">APC battery</p>
+            <p class="mt-tile-value"><span>{{ apcBattery.value }}</span></p>
+            <p class="mt-word" [ngClass]="bandText(apcBattery.word)">{{ apcBattery.word || 'Not reported' }}</p>
+            </div>
+          }
         </section>
       </div>
     </div>
   </div>
 
+  <!-- ══════════ SUPPLY VOLTAGE — the machine's energy meter, phase by phase ══════════
+       Phase to neutral and phase to phase as two groups (the embedded team's
+       LN and LL parameters), each with its average and how far its phases
+       are apart. A phase outside the supply's tolerance is red. -->
+  <app-supply-voltage [supply]="supply" [fresh]="freshAlerts.has('supply')"></app-supply-voltage>
+
   <!-- ══════════ ROW 2 — cycle time · condition trend · alarm summary ══════════ -->
   <div class="mt-row2">
 
-    <section class="mexa-card" aria-labelledby="mtCycle">
+    <section class="mexa-card mt-cycle mexa-card-cht" aria-labelledby="mtCycle">
       <div class="mexa-card-head">
         <h2 id="mtCycle" class="mexa-card-title mexa-card-title-left">Cycle Time ({{ cycleUnit }})</h2>
         <span class="mt-current">Current Cycle Time: <strong>{{ currentCycle != null ? currentCycle + ' ' + cycleUnit : '--' }}</strong></span>
       </div>
+      <div style="height: 260px;">
       <apx-chart *ngIf="cycleSeries.length; else noCycle"
         [series]="cycleSeries" [chart]="cycleChart.chart" [stroke]="cycleChart.stroke" [markers]="cycleChart.markers"
         [colors]="cycleChart.colors" [dataLabels]="cycleChart.dataLabels" [legend]="cycleChart.legend"
         [xaxis]="cycleChart.xaxis" [yaxis]="cycleChart.yaxis" [grid]="cycleChart.grid"
         [tooltip]="cycleChart.tooltip" [noData]="cycleChart.noData"></apx-chart>
-      <ng-template #noCycle><p class="mexa-empty">No parts made in this window, so no cycle time yet.</p></ng-template>
+       </div>
+      <ng-template #noCycle>
+        <div class="mexa-empty">
+          <div class="downtime-empty">
+          <svg class="empty-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle
+            cx="12"
+            cy="12"
+            r="9"
+            stroke="currentColor"
+            stroke-width="2"
+          />
+          <path
+            d="M12 7.5V13"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+          <circle
+            cx="12"
+            cy="16.5"
+            r="1"
+            fill="currentColor"
+          />
+        </svg>
+
+          <p class="empty-title">No parts made in this window.</p>
+          <p class="empty-text">No parts made in this window, so no cycle time yet.</p>
+        </div>
+        </div>
+      </ng-template>
     </section>
 
-    <section class="mexa-card" aria-labelledby="mtTrend">
-      <h2 id="mtTrend" class="mexa-card-title mexa-card-title-left">
-        {{ trendIsIr ? 'Servo Motor Insulation Resistance Trend' : 'Servo Motor Temperature Trend' }}
-      </h2>
+    <section class="mexa-card mt-trend mexa-card-cht" aria-labelledby="mtTrend">
+      <h2 id="mtTrend" class="mexa-card-title mexa-card-title-left">{{ trendTitle }}</h2>
       <!-- <p *ngIf="!trendIsIr && data.unavailable?.includes('insulation_resistance')" class="mexa-card-hint mt-hint">
         Insulation resistance is not reported by this controller; servo temperature is shown instead.
       </p> -->
@@ -243,10 +445,38 @@
         [dataLabels]="tempTrendChart.dataLabels" [legend]="tempTrendChart.legend"
         [xaxis]="tempTrendChart.xaxis" [yaxis]="tempTrendChart.yaxis" [grid]="tempTrendChart.grid"
         [tooltip]="tempTrendChart.tooltip" [noData]="tempTrendChart.noData"></apx-chart>
-      <p *ngIf="!trendIsIr && !tempTrendSeries.length" class="mexa-empty">No temperature reported for this machine in this window.</p>
+      <div *ngIf="!trendIsIr && !tempTrendSeries.length" class="mexa-empty">
+        
+        <div class="downtime-empty">
+          <svg class="empty-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle
+            cx="12"
+            cy="12"
+            r="9"
+            stroke="currentColor"
+            stroke-width="2"
+          />
+          <path
+            d="M12 7.5V13"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+          <circle
+            cx="12"
+            cy="16.5"
+            r="1"
+            fill="currentColor"
+          />
+        </svg>
+
+          <p class="empty-title">No temperature reported.</p>
+          <p class="empty-text">No temperature reported for this machine in this window.</p>
+        </div>
+      </div>
     </section>
 
-    <section class="mexa-card" aria-labelledby="mtAlarms">
+    <section class="mexa-card mt-alarms mexa-card-cht" aria-labelledby="mtAlarms">
       <h2 id="mtAlarms" class="mexa-card-title mexa-card-title-left">Alarm Summary</h2>
       <ng-container *ngIf="data.alarms.total; else noAlarms">
         <apx-chart
@@ -260,7 +490,35 @@
           <li><span class="mt-dot" [style.background]="SEV.info.color" aria-hidden="true"></span><span>Information</span><strong>{{ alarmShare(data.alarms.information) }}</strong></li>
         </ul>
       </ng-container>
-      <ng-template #noAlarms><p class="mexa-empty">No alarms in this window.</p></ng-template>
+      <ng-template #noAlarms>
+        <div class="mexa-empty">
+<div class="downtime-empty">
+          <svg class="empty-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle
+            cx="12"
+            cy="12"
+            r="9"
+            stroke="currentColor"
+            stroke-width="2"
+          />
+          <path
+            d="M12 7.5V13"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+          <circle
+            cx="12"
+            cy="16.5"
+            r="1"
+            fill="currentColor"
+          />
+        </svg>
+
+          <p class="empty-title">No alarms in this window.</p>
+        </div>
+        </div>
+      </ng-template>
     </section>
   </div>
 

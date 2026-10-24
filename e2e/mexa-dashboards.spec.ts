@@ -207,6 +207,17 @@ const operator = ok({
           quality_rate_pct: 97.6, utilization_pct: 87.1, oee_pct: 85.6 },
   attribution: { operators: 100, shared_machines: 10, note: 'Machines with more than one assigned operator appear in each of their rows.' },
   bands: { excellent: 20, good: 60, average: 15, needs_help: 5, unrated: 0 },
+  leaders: (() => {
+    const p = (name: string, value: number, oee = 80) =>
+      ({ operator_name: name, value, availability_pct: 92, efficiency_pct: 87, quality_rate_pct: 96, oee_pct: oee });
+    return {
+      score: { top: [p('Kumar', 91), p('Ramesh', 84), p('Suresh', 77), p('Niraj', 66), p('Arun', 52)],
+               bottom: [p('Vijay', 31), p('Arun', 52), p('Niraj', 66), p('Suresh', 77), p('Ramesh', 84)] },
+      rejection: { top: [p('Vijay', 12.5), p('Niraj', 6.1), p('Arun', 4.4)], bottom: [p('Kumar', 0.4)] },
+      downtime: { top: [p('Suresh', 22800), p('Arun', 15300)], bottom: [p('Kumar', 1800)] },
+      oee: { top: [p('Kumar', 85, 85), p('Ramesh', 78, 78), p('Suresh', 62, 62)], bottom: [p('Vijay', 22, 22)] }
+    };
+  })(),
   by_production: [],
   top_performers: [],
   operators: {
@@ -343,9 +354,14 @@ for (const s of screens) {
   test(`${s.title} renders in the MEXA design`, async ({ authedPage: page }) => {
     const errors: string[] = [];
     // an Angular template that throws aborts change detection silently;
-    // the page still renders, just wrong, so console errors are failures
+    // the page still renders, just wrong, so console errors are failures —
+    // except the browser's own note that the live connection could not be
+    // opened: every signed-in page opens it (the unread count comes over
+    // it), and this harness keeps it from reaching the server
     page.on('pageerror', (e: Error) => errors.push(e.message));
-    page.on('console', (m: any) => { if (m.type() === 'error') errors.push(m.text()); });
+    page.on('console', (m: any) => {
+      if (m.type() === 'error' && !/^WebSocket connection to '[^']*\/socket\.io\//.test(m.text())) errors.push(m.text());
+    });
 
     await mockApi(page);
     await page.setViewportSize({ width: 1600, height: 1200 });
@@ -396,7 +412,7 @@ test('OEE dashboard has no Report tab; the machine table lives in Reports', asyn
   await expect(page.getByRole('searchbox', { name: 'Search machines' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Export CSV: Machine OEE' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Excel: Machine OEE' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'PDF: Machine OEE' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^PDF/ })).toHaveCount(0);
 });
 
 test('Reports holds every report as a tab, and Analytics has one Reports entry', async ({ authedPage: page }) => {
@@ -424,21 +440,31 @@ test('Periodic Attention Required filters the ticket table', async ({ authedPage
   await page.goto('/periodic-maintenance');
   await expect(page.locator('.mexa-attention-row')).toHaveCount(3);
 
-  await page.getByRole('button', { name: /Overdue/ }).first().click();
-  await expect.poll(() => seen.some(u => u.includes('due=overdue'))).toBe(true);
-  await expect(page.locator('.mexa-note')).toContainText('overdue');
+  // the tickets are on Maintenance Details: the row opens that tab, narrowed (as the Overdue tile does)
+  const overdue = page.locator('button.mexa-attention-row', { hasText: 'Overdue' });
+  await overdue.click();
+  await expect(page.getByRole('tab', { name: 'Maintenance Details' })).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(() => seen.some(u => u.includes('due=overdue') && u.includes('part=table'))).toBe(true);
+  await expect(page.locator('.mexa-drill')).toContainText('overdue');
 
-  // clicking the active row again clears it, so nobody gets stuck in a filter
-  await page.getByRole('button', { name: /Overdue/ }).first().click();
-  await expect.poll(() => seen.filter(u => u.includes('due=')).length).toBeGreaterThan(0);
-  await expect(page.locator('.mexa-note')).toHaveCount(0);
+  // back on Charts the row says it is applied; clicking it again clears it, so nobody gets stuck in a filter
+  await page.getByRole('tab', { name: 'Charts' }).click();
+  await expect(overdue).toHaveAttribute('aria-pressed', 'true');
+  await overdue.click();
+  await expect(page.getByRole('tab', { name: 'Maintenance Details' })).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(() => seen.at(-1)).not.toContain('due=');
+  await expect(page.locator('.mexa-drill')).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Charts' }).click();
+  await expect(overdue).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('a past due date that is not overdue reads as "ago", never "in -82d"', async ({ authedPage: page }) => {
   await mockApi(page);
-  await page.goto('/periodic-maintenance');
+  // Upcoming Maintenance is on the Maintenance Details tab
+  await page.goto('/periodic-maintenance?view=details');
 
-  const upcoming = page.locator('.mexa-card', { hasText: 'Upcoming Maintenance' });
+  // the card itself, not the tab panel around it
+  const upcoming = page.locator('.mexa-card', { hasText: 'Upcoming Maintenance' }).last();
   // CNC-01 is dated in the past but not flagged overdue: still within grace
   await expect(upcoming).toContainText('ago');
   await expect(upcoming).toContainText('overdue');
@@ -484,7 +510,10 @@ test('Alarm Report: a card click narrows the table to that card', async ({ authe
   await expect(critical).toHaveAttribute('aria-pressed', 'false');
   await critical.click();
   await expect(critical).toHaveAttribute('aria-pressed', 'true');
+  // the alarm list is on Alarms Details: the card opens that tab, and asks for the table
+  await expect(page.getByRole('tab', { name: 'Alarms Details' })).toHaveAttribute('aria-selected', 'true');
   await expect.poll(() => seen.at(-1)).toContain('show=critical');
+  expect(seen.at(-1)).toContain('part=');
   await expect(page.locator('.mexa-drill')).toContainText('Showing critical alarms only');
   // focus goes to the results, so a keyboard user lands there too
   await expect(page.locator('#alDetailsTitle')).toBeFocused();

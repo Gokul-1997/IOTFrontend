@@ -6,6 +6,7 @@ import { adminGuard } from './core/guards/admin.guard';
 import { sntSuperGuard } from './core/guards/snt-super.guard';
 import { companyAdminGuard, companyRolesGuard, companyUserGuard } from './core/guards/company-admin.guard';
 import { permissionGuard, anyPermissionGuard } from './core/guards/permission.guard';
+import { assistantGuard } from './core/guards/assistant.guard';
 
 export const routes: Routes = [
 
@@ -36,7 +37,7 @@ export const routes: Routes = [
       { path: 'downtime-analysis', canActivate: [permissionGuard('page:analytics-downtime')], loadComponent: () => import('./pages/downtime-dashboard/downtime-dashboard.component').then(m => m.DowntimeDashboardComponent) },
       { path: 'operator-performance', canActivate: [permissionGuard('page:analytics-operators')], loadComponent: () => import('./pages/operator-dashboard/operator-dashboard.component').then(m => m.OperatorDashboardComponent) },
       { path: 'oee-dashboard', canActivate: [permissionGuard('page:analytics-oee')], loadComponent: () => import('./pages/oee-dashboard/oee-dashboard.component').then(m => m.OeeDashboardComponent) },
-      // Tariff & Limits: its own page (it sat at the foot of the Energy Dashboard)
+      // Tariff & Rates: the electricity tariff and each machine's hour rate (it began at the foot of the Energy Dashboard)
       { path: 'energy-tariff', canActivate: [permissionGuard('page:analytics-energy:settings')], loadComponent: () => import('./pages/energy-tariff/energy-tariff.component').then(m => m.EnergyTariffComponent) },
       { path: 'energy-dashboard', canActivate: [permissionGuard('page:analytics-energy')], loadComponent: () => import('./pages/energy-dashboard/energy-dashboard.component').then(m => m.EnergyDashboardComponent) },
       { path: 'maintenance-report', canActivate: [permissionGuard('page:maintenance-report')], loadComponent: () => import('./pages/maintenance-report/maintenance-report.component').then(m => m.MaintenanceReportComponent) },
@@ -45,13 +46,14 @@ export const routes: Routes = [
       { path: 'component', canActivate: [permissionGuard('page:component')], loadComponent: () => import('./pages/component/component_list.component').then(m => m.ComponentList) },
 
       { path: 'machines', canActivate: [permissionGuard('page:machines')], loadComponent: () => import('./pages/machines/machines.component').then(m => m.MachinesComponent) },
-      { path: 'machines/create', canActivate: [permissionGuard('page:machines')], loadComponent: () => import('./pages/machines/machine-form.component').then(m => m.MachineFormComponent) },
+      // Add opens the dialog on the list page; this old address showed that dialog alone, with nothing to close it into
+      { path: 'machines/create', pathMatch: 'full', redirectTo: 'machines' },
 
       { path: 'shifts', canActivate: [permissionGuard('page:shifts')], loadComponent: () => import('./pages/shifts/shifts.component').then(m => m.ShiftsComponent) },
-      { path: 'shifts/create', canActivate: [permissionGuard('page:shifts')], loadComponent: () => import('./pages/shifts/shift-form.component').then(m => m.ShiftFormComponent) },
+      { path: 'shifts/create', pathMatch: 'full', redirectTo: 'shifts' },
 
       { path: 'operators', canActivate: [permissionGuard('page:operators')], loadComponent: () => import('./pages/operators/operators.component').then(m => m.OperatorsComponent) },
-      { path: 'operators/create', canActivate: [permissionGuard('page:operators')], loadComponent: () => import('./pages/operators/operator-form.component').then(m => m.OperatorFormComponent) },
+      { path: 'operators/create', pathMatch: 'full', redirectTo: 'operators' },
 
       { path: 'assignments', canActivate: [permissionGuard('page:assignments')], loadComponent: () => import('./pages/assignments/assignment.component').then(m => m.AssignmentComponent) },
       { path: 'assignments/operator-shift', canActivate: [permissionGuard('page:assignments')], loadComponent: () => import('./pages/assignments/operator-shift.component').then(m => m.OperatorShiftComponent) },
@@ -59,7 +61,7 @@ export const routes: Routes = [
       { path: 'machine-shifts', canActivate: [permissionGuard('page:machine-shifts')], loadComponent: () => import('./pages/machine-shifts/machine-shift.component').then(m => m.MachineShiftComponent) },
 
       { path: 'plants', canActivate: [permissionGuard('page:plants')], loadComponent: () => import('./pages/plants/plants.component').then(m => m.PlantsComponent) },
-      { path: 'plants/create', canActivate: [permissionGuard('page:plants')], loadComponent: () => import('./pages/plants/plant-form.component').then(m => m.PlantFormComponent) },
+      { path: 'plants/create', pathMatch: 'full', redirectTo: 'plants' },
 
       { path: 'lines', canActivate: [permissionGuard('page:lines')], loadComponent: () => import('./pages/lines/lines.component').then(m => m.LinesComponent) },
 
@@ -75,14 +77,16 @@ export const routes: Routes = [
       { path: 'alarms', canActivate: [permissionGuard('page:alarms')], loadComponent: () => import('./pages/alarms/alarms.component').then(m => m.AlarmsComponent) },
       { path: 'downtime', canActivate: [permissionGuard('page:downtime')], loadComponent: () => import('./pages/downtime/downtime.component').then(m => m.DowntimeComponent) },
       { path: 'maintenance', canActivate: [permissionGuard('page:maintenance')], loadComponent: () => import('./pages/maintenance/maintenance.component').then(m => m.MaintenanceComponent) },
-      { path: 'security/2fa', loadComponent: () => import('./pages/security/twofa-setup.component').then(m => m.TwofaSetupComponent) },
 
       /* Every authenticated user reaches these — no permission key, because
          "view my own profile" and "change my own theme" are not a page a
          role can be denied. */
       { path: 'profile',       loadComponent: () => import('./pages/profile/profile.component').then(m => m.ProfileComponent) },
-      { path: 'settings',      canActivate: [companyUserGuard], loadComponent: () => import('./pages/settings/settings.component').then(m => m.SettingsComponent) },
+      // everyone: light or dark lives here; S&T sees only that (no company, no notifications)
+      { path: 'settings',      loadComponent: () => import('./pages/settings/settings.component').then(m => m.SettingsComponent) },
       { path: 'notifications', canActivate: [companyUserGuard], loadComponent: () => import('./pages/notifications/notifications.component').then(m => m.NotificationsComponent) },
+      // Mexa AI on a page of its own: the corner chat's full view (opt-in, as its button)
+      { path: 'assistant', canActivate: [assistantGuard], loadComponent: () => import('./pages/assistant/assistant-page.component').then(m => m.AssistantPageComponent) },
 
       // ADMIN ROUTES (SNT_SUPER / COMPANY_ADMIN / ADMIN)
       {

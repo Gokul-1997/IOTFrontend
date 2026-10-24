@@ -3,11 +3,12 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { NgApexchartsModule } from 'ng-apexcharts';
-import { BehaviorSubject, Subscription, catchError, interval, map, of, startWith, switchMap } from 'rxjs';
+import { BehaviorSubject, Subscription, catchError, map, of, switchMap } from 'rxjs';
 import { DashboardService } from '../dashboard.service';
 import { MetricHelpComponent } from '../../../shared/metric-help/metric-help.component';
 import { StateComponent } from '../../../shared/state/state.component';
 import { SEVERITY } from '../../../shared/severity';
+import { visibleRefresh } from '../../../shared/visible-refresh';
 
 /*
  * Spindle load, spindle speed and feed rate on the machine page: what they
@@ -92,12 +93,14 @@ export function niceScale(top: number): { max: number; ticks: number } {
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     :host { display: block; }
+    apx-chart { display: block; width: 100%; min-width: 0; }
     .sp-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .75rem; margin-bottom: .75rem; }
     .sp-title { margin: 0; font-size: var(--fs-card-title, .9375rem); font-weight: 700; color: var(--mexa-ink); }
     .sp-cards { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr)); margin-bottom: 1rem; }
-    .sp-card { border: 1px solid var(--mexa-rule); border-radius: 12px; padding: .75rem .9rem; background: var(--mexa-card); min-width: 0; }
-    .sp-card-label { display: flex; align-items: center; gap: .25rem; margin: 0; font-size: var(--fs-label, .8125rem); font-weight: 600; color: var(--mexa-ink-2); }
+    .sp-card {border-radius: 12px; padding: .75rem .9rem;  min-width: 0; }
+    .sp-card-label { display: flex; align-items: center; gap: .25rem; margin: 0; font-size: var(--fs-label, .8125rem); font-weight: 600; color: #232834; }
     .sp-value { margin: .2rem 0 0; font-size: 1.75rem; font-weight: 700; line-height: 1.15; color: var(--mexa-ink); font-variant-numeric: tabular-nums; }
+    .dark .sp-value{color: #000!important}
     .sp-value small { font-size: .9rem; font-weight: 600; color: var(--mexa-ink-2); margin-left: .3rem; }
     .sp-value.is-missing { color: var(--mexa-ink-3); }
     .sp-band { display: inline-flex; align-items: center; gap: .25rem; margin-left: .4rem; vertical-align: middle; }
@@ -108,15 +111,15 @@ export function niceScale(top: number): { max: number; ticks: number } {
     .sp-scale > span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
     .sp-scale > span:first-child { transform: none; }
     .sp-scale > span:last-child { transform: translateX(-100%); }
-    .sp-note { margin: .35rem 0 0; font-size: var(--fs-small, .75rem); line-height: 1.45; color: var(--mexa-ink-3); }
-    .sp-at { display: flex; align-items: center; gap: .25rem; margin: .35rem 0 0; font-size: var(--fs-small, .75rem); color: var(--mexa-ink-3); }
+    .sp-note { margin: .35rem 0 0; font-size: var(--fs-small, .75rem); line-height: 1.45; color:#293142; }
+    .sp-at { display: flex; align-items: center; gap: .25rem; margin: .35rem 0 0; font-size: var(--fs-small, .75rem); color: #293142; }
     .sp-at.is-stale { color: #b45309; font-weight: 600; }
     :host-context(.dark) .sp-at.is-stale { color: #f7c667; }
     .sp-at .material-icons { font-size: 14px; }
     .sp-chartbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .25rem; }
     .sp-stats { display: grid; gap: .5rem; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); margin: .5rem 0 0; }
-    .sp-stat { border-radius: 10px; background: var(--mexa-row-alt); padding: .5rem .7rem; }
-    .sp-stat dt { margin: 0; font-size: var(--fs-small, .75rem); color: var(--mexa-ink-3); font-weight: 600; }
+    .sp-stat { border-radius: 10px; padding: .5rem .7rem; }
+    .sp-stat dt { margin: 0; font-size: var(--fs-small, .75rem); color: #353f54; font-weight: 600; }
     .sp-stat dd { margin: .1rem 0 0; font-size: 1.05rem; font-weight: 700; color: var(--mexa-ink); font-variant-numeric: tabular-nums; }
     .sp-stat dd small { font-size: .75rem; font-weight: 600; color: var(--mexa-ink-2); margin-left: .2rem; }
     .sp-basis { margin: .5rem 0 0; font-size: var(--fs-small, .75rem); color: var(--mexa-ink-3); }
@@ -138,7 +141,7 @@ export function niceScale(top: number): { max: number; ticks: number } {
 
       <!-- ── now ── -->
       <div class="sp-cards">
-        <article class="sp-card" *ngIf="showLoad" aria-labelledby="spLoadLabel">
+        <article class="sp-card blue" *ngIf="showLoad" aria-labelledby="spLoadLabel">
           <p class="sp-card-label" id="spLoadLabel">Spindle load <app-metric-help topic="spindle_load"></app-metric-help></p>
           <p class="sp-value" [class.is-missing]="now.load === null">
             {{ now.load === null ? '--' : fmt0(now.load) }}<small *ngIf="now.load !== null">%</small>
@@ -158,7 +161,7 @@ export function niceScale(top: number): { max: number; ticks: number } {
           <p class="sp-at" [class.is-stale]="now.stale"><span class="material-icons" aria-hidden="true">{{ now.stale ? 'history' : 'schedule' }}</span>{{ asOf }}</p>
         </article>
 
-        <article class="sp-card" *ngIf="showLoad" aria-labelledby="spRpmLabel">
+        <article class="sp-card purple" *ngIf="showLoad" aria-labelledby="spRpmLabel">
           <p class="sp-card-label" id="spRpmLabel">Spindle speed <app-metric-help topic="spindle_speed"></app-metric-help></p>
           <p class="sp-value" [class.is-missing]="now.rpm === null">
             {{ now.rpm === null ? '--' : fmt0(now.rpm) }}<small *ngIf="now.rpm !== null">rpm</small>
@@ -176,7 +179,7 @@ export function niceScale(top: number): { max: number; ticks: number } {
           <p class="sp-at" [class.is-stale]="speedStale"><span class="material-icons" aria-hidden="true">{{ speedStale ? 'history' : 'schedule' }}</span>{{ speedAsOf }}</p>
         </article>
 
-        <article class="sp-card" *ngIf="showFeed" aria-labelledby="spFeedLabel">
+        <article class="sp-card yellow" *ngIf="showFeed" aria-labelledby="spFeedLabel">
           <p class="sp-card-label" id="spFeedLabel">Feed rate <app-metric-help topic="feed_rate"></app-metric-help></p>
           <p class="sp-value" [class.is-missing]="now.feed === null">
             {{ now.feed === null ? '--' : fmt0(now.feed) }}<small *ngIf="now.feed !== null">mm/min</small>
@@ -198,7 +201,7 @@ export function niceScale(top: number): { max: number; ticks: number } {
       <app-state *ngIf="state === 'error'" kind="error" title="Could not load the spindle readings"
         text="Check the connection, then try again. The current values above still update." action="Try again" (act)="reload()"></app-state>
 
-      <ng-container *ngIf="state !== 'error' && data">
+      <ng-container *ngIf="state !== 'error' && data && data.summary">
         <app-state *ngIf="!data.summary.samples" kind="empty" icon="sensors_off"
           [title]="'No readings from this machine in ' + rangeLong"
           [text]="range === '24h' ? 'Check that the machine is switched on and connected to the network.' : 'It may have been switched off. Look at a longer range.'"
@@ -215,22 +218,22 @@ export function niceScale(top: number): { max: number; ticks: number } {
           <!-- the figures behind the chart, over the time the spindle turned -->
           <dl class="sp-stats">
             <ng-container *ngIf="metric === 'load'">
-              <div class="sp-stat"><dt>Lowest</dt><dd>{{ stat(data.summary.load.min) }}<small>%</small></dd></div>
-              <div class="sp-stat"><dt>Average</dt><dd>{{ stat(data.summary.load.avg, 1) }}<small>%</small></dd></div>
-              <div class="sp-stat"><dt>Highest</dt><dd>{{ stat(data.summary.load.max) }}<small>%</small></dd></div>
-              <div class="sp-stat"><dt>High (80 % or more)</dt><dd>{{ stat(data.summary.load.high_pct, 1) }}<small>% of the time</small></dd></div>
-              <div class="sp-stat"><dt>Overload (over 100 %)</dt><dd>{{ stat(data.summary.load.overload_pct, 1) }}<small>% of the time</small></dd></div>
+              <div class="sp-stat one"><dt>Lowest</dt><dd>{{ stat(data.summary.load.min) }}<small>%</small></dd></div>
+              <div class="sp-stat two"><dt>Average</dt><dd>{{ stat(data.summary.load.avg, 1) }}<small>%</small></dd></div>
+              <div class="sp-stat three"><dt>Highest</dt><dd>{{ stat(data.summary.load.max) }}<small>%</small></dd></div>
+              <div class="sp-stat four"><dt>High (80 % or more)</dt><dd>{{ stat(data.summary.load.high_pct, 1) }}<small>% of the time</small></dd></div>
+              <div class="sp-stat five"><dt>Overload (over 100 %)</dt><dd>{{ stat(data.summary.load.overload_pct, 1) }}<small>% of the time</small></dd></div>
             </ng-container>
             <ng-container *ngIf="metric === 'rpm'">
-              <div class="sp-stat"><dt>Lowest</dt><dd>{{ stat(data.summary.rpm.min) }}<small>rpm</small></dd></div>
-              <div class="sp-stat"><dt>Average</dt><dd>{{ stat(data.summary.rpm.avg) }}<small>rpm</small></dd></div>
-              <div class="sp-stat"><dt>Highest</dt><dd>{{ stat(data.summary.rpm.max) }}<small>rpm</small></dd></div>
-              <div class="sp-stat" *ngIf="rated"><dt>Highest vs rated</dt><dd>{{ stat(data.summary.rpm.max_of_rated_pct, 1) }}<small>% of {{ fmt0(rated) }}</small></dd></div>
+              <div class="sp-stat one"><dt>Lowest</dt><dd>{{ stat(data.summary.rpm.min) }}<small>rpm</small></dd></div>
+              <div class="sp-stat two"><dt>Average</dt><dd>{{ stat(data.summary.rpm.avg) }}<small>rpm</small></dd></div>
+              <div class="sp-stat three"><dt>Highest</dt><dd>{{ stat(data.summary.rpm.max) }}<small>rpm</small></dd></div>
+              <div class="sp-stat four" *ngIf="rated"><dt>Highest vs rated</dt><dd>{{ stat(data.summary.rpm.max_of_rated_pct, 1) }}<small>% of {{ fmt0(rated) }}</small></dd></div>
             </ng-container>
             <ng-container *ngIf="metric === 'feed'">
-              <div class="sp-stat"><dt>Lowest</dt><dd>{{ stat(data.summary.feed.min) }}<small>mm/min</small></dd></div>
-              <div class="sp-stat"><dt>Average</dt><dd>{{ stat(data.summary.feed.avg) }}<small>mm/min</small></dd></div>
-              <div class="sp-stat"><dt>Highest (rapids included)</dt><dd>{{ stat(data.summary.feed.max) }}<small>mm/min</small></dd></div>
+              <div class="sp-stat one"><dt>Lowest</dt><dd>{{ stat(data.summary.feed.min) }}<small>mm/min</small></dd></div>
+              <div class="sp-stat two"><dt>Average</dt><dd>{{ stat(data.summary.feed.avg) }}<small>mm/min</small></dd></div>
+              <div class="sp-stat three"><dt>Highest (rapids included)</dt><dd>{{ stat(data.summary.feed.max) }}<small>mm/min</small></dd></div>
             </ng-container>
           </dl>
           <p class="sp-basis">{{ basis }}</p>
@@ -265,10 +268,9 @@ export class SpindlePanelComponent implements OnInit, OnChanges, OnDestroy {
     if (!this.showLoad) this.metric = 'feed';
     // a new range loads at once; the same range refreshes every 30 s
     this.sub = this.range$.pipe(
-      switchMap(r => interval(POLL_MS).pipe(startWith(0), map(() => r))),
-      switchMap(r => this.api.getMachineSpindle(this.machineId, r).pipe(
+      switchMap(r => visibleRefresh(() => this.api.getMachineSpindle(this.machineId, r).pipe(
         map((res: any) => ({ ok: res?.status === 'success', data: res?.data as SpindleData })),
-        catchError(() => of({ ok: false, data: null as any })))))
+        catchError(() => of({ ok: false, data: null as any }))), POLL_MS)))
       .subscribe(({ ok, data }) => {
         if (ok && data) { this.data = data; this.state = 'ready'; }
         else this.state = 'error';
@@ -406,7 +408,7 @@ export class SpindlePanelComponent implements OnInit, OnChanges, OnDestroy {
     const fmtY = (v: number) => (v === null || v === undefined ? '' : n0.format(v));
     this.chartCache = {
       series: [{ name: 'Average', data: avg }, { name: 'Highest', data: max }],
-      chart: { type: 'line', height: 240, toolbar: { show: false }, zoom: { enabled: false }, animations: { enabled: false },
+      chart: { type: 'line', width: '100%', height: 240, toolbar: { show: false }, zoom: { enabled: false }, animations: { enabled: false },
                fontFamily: 'inherit', foreColor: ink },
       colors: ['#2b3990', '#9b7ec8'],
       stroke: { width: [2.5, 1.5], curve: 'straight', dashArray: [0, 4] },

@@ -2,238 +2,171 @@ import { Injectable, NgZone, signal } from '@angular/core';
 import { io, Socket } from 'socket.io-client';
 import { environment } from '../../../environments/environment';
 import { AuthService } from './auth.service';
-import { Router } from '@angular/router';
+import { Subject } from 'rxjs';
 
 @Injectable({ providedIn: 'root' })
 export class SocketService {
-
-  private socket!: Socket;
-
-  private isConnecting = false;
-  private paused = false;
-  private refreshing = false;   // guard: only one token refresh at a time
-
-  private plantId?: number;
-
-  /** True while the live connection is up — the header's LIVE indicator. */
+  /** Every time the live connection comes up — the first time and after each drop. */
+  readonly connected$ = new Subject<void>();
+  /** The live connection dropped (not when it is closed on purpose: sign-out, another user). */
+  readonly disconnected$ = new Subject<void>();
+  /** True while the live connection is up — the header's Live indicator. */
   readonly connected = signal(false);
+  private socket: Socket | null = null;
+  private connecting: Promise<void> | null = null;
+  private cancelConnect?: () => void;
+  private paused = false;
+  private refreshing = false;
+  private authRetryTimer?: ReturnType<typeof setTimeout>;
+  private userId: number | null = null;
+  private plantId?: number;
+  private machineListeners = new Set<(data: any) => void>();
+  /* The unread count's listener belongs to NotificationService, a root
+     service that lives as long as the app: a sign-out closes the socket but
+     keeps it, so the next session's socket delivers to it as well. */
+  private unreadListeners = new Set<(count: number) => void>();
+  private scopes = new Map<string, number[]>();
 
-  constructor(
-    private zone:   NgZone,
-    private auth:   AuthService,
-    private router: Router
-  ) { }
-
-  /* ================= CONNECT ================= */
-
-  async connect(): Promise<void> {
-
-    if (this.socket?.connected) return;
-
-    if (!this.socket) {
-
-      this.socket = io(environment.socketUrl, {
-        transports: ['websocket'],
-        autoConnect: false,
-        reconnection: true,
-        reconnectionAttempts: 5,
-        reconnectionDelay: 2000,
-        auth: {
-          token: localStorage.getItem('token')
-        }
-      });
-
-      /* ===== PERSISTENT EVENT LISTENERS (set up once) ===== */
-
-      this.socket.on('connect', () => {
-        console.log('✅ Socket connected:', this.socket.id);
-        this.refreshing = false;
-        this.connected.set(true);
-
-        if (this.plantId) {
-          this.joinPlant(this.plantId);
-        }
-      });
-
-      this.socket.on('disconnect', (reason) => {
-        console.log('⚠ Socket disconnected:', reason);
-        this.connected.set(false);
-      });
-
-      /*
-       * TOKEN_EXPIRED  → backend explicitly says the JWT expired.
-       *                  Refresh the access token silently, swap it
-       *                  into socket.auth, then reconnect.
-       *
-       * Unauthorized   → invalid token (tampered / wrong secret).
-       *                  Logout immediately — no point retrying.
-       *
-       * Old code sent generic 'Unauthorized' for ALL jwt errors, so
-       * 'TOKEN_EXPIRED' never matched and the page was left broken.
-       * Backend now sends distinct messages (see server.js).
-       */
-      this.socket.on('connect_error', (err) => {
-        console.error('❌ Socket connect error:', err.message);
-
-        if (err.message === 'TOKEN_EXPIRED') {
-
-          if (this.refreshing) return;   // refresh already in progress
-          this.refreshing = true;
-
-          this.auth.refreshToken().subscribe({
-            next: (res) => {
-              (this.socket.auth as any).token = res.accessToken;
-              this.socket.connect();
-            },
-            error: () => {
-              // Refresh token also expired / revoked → force login
-              console.warn('🔒 Refresh failed — redirecting to login');
-              this.refreshing = false;
-              this.auth.logout();
-            }
-          });
-
-        } else if (err.message === 'Unauthorized') {
-          // Invalid token — clear session and go to login
-          console.warn('🔒 Unauthorized socket — redirecting to login');
-          this.auth.logout();
-        }
-      });
-
-    }
-
-    if (this.isConnecting) return;
-
-    this.isConnecting = true;
-
-    return new Promise((resolve, reject) => {
-
-      this.socket.once('connect', () => {
-        this.isConnecting = false;
-        resolve();
-      });
-
-      /*
-       * Only reject on non-recoverable errors.
-       * TOKEN_EXPIRED is recoverable (refresh is in progress above),
-       * so we resolve after the reconnect succeeds via the persistent
-       * 'connect' listener — don't reject here for that case.
-       */
-      this.socket.once('connect_error', (err) => {
-        this.isConnecting = false;
-        if (err.message !== 'TOKEN_EXPIRED') {
-          reject(err);
-        } else {
-          // Token refresh is underway; resolve when the socket reconnects
-          this.socket.once('connect', () => resolve());
-        }
-      });
-
-      this.socket.connect();
-
-    });
-
+  constructor(private zone: NgZone, private auth: AuthService) {
+    this.auth.sessionChanged$.subscribe(() => this.disconnect());
   }
 
-  /* ================= JOIN ROOM ================= */
+  connect(): Promise<void> {
+    const userId = this.auth.getUser()?.id ?? null;
+    if (this.socket && this.userId !== userId) this.disconnect();
+    if (this.socket?.connected) return Promise.resolve();
+    if (this.connecting) return this.connecting;
+    if (!this.socket) {
+      this.userId = userId;
+      const socket = this.socket = io(environment.socketUrl, {
+        transports: ['websocket'], autoConnect: false, reconnection: true,
+        reconnectionAttempts: Infinity, reconnectionDelay: 2000,
+        reconnectionDelayMax: 30000, randomizationFactor: 0.5,
+        auth: { token: localStorage.getItem('token') }
+      });
+      socket.on('connect', () => {
+        if (socket !== this.socket) return;
+        clearTimeout(this.authRetryTimer);
+        this.refreshing = false;
+        this.sendScope();
+        if (this.plantId) socket.emit('joinPlant', this.plantId);
+        this.connected.set(true);
+        this.connected$.next();
+      });
+      socket.on('machineUpdate', data => {
+        if (this.paused || document.hidden) return;
+        this.zone.run(() => { for (const callback of this.machineListeners) callback(data); });
+      });
+      // the server says when this person's unread count changes (Backend notifications announceUnread)
+      socket.on('unreadCount', payload => {
+        if (socket !== this.socket) return;
+        const count = Number(payload?.count);
+        if (!Number.isFinite(count) || count < 0) return;
+        this.zone.run(() => { for (const callback of this.unreadListeners) callback(count); });
+      });
+      socket.on('disconnect', reason => {
+        if (socket !== this.socket) return;
+        this.connected.set(false);
+        this.disconnected$.next();
+        // Socket.IO deliberately stops reconnection after a server disconnect.
+        // Authorization changes close the old rooms; refresh before reconnecting.
+        if (reason === 'io server disconnect') this.refreshSocket(socket);
+      });
+      socket.on('connect_error', err => {
+        if (socket !== this.socket) return;
+        if (err.message === 'TOKEN_EXPIRED' || (err as Error & { data?: { code?: string } }).data?.code === 'AUTH_REVISION_CHANGED') {
+          this.refreshSocket(socket);
+        } else if (err.message === 'Unauthorized') this.auth.logout();
+      });
+    }
+    const socket = this.socket;
+    const attempt = new Promise<void>((resolve, reject) => {
+      const finish = (error?: Error) => {
+        clearTimeout(timeout);
+        socket.off('connect', connected);
+        socket.off('connect_error', failed);
+        if (this.cancelConnect === cancelled) this.cancelConnect = undefined;
+        error ? reject(error) : resolve();
+      };
+      const connected = () => finish();
+      const failed = (error: Error) => { if (error.message !== 'TOKEN_EXPIRED') finish(error); };
+      const cancelled = () => finish(new Error('Session ended'));
+      const timeout = setTimeout(() => finish(new Error('Live connection timed out')), 15000);
+      this.cancelConnect = cancelled;
+      socket.on('connect', connected);
+      socket.on('connect_error', failed);
+      socket.connect();
+    });
+    const pending = attempt.finally(() => { if (this.connecting === pending) this.connecting = null; });
+    this.connecting = pending;
+    return pending;
+  }
+
+  private refreshSocket(socket: Socket): void {
+    if (socket !== this.socket || this.refreshing) return;
+    const version = this.auth.sessionVersion;
+    this.refreshing = true;
+    clearTimeout(this.authRetryTimer);
+    this.auth.refreshToken().subscribe({
+      next: res => {
+        if (socket !== this.socket || version !== this.auth.sessionVersion) return;
+        this.refreshing = false;
+        socket.auth = { token: res.accessToken };
+        socket.connect();
+      },
+      error: err => {
+        if (socket !== this.socket || version !== this.auth.sessionVersion) return;
+        this.refreshing = false;
+        if (err?.status === 401 || err?.status === 403) this.auth.logout();
+        else {
+          this.cancelConnect?.();
+          this.authRetryTimer = setTimeout(() => this.refreshSocket(socket), 2000);
+        }
+      }
+    });
+  }
 
   joinPlant(plantId: number): void {
-
     this.plantId = plantId;
-
-    if (!this.socket?.connected) {
-      console.warn('⚠ Cannot join plant. Socket not connected.');
-      return;
-    }
-
-    console.log('🏭 Joining plant:', plantId);
-
-    this.socket.emit('joinPlant', plantId);
-
+    this.socket?.emit('joinPlant', plantId);
   }
 
-  /* ================= MACHINE UPDATES ================= */
-
-  onMachineUpdate(callback: (data: any) => void): void {
-
-    if (!this.socket) return;
-
-    this.socket.off('machineUpdate');
-
-    this.socket.on('machineUpdate', (data) => {
-
-      if (this.paused) return;
-
-      /* Run inside Angular zone for UI updates */
-      this.zone.run(() => {
-        callback(data);
-      });
-
-    });
-
+  onMachineUpdate(callback: (data: any) => void): () => void {
+    this.machineListeners.add(callback);
+    return () => { this.machineListeners.delete(callback); };
   }
 
-  /* ================= PROGRAM TRANSFER PROGRESS ================= */
-
-  /** Byte-level progress for transfers this user started. The server emits
-   *  into a per-user room, so no filtering is needed here. */
-  onTransferProgress(callback: (data: any) => void): void {
-
-    if (!this.socket) return;
-
-    this.socket.off('programTransferProgress');
-
-    this.socket.on('programTransferProgress', (data) => {
-      // deliberately not gated on `paused` — that pauses dashboard polling,
-      // but a transfer the user just started must keep reporting.
-      this.zone.run(() => callback(data));
-    });
+  onUnreadCount(callback: (count: number) => void): () => void {
+    this.unreadListeners.add(callback);
+    return () => { this.unreadListeners.delete(callback); };
   }
 
-  offTransferProgress(): void {
-    if (!this.socket) return;
-    this.socket.off('programTransferProgress');
+  get isConnected(): boolean { return !!this.socket?.connected; }
+
+  setMachineScope(owner: string, ids: number[]): void {
+    this.scopes.set(owner, [...new Set(ids)]);
+    this.sendScope();
   }
-
-  /* ================= PAUSE / RESUME ================= */
-
-  pauseUpdates(): void {
-    console.log('⏸ Socket updates paused');
-    this.paused = true;
+  clearMachineScope(owner: string): void { this.scopes.delete(owner); this.sendScope(); }
+  private sendScope(): void {
+    if (this.socket?.connected) this.socket.emit('subscribeMachines', this.paused || document.hidden ? [] : [...new Set([...this.scopes.values()].flat())]);
   }
+  pauseUpdates(): void { this.paused = true; this.sendScope(); }
+  resumeUpdates(): void { this.paused = false; this.sendScope(); }
 
-  resumeUpdates(): void {
-    console.log('▶ Socket updates resumed');
-    this.paused = false;
-  }
-
-  /* ================= OFF MACHINE UPDATE ================= */
-
-  /** Unregister the machineUpdate listener without disconnecting the socket.
-   *  Call this from component ngOnDestroy instead of disconnect(). */
-  offMachineUpdate(): void {
-    if (!this.socket) return;
-    this.socket.off('machineUpdate');
-  }
-
-  /* ================= DISCONNECT ================= */
-
-  /** Full disconnect — call only on logout, not on component destroy.
-   *  Nulls out the socket so the next connect() rebuilds it cleanly. */
   disconnect(): void {
-
-    if (!this.socket) return;
-
-    console.log('🔌 Disconnecting socket');
-
-    this.socket.removeAllListeners();
-    this.socket.disconnect();
+    clearTimeout(this.authRetryTimer);
+    this.cancelConnect?.();
+    this.socket?.removeAllListeners();
+    this.socket?.disconnect();
+    this.socket = null;
     this.connected.set(false);
-    (this.socket as any) = null;
-    this.plantId       = undefined;
-    this.isConnecting  = false;
-    this.refreshing    = false;
-
+    this.connecting = null;
+    this.userId = null;
+    this.plantId = undefined;
+    this.refreshing = false;
+    this.paused = false;
+    this.scopes.clear();
+    this.machineListeners.clear();
   }
-
 }

@@ -23,8 +23,8 @@ body { background: #2b3990 var(--stm-field) no-repeat; background-size: 100% 100
      through its right-hand end as in the design. */
   --mexa-bar:        linear-gradient(90deg, rgba(43, 57, 144, .92) 0%, rgba(58, 56, 140, .70) 55%, rgba(72, 50, 130, .45) 100%);
   --mexa-bar-solid:  #3a388c;
-  --mexa-submit:     #2f2d8f;
-  --mexa-submit-h:   #26247a;
+  --mexa-submit: linear-gradient( 0deg, rgb(110, 59, 113) 0%, rgb(221, 64, 62) 100%);
+  --mexa-submit-h: linear-gradient( 90deg, rgb(110, 59, 113) 0%, rgb(221, 64, 62) 100%);
 
   /* The STM field: the diagonal navy-to-crimson of the logo, as the
      client's design (MEXA_DS_dashboard_UI_02.pdf) draws it behind every
@@ -33,9 +33,10 @@ body { background: #2b3990 var(--stm-field) no-repeat; background-size: 100% 100
      grey for a while; the client asked for the STM look on every page.)
      --mexa-ground is the solid fallback and the colour of the few surfaces
      that are not cards but must not be white. */
-  --stm-field:       linear-gradient(to top right, #2b3990 0%, #3f3a8c 30%, #6e3b78 62%, #b8404f 100%);
+  --stm-field:       linear-gradient(to top right, #2b3990 0%, #3f3a8c 20%, #6e3b78 50%, #b8404f 100%);
   --mexa-ground:     #eef0f5;
   --mexa-on-field:   #ffffff;
+  --mexa-white:   #ffffff;
   --mexa-on-field-2: rgba(255, 255, 255, .84);
   --mexa-card-shadow: 0 10px 28px rgba(18, 14, 64, .18), 0 1px 3px rgba(18, 14, 64, .08);
 
@@ -55,7 +56,21 @@ body { background: #2b3990 var(--stm-field) no-repeat; background-size: 100% 100
   --mexa-teal:   #38a994;
   --mexa-slate:  #6b7280;
 
-  
+  --mexa-green : #22c55e!important;
+  --mexa-yellow : #F59E0B!important;
+
+--mexa-navyb : #15268f!important;
+--mexa-sky : #0EA5E9!important;
+--mexa-purple : #9365B0!important;
+
+--mexa-blueb : #4B6CB7!important;
+--mexa-redb : #a81e14!important;
+
+--mexa-grey : #6b7280!important;
+
+  /* Semantic. Separate from the series palette on purpose: a bar being
+     "the third series" and a machine being "critical" are different
+     kinds of statement and must not share a colour. */
   --mexa-good:  #22c55e;
   --mexa-warn:  #f5a623;
   --mexa-bad:   #ef4444;
@@ -69,13 +84,13 @@ body { background: #2b3990 var(--stm-field) no-repeat; background-size: 100% 100
   --mexa-bar:     linear-gradient(90deg, rgba(30, 36, 100, .85) 0%, rgba(30, 30, 80, .6) 60%, rgba(40, 24, 60, .4) 100%);
   --mexa-card-shadow: 0 10px 28px rgba(0, 0, 0, .35), 0 1px 3px rgba(0, 0, 0, .3);
   --mexa-ground:  #0d0f15;
-  --mexa-card:    #161a23;
+  --mexa-card:    #031735;
   --mexa-ink:     #e8ebf2;
   --mexa-ink-2:   #a8b0c2;
   --mexa-ink-3:   #949eb2;   /* 5.3:1 or better on the dark surfaces */
   --mexa-rule:    #252b39;
   --mexa-thead:   #262a3a;
-  --mexa-row-alt: #212534;
+  --mexa-row-alt: #0a1e3f;
 }
 
 .mexa-shell {
@@ -144,7 +159,7 @@ body { background: #2b3990 var(--stm-field) no-repeat; background-size: 100% 100
   color: #fff; background: rgba(255, 255, 255, .12); border-color: rgba(255, 255, 255, .28);
 }
 .mexa-titlebar .ui-btn-ghost:hover:not(:disabled) { background: rgba(255, 255, 255, .2); }
-.mexa-titlebar .ui-btn-primary { background: var(--mexa-submit); }
+.mexa-titlebar .ui-btn-primary { background: var(--mexa-submit); border: 1px solid #c13e48; }
 .mexa-titlebar .ui-btn:focus-visible { outline-color: #fff; }
 
 /* Text and controls that sit on the field itself, outside any card */
@@ -220,12 +235,13 @@ body { background: #2b3990 var(--stm-field) no-repeat; background-size: 100% 100
   color: #fff;
   border: 0;
   border-radius: 9px;
-  padding: .55rem 1.4rem;
+  padding:0.45rem 1.4rem;
   font: inherit;
   font-size: .92rem;
   font-weight: 700;
   cursor: pointer;
   transition: background .15s;
+  border: 1px solid #97545b;
 }
 .mexa-submit:hover:not(:disabled) { background: var(--mexa-submit-h); }
 .mexa-submit:disabled { opacity: .6; cursor: not-allowed; }
@@ -242,35 +258,39 @@ body { background: #2b3990 var(--stm-field) no-repeat; background-size: 100% 100
 .mexa-kpi {
   border: 0;
   border-radius: 16px;
-  padding: .5rem 1rem;
+  padding: .5rem ;
   box-shadow: var(--mexa-card-shadow);
   min-width: 0;
   color: #ffffff;
 }
 .mexa-kpi.oee{
-  background: #384BCA;
+  background: #384BCA!important;
   color: #ffffff;
+  padding: 1.5rem;
 }
-.mexa-kpi.oee .mexa-kpi-icon,
-.mexa-kpi.avail .mexa-kpi-icon,
-.mexa-kpi.perf .mexa-kpi-icon,
-.mexa-kpi.qual .mexa-kpi-icon {
-  background: rgba(255, 255, 255,0.1) !important;
-  color: #ffffff;
-}
+// .mexa-kpi.oee .mexa-kpi-icon,
+// .mexa-kpi.avail .mexa-kpi-icon,
+// .mexa-kpi.perf .mexa-kpi-icon,
+// .mexa-kpi.qual .mexa-kpi-icon {
+//   background: rgba(255, 255, 255,0.1) !important;
+//   color: #ffffff;
+// }
 /* Tile colours are the darkest shade of each hue that keeps white text at
    4.5:1 (WCAG AA) — the brighter #0CAD5D / #0EA5E9 / #8B5CF6 read at 2.8–4.2:1. */
 .mexa-kpi.avail{
-  background: #098447;
+  background: #e56a5a!important;
   color: #ffffff;
+  padding: 1.5rem;
 }
 .mexa-kpi.perf{
-  background: #0B7CAF;
+  background: #e1a93d!important;
   color: #ffffff;
+  padding: 1.5rem;
 }
 .mexa-kpi.qual{
-  background: #8452F5;
+  background: #26A0FC!important;
   color: #ffffff;
+  padding: 1.5rem;
 }
 .rep-kpis .mexa-kpi.repcard {
   color: #fff;
@@ -281,24 +301,24 @@ body { background: #2b3990 var(--stm-field) no-repeat; background-size: 100% 100
 }
 
 .mexa-kpi-head {
-  display: flex; align-items: center; justify-content: space-between; gap: .6rem;
+  display: flex; align-items: center; justify-content: space-between; gap: .2rem;
 }
 
 .mexa-kpi-label {
   
   font-size: .72rem;
   font-weight: 600;
-  letter-spacing: .05em;
+  // letter-spacing: .05em;
   text-transform: uppercase;
   // color: var(--mexa-ink-3);
-  line-height: 1;
+  line-height: 15px;
   min-width: 0;
 }
 
 .mexa-kpi-icon {
   
   width: 2.1rem; height: 2.1rem;
-  border-radius: 9px;
+  border-radius: 12px;
   display: grid; place-items: center;
   flex: none;
   color: #fff;
@@ -319,8 +339,10 @@ body { background: #2b3990 var(--stm-field) no-repeat; background-size: 100% 100
 .mexa-kpi-sub {
   // margin-top: .3rem;
   font-size: .78rem;
-  color: var(--mexa-ink-3);
+  color: #fff;
 }
+/* lost time in rupees, under an idle or alarm time (lost-cost.ts) */
+.mexa-kpi-cost { color: #fff; font-weight: 500; font-variant-numeric: tabular-nums; }
 
 /* A KPI card that opens the records behind its number. A real <button>, so
    it is reachable by keyboard and announced as pressable; the "View" cue is
@@ -333,7 +355,8 @@ button.mexa-kpi {
   transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease;
 }
 button.mexa-kpi:hover { border-color: var(--mexa-blue); box-shadow: 0 4px 14px rgba(43, 58, 143, .12); }
-button.mexa-kpi:focus-visible { outline: 3px solid var(--mexa-navy); outline-offset: 2px; }
+/* white: the tiles sit on the STM field, where a navy ring all but disappears */
+button.mexa-kpi:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 button.mexa-kpi[aria-pressed="true"] {
   border-color: var(--mexa-navy);
   box-shadow: 0 0 0 2px var(--mexa-navy) inset, 0 4px 14px rgba(43, 58, 143, .14);
@@ -349,6 +372,23 @@ button.mexa-kpi[aria-pressed="true"] {
   border-color: #9fb3ff; box-shadow: 0 0 0 2px #9fb3ff inset;
 }
 @media (prefers-reduced-motion: reduce) { button.mexa-kpi { transition: none; } }
+
+/* A tile whose number opens the records behind it, when the tile also holds
+   an (i) or a link — which a <button> tile cannot. The number is the button,
+   its hit area stretched over the whole tile; the (i) and links sit above it
+   and keep their own clicks. */
+.mexa-kpi-drill { position: relative; cursor: pointer; }
+.mexa-kpi-open {
+  font: inherit; color: inherit; letter-spacing: inherit; text-align: inherit;
+  background: none; border: 0; padding: 0; margin: 0; cursor: pointer;
+}
+.mexa-kpi-open::after { content: ''; position: absolute; inset: 0; border-radius: 16px; }
+.mexa-kpi-drill app-metric-help, .mexa-kpi-drill a { position: relative; z-index: 1; }
+/* the focus ring goes round the whole tile, as on a <button> tile */
+.mexa-kpi-open:focus-visible { outline: none; }
+.mexa-kpi-open:focus-visible::after { outline: 3px solid #fff; outline-offset: 2px; }
+/* the tile that narrowed the table */
+.mexa-kpi-drill.is-on { box-shadow: 0 0 0 3px rgba(255, 255, 255, .85) inset, 0 4px 14px rgba(43, 58, 143, .18); }
 
 /* Where a card click scrolls to: clear of the sticky top bar, so the
    heading the user is taken to is not hidden underneath it. */
@@ -367,8 +407,22 @@ button.mexa-kpi[aria-pressed="true"] {
 /* Direction is stated with an arrow as well as a colour, so the meaning
    survives for a reader who cannot separate red from green. */
 .mexa-delta { font-weight: 700; }
-.mexa-delta-up   { color: var(--mexa-good); }
-.mexa-delta-down { color: var(--mexa-bad); }
+.mexa-delta-up   { color: #fff; }
+.mexa-delta-down { color: #fff; }
+/* For a figure where up is the bad direction (energy used): the colour
+   follows the meaning, the arrow follows the number. */
+.mexa-delta-good { color: var(--mexa-good); }
+.mexa-delta-bad  { color: var(--mexa-bad); }
+
+/* A tile's value that is itself the alarm (the machine most overloaded). */
+.mexa-kpi-alert { color: #c32b3f; }
+.dark .mexa-kpi-alert, :root[data-theme="dark"] .mexa-kpi-alert { color: #ff8a9a; }
+
+/* The way to fix what a tile's line reports ("No tariff set · Set tariff"). */
+.mexa-kpi-link { color: var(--mexa-submit); font-weight: 650; text-decoration: underline; text-underline-offset: 2px; }
+.mexa-kpi-link:hover { text-decoration-thickness: 2px; }
+.mexa-kpi-link:focus-visible { outline: 2px solid var(--mexa-submit); outline-offset: 2px; border-radius: 3px; }
+.dark .mexa-kpi-link, :root[data-theme="dark"] .mexa-kpi-link { color: #b9b6ff; }
 
 .mexa-card {
   background: var(--mexa-card);
@@ -379,6 +433,9 @@ button.mexa-kpi[aria-pressed="true"] {
   box-shadow: var(--mexa-card-shadow);
   min-width: 0;
 }
+.dark .mexa-card {
+  border: 1px solid #012252;
+}
 
 .mexa-card-title {
       font-size: 0.9rem;
@@ -386,8 +443,9 @@ button.mexa-kpi[aria-pressed="true"] {
     letter-spacing: 0.01em;
     color: var(--mexa-ink);
     text-align: center;
-    // margin-bottom: 22px;
+    margin-bottom:.2rem;
     line-height: 25px;
+    white-space: n;
 }
 
 .mexa-card-title-left { text-align: left; }
@@ -417,6 +475,9 @@ button.mexa-kpi[aria-pressed="true"] {
   margin-bottom: .6rem;
 }
 .mexa-card-head .mexa-card-title { margin: 0; }
+/* A head with tabs: the switch drops under them when the card is narrow. */
+.mexa-card-head-wrap { flex-wrap: wrap; row-gap: .35rem; }
+.mexa-card-head-start { display: inline-flex; align-items: center; gap: .15rem; min-width: 0; max-width: 100%; }
 
 .mexa-seg {
   display: inline-flex; flex: none; border: 1px solid var(--mexa-rule);
@@ -427,9 +488,52 @@ button.mexa-kpi[aria-pressed="true"] {
   color: var(--mexa-ink-3); padding: .2rem .6rem; border-radius: 999px; cursor: pointer;
   white-space: nowrap;
 }
-.mexa-seg button[aria-pressed="true"] { background: var(--mexa-card); color: var(--mexa-submit); box-shadow: 0 1px 2px rgba(17,20,45,.08); }
+.mexa-seg button[aria-pressed="true"] { background: #283278; color: #fff; box-shadow: 0 1px 2px rgba(17,20,45,.08); }
 .dark .mexa-seg button[aria-pressed="true"] { color: #b9b6ff; }
 .mexa-seg button:focus-visible { outline: 2px solid var(--mexa-submit); outline-offset: 1px; }
+.mexa-seg button { transition: background .2s ease, color .2s ease, box-shadow .2s ease; }
+
+/* Tabs inside a card: which measure the card shows (Operator Score |
+   Rejection Rate | Downtime Contribution). Underlined, so they read as the
+   card's title and never as a second Top 5 / Bottom 5 switch; the bar
+   under the chosen one slides in to say what changed. */
+.mexa-cardtabs {
+  display: flex; align-items: flex-end; gap: .15rem; min-width: 0;
+  overflow-x: auto; scrollbar-width: none; margin: -.2rem 0 0 -.35rem;
+}
+.mexa-cardtabs::-webkit-scrollbar { display: none; }
+.mexa-cardtab {
+  position: relative; flex: none; padding: .4rem .55rem .55rem; border: 0; border-radius: 8px 8px 0 0;
+  background: none; font: inherit; font-size: .9rem; font-weight: 650; letter-spacing: .01em;
+  color: var(--mexa-ink-3); white-space: nowrap; cursor: pointer;
+  transition: color .2s ease, background .2s ease;
+}
+.mexa-cardtab::after {
+  content: ''; position: absolute; left: .55rem; right: .55rem; bottom: 0; height: 3px; border-radius: 3px;
+  background: var(--mexa-submit); transform: scaleX(0); transition: transform .25s ease;
+}
+.mexa-cardtab:hover { color: var(--mexa-ink); background: var(--mexa-row-alt); }
+.mexa-cardtab[aria-selected="true"] { color: var(--mexa-ink); }
+.mexa-cardtab[aria-selected="true"]::after { transform: scaleX(1); }
+.mexa-cardtab:focus-visible { outline: 2px solid var(--mexa-submit); outline-offset: -2px; }
+.dark .mexa-cardtab::after, :root[data-theme="dark"] .mexa-cardtab::after { background: #b9b6ff; }
+@media (pointer: coarse) { .mexa-cardtab { min-height: 44px; } }
+/* A phone shows the short name ("Score"); the tab is still named in full. */
+.mexa-cardtab-short { display: none; }
+@media (max-width: 480px) {
+  .mexa-cardtab-long { display: none; }
+  .mexa-cardtab-short { display: inline; }
+}
+
+/* Content that a switch replaced eases in, so the eye sees it changed.
+   Opacity and a 4px rise only: no layout work, nothing while it rests. */
+.mexa-swap { animation: mexa-swap-in .22s ease-out both; }
+@keyframes mexa-swap-in { from { opacity: 0; transform: translateY(4px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .mexa-seg button, .mexa-cardtab, .mexa-cardtab::after { transition: none; }
+  .mexa-swap { animation: none; }
+}
 
 /* ── Table ────────────────────────────────────────────────── */
 
@@ -445,12 +549,13 @@ button.mexa-kpi[aria-pressed="true"] {
 .mexa-sort-arrow { font-size: .7rem; color: #c7c1ff; }
 .mexa-sort[aria-current="true"] .mexa-sort-arrow { color: var(--mexa-submit); }
 
-.mexa-empty { text-align: center; padding: 2.5rem 1rem; color: var(--mexa-ink-3); }
+.mexa-empty { text-align: center; padding: 1.5rem 1rem; color: var(--mexa-ink-3); display: flex;
+  flex-direction: column; height: 100%;}
 
 .mexa-search {
   border: 1px solid var(--mexa-rule);
   border-radius: 10px;
-  padding: .2rem .85rem;
+  padding: .5rem .85rem;
   font: inherit;
   font-size: .9rem;
   background: var(--mexa-card);
@@ -466,12 +571,12 @@ button.mexa-kpi[aria-pressed="true"] {
 
 .mexa-pager {
   display: flex; flex-wrap: wrap; align-items: center; gap: .75rem;
-  justify-content: space-between; padding-top: .3rem;
+  justify-content: space-between; padding: .8rem;
   font-size: .84rem; color: var(--mexa-ink-3);
 }
 .mexa-pagebtn {
   /* #68758D, not the lighter #98A2B3: white text needs 4.5:1 (it was 2.6:1) */
-  background: #68758D; border: 0; font: inherit; font-size: .86rem; font-weight: 500;
+  background: #3b4893; border: 0; font: inherit; font-size: .86rem; font-weight: 500;
   color:#fff; cursor: pointer; padding: .1rem .6rem; border-radius: 7px;
 }
 .mexa-pagebtn:hover:not(:disabled) { background: #4F5A6E; }
@@ -643,8 +748,14 @@ a.mexa-pill { text-decoration: none; }
 }
 .mexa-oeecard-head {
   display: flex; align-items: center; justify-content: space-between; gap: .5rem;
+      padding: 15px;
+    margin: -13px -15px;
+    background: #fff;
+        border-top-left-radius: 16px;
+    border-top-right-radius: 16px;
+    border-bottom: 1px solid #ccc;
 }
-.mexa-oeecard-name { font-size: .98rem; font-weight: 700; color: var(--mexa-ink); }
+.mexa-oeecard-name { font-size: .98rem; font-weight: 700; color: #000; }
 .mexa-oeecard-grade {
   display: inline-flex; align-items: center; gap: .35rem;
   font-size: .72rem; font-weight: 600; color: var(--mexa-ink-3);
@@ -653,7 +764,7 @@ a.mexa-pill { text-decoration: none; }
   content: ''; width: .5rem; height: .5rem; border-radius: 50%;
   background: var(--band, var(--mexa-navy));
 }
-.mexa-oeecard-body { display: flex; align-items: center; gap: .75rem; }
+.mexa-oeecard-body { display: flex; align-items: center; gap: .75rem; margin-top: 15px;}
 .mexa-oeecard-metrics {
   flex: 1; display: grid; gap: .25rem; font-size: .82rem; font-weight: 600;
   color: var(--mexa-ink-2);
@@ -667,11 +778,11 @@ a.mexa-pill { text-decoration: none; }
    and the tiles agree. */
 .mexa-grade-excellent { --band: #15803d; --band-ink: #11652f; }
 .mexa-grade-good      { --band: #2f2d8f; --band-ink: #2f2d8f; }
-.mexa-grade-avg       { --band: #b45309; --band-ink: #8a3f06; }
-.mexa-grade-poor      { --band: #c32b3f; --band-ink: #a11f31; }
-.mexa-grade-unknown   { --band: #64748b; --band-ink: #475467; }
+.mexa-grade-avg       { --band: #d68903; --band-ink: #d68903; }
+.mexa-grade-poor      { --band: #af3647; --band-ink: #a11f31; }
+.mexa-grade-unknown   { --band: #626d7c; --band-ink: #475467; }
 .mexa-grade-excellent, .mexa-grade-good, .mexa-grade-avg, .mexa-grade-poor, .mexa-grade-unknown {
-  --band-soft: color-mix(in srgb, var(--band) 8%, var(--mexa-card));
+  --band-soft: color-mix(in srgb, var(--band) 90%, var(--mexa-card));
 }
 :root[data-theme="dark"], .dark {
   .mexa-grade-excellent { --band: #22a55a; --band-ink: #7fdca3; }
@@ -680,7 +791,7 @@ a.mexa-pill { text-decoration: none; }
   .mexa-grade-poor      { --band: #e05266; --band-ink: #ffa9b4; }
   .mexa-grade-unknown   { --band: #8391a7; --band-ink: #c3cad6; }
   .mexa-grade-excellent, .mexa-grade-good, .mexa-grade-avg, .mexa-grade-poor, .mexa-grade-unknown {
-    --band-soft: color-mix(in srgb, var(--band) 14%, var(--mexa-card));
+    --band-soft: color-mix(in srgb, var(--band) 100%, var(--mexa-card));
   }
 }
 
@@ -692,34 +803,38 @@ a.mexa-pill { text-decoration: none; }
    normal ink, and Availability / Performance / Quality are bars in the
    colours the KPI row and the trend use for them. */
 .mexa-oeecard.mexa-oeecard-tint {
-  background: var(--band-soft);
-  border: 1px solid color-mix(in srgb, var(--band) 24%, transparent);
+  background: #fff;
+  border: 1px solid color-mix(in srgb, var(--band) 60%, transparent);
   gap: .6rem;
 }
 .mexa-oeecard-status {
   display: inline-flex; align-items: center; gap: .3rem;
-  font-size: .72rem; font-weight: 600; color: var(--mexa-ink-2); white-space: nowrap;
+  font-size: .72rem; font-weight: 600; color: #2e2e2e; white-space: nowrap;
+  background: #fff;
+  border-radius: 50px;
+  padding: 2px 10px;
 }
 .mexa-oeecard-status::before {
   content: ''; width: .5rem; height: .5rem; border-radius: 50%;
   background: var(--dot, #94a3b8);
 }
 .mexa-oeecard-tint .mexa-oeering { width: 4.2rem; height: 4.2rem; }
-.mexa-oeecard-tint .mexa-oeering::after { background: var(--band-soft); }
+.mexa-oeecard-tint .mexa-oeering::after { background: #fff; }
 .mexa-oeecard-foot {
-  display: flex; align-items: center; justify-content: space-between; gap: .5rem;
-  font-size: .75rem; font-weight: 700; color: var(--band-ink);
+  display: flex; align-items: center; justify-content: space-between; 
+  font-size: .75rem; font-weight: 700; color: #fff; border-radius: 7px;
+    padding: 10px; background: var(--band-ink); flex-direction: column;
 }
-.mexa-oeecard-foot small { font-weight: 600; color: var(--mexa-ink-3); }
+.mexa-oeecard-foot small { font-weight: 400; color: #ffffff; }
 
 /* Availability / Performance / Quality as bars: a label and value over a
    thin track. The value is printed, so the bar only reinforces it. */
-.mexa-apq { flex: 1; display: grid; gap: .4rem; min-width: 0; }
+.mexa-apq { flex: 1; display: grid; gap: .1rem; min-width: 0; }
 .mexa-apq-row {
   display: grid; grid-template-columns: 1fr auto; gap: .15rem .5rem;
-  font-size: .76rem; font-weight: 600; color: var(--mexa-ink-2);
+  font-size: .76rem; font-weight: 400; color: #000;
 }
-.mexa-apq-row .num { color: var(--mexa-ink); font-variant-numeric: tabular-nums; }
+.mexa-apq-row .num { color: #000; font-variant-numeric: tabular-nums; }
 .mexa-apq-bar {
   grid-column: 1 / -1; height: 5px; border-radius: 99px; overflow: hidden;
   background: color-mix(in srgb, var(--mexa-ink-3) 18%, transparent);
@@ -764,9 +879,9 @@ a.mexa-pill { text-decoration: none; }
    tick at the target where there is one. */
 .mexa-kpi-track {
   position: relative; height: 5px; border-radius: 99px; margin-top: .55rem;
-  background: color-mix(in srgb, var(--mexa-ink-3) 18%, transparent);
+  background: color-mix(in srgb, #fff 18%, transparent);
 }
-.mexa-kpi-track > i { display: block; height: 100%; width: var(--v, 0%); border-radius: inherit; background: var(--c, var(--mexa-navy)); }
+.mexa-kpi-track > i { display: block; height: 100%; width: var(--v, 0%); border-radius: inherit; background: #fff }
 .mexa-kpi-track > b {
   position: absolute; top: -3px; bottom: -3px; left: var(--t); width: 2px;
   background: var(--mexa-ink); border-radius: 1px;
@@ -801,8 +916,9 @@ a.mexa-pill { text-decoration: none; }
 .mexa-keylist .mexa-key-swatch {
   flex: none; width: .4rem; align-self: stretch; min-height: 2.1rem;
   border-radius: 999px; background: var(--swatch, var(--mexa-navy));
+  
 }
-.mexa-keylist .mexa-key-label { font-size: .88rem; font-weight: 700; color: var(--mexa-ink); }
+.mexa-keylist .mexa-key-label { font-size: .88rem; font-weight: 700; color: var(--mexa-ink); white-space: nowrap;}
 .mexa-keylist .mexa-key-value { display: block; font-size: .84rem; color: var(--mexa-ink-2); font-weight: 600; }
 
 .mexa-donutrow {
@@ -821,7 +937,11 @@ a.mexa-pill { text-decoration: none; }
 .mexa-oeering {
   flex: none; width: 4.6rem; height: 4.6rem; border-radius: 50%;
   display: grid; place-items: center;
-  background: conic-gradient(var(--band, var(--mexa-navy)) var(--pct, 0%), var(--mexa-rule) 0);
+  background: conic-gradient(
+    var(--band) 0 var(--pct),
+    var(--mexa-rule) var(--pct) 100%
+  );
+  
   position: relative;
 }
 
@@ -834,11 +954,11 @@ a.mexa-pill { text-decoration: none; }
 }
 .mexa-oeering-pct {
   display: block; font-size: .8rem; font-weight: 700;
-  color: var(--mexa-ink); font-variant-numeric: tabular-nums;
+  color: var(--mexa-black); font-variant-numeric: tabular-nums;
 }
 .mexa-oeering-cap {
   display: block; font-size: .6rem; letter-spacing: .06em;
-  color: var(--mexa-ink-3);
+  color: var(--mexa-black);
 }
 
 .mexa-bandlegend {
@@ -850,6 +970,8 @@ a.mexa-pill { text-decoration: none; }
   width: .62rem; height: .62rem; border-radius: 50%; background: var(--dot); flex: none;
 }
 
+/* A machine whose OEE cannot be computed at all — a missing cycle time,
+   not a bad score. Grey says "no reading", never "failing". */
 .mexa-grade-unknown { --band: #94a3b8; }
 
 .mexa-axisrow {
@@ -970,44 +1092,156 @@ a.mexa-pill { text-decoration: none; }
 .mexa-kpi {
     border: 0;
     border-radius: 16px;
-    padding: 0.5rem 1rem;
+    padding: 0.5rem .5rem;
     box-shadow: var(--mexa-card-shadow) 0 10px 28px rgba(18, 14, 64, .18), 0 1px 3px rgba(18, 14, 64, .08);
     min-width: 0;
     color: #202652;
     background: #fff;
 }
 
-.mexa-kpi-icon.green{
-  background: #22c55e!important;
+.mexa-kpi-icon{
+  background: rgba(255, 255, 255, .1)!important;
+  
 }
-.mexa-kpi-icon.yellow{
-  background: #F59E0B!important;
+// .mexa-kpi.green{
+//   background:linear-gradient(to right, #00645a, #009688)!important;
+//   color: #fff;
+// }
+// .mexa-kpi.yellow{
+//   background:linear-gradient(to right, #b47405, #F59E0B)!important;
+//   color: #fff;
+// }
+
+// .mexa-kpi.navy{
+//   background:linear-gradient(to right, #273dca, #4b62ff)!important;
+//   color: #fff;
+// }
+// .mexa-kpi.sky{
+//   background: linear-gradient(to right, #046896, #0EA5E9)!important;
+//   color: #fff;
+// }
+// .mexa-kpi.purple{
+//   background:linear-gradient(to right, #7a4897, #9365B0)!important;
+//   color: #fff;
+// }
+// .mexa-kpi.blue{
+//   background:linear-gradient(to right, #645ccf, #857cff)!important;
+//   color: #fff;
+// }
+// .mexa-kpi.red{
+//   background:linear-gradient(to right, #ad3c33, #d74e44)!important;
+//   color: #fff;
+// }
+// .mexa-kpi.grey{
+//   background:linear-gradient(to right, #505663, #6b7280)!important;
+//   color: #fff;
+// }
+
+.mexa-kpi.green{
+  background:#009688!important;
+  color: #fff;
 }
-.mexa-kpi-icon.navy{
-  background: #384BCA!important;
+.mexa-kpi.yellow{
+  background:#b47405!important;
+  color: #fff;
 }
-.mexa-kpi-icon.sky{
-  background: #0EA5E9!important;
+
+.mexa-kpi.navy{
+  background: #4b62ff!important;
+  color: #fff;
 }
-.mexa-kpi-icon.purple{
-  background: #9365B0!important;
+.mexa-kpi.sky{
+  background:#0EA5E9!important;
+  color: #fff;
 }
-.mexa-kpi-icon.blue{
-  background: #4B6CB7!important;
+.mexa-kpi.purple{
+  background:#9365B0!important;
+  color: #fff;
 }
-.mexa-kpi-icon.red{
-  background: #EF4136!important;
+.mexa-kpi.blue{
+  background :#857cff !important;
+  color: #fff;
 }
-.mexa-kpi-icon.grey{
-  background: #6b7280!important;
+.mexa-kpi.red{
+  background: #d74e44!important;
+  color: #fff;
+}
+.mexa-kpi.grey{
+  background:#ad4972 !important;
+  color: #fff;
+}
+.dark{
+
+.mexa-kpi.green{
+  background:#005871!important;
+  color: #fff;
+}
+.mexa-kpi.yellow{
+  background:#944F0B!important;
+  color: #fff;
+}
+
+.mexa-kpi.navy{
+  background: #0343A5!important;
+  color: #fff;
+}
+.mexa-kpi.sky{
+  background:#006EA7!important;
+  color: #fff;
+}
+.mexa-kpi.purple{
+  background:#3F399A!important;
+  color: #fff;
+}
+.mexa-kpi.blue{
+  background :#112F9E !important;
+  color: #fff;
+}
+.mexa-kpi.red{
+  background: #a53b33!important;
+  color: #fff;
+}
+.mexa-kpi.grey{
+  background:#ad4972 !important;
+  color: #fff;
+}
 }
 
 
-.dark .mexa-kpi-icon,
-:root[data-theme="dark"] .mexa-kpi-icon {
-  background: rgba(255, 255, 255, .07) !important;
-  color: var(--mexa-ink-2);
+
+
+
+.mexa-kpi-icon.green .mat-icon{
+  color: #fff!important;
 }
+.mexa-kpi-icon.yellow .mat-icon{
+  color: #fff!important;
+}
+.mexa-kpi-icon.navy .mat-icon{
+  color: #fff!important;
+}
+.mexa-kpi-icon.sky .mat-icon{
+  color: #fff!important;
+}
+.mexa-kpi-icon.purple .mat-icon{
+  color: #fff!important;
+}
+.mexa-kpi-icon.blue .mat-icon{
+  color: #fff!important;
+}
+.mexa-kpi-icon.red .mat-icon{
+  color: #fff!important;
+}
+.mexa-kpi-icon.grey .mat-icon{
+  color: #fff!important;
+}
+
+
+// .dark .mexa-kpi-icon,
+// :root[data-theme="dark"] .mexa-kpi-icon {
+//   background: rgba(255, 255, 255, .07) !important;
+//   color: var(--mexa-ink-2);
+// }
 
 .mexa-readout { display: grid; gap: .55rem; margin: 0; }
 .mexa-readout > div {
@@ -1106,3 +1340,13 @@ a.mexa-pill { text-decoration: none; }
 //     padding:0 !important
 //   }
 // }
+.dark .mexa-kpi{
+    color: #ffffff;
+    background:#111;
+}
+.chart_container {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 20px;
+    margin-top: 20px;
+}

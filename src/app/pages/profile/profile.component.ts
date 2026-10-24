@@ -1,35 +1,25 @@
 import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
-import { LucideAngularModule, User, Lock, ShieldCheck } from 'lucide-angular';
+import { ToastService } from '../../core/services/toast.service';
 
 /**
  * Every authenticated user's own account page.
- *
- * Before this existed there was no page here at all: the user-menu dropdown
- * held a name, an email and Sign Out. A MANAGER, SUPERVISOR or OPERATOR had
- * no way to see their own profile, correct their email, or change their own
- * password — GET/PUT /api/users/:id is ADMIN-tier only.
+ * Profile details are read-only and managed through administration.
+ * Users can change their password in a separate dialog.
  */
 @Component({
   selector: 'app-profile',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, LucideAngularModule],
+  imports: [CommonModule, FormsModule],
   templateUrl: './profile.component.html',
   styles: [`
-    .prof-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); align-items: start; }
-    .prof-stack { display: grid; gap: 1rem; }
-    .prof-grid .mexa-card + .mexa-card, .prof-stack .mexa-card + .mexa-card { margin-top: 0; }
-    .prof-dl { display: grid; gap: 1rem 1.5rem; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); margin: 0; font-size: .9rem; }
+    .prof-dl { display: grid; gap: 1rem 1.5rem; grid-template-columns: repeat(2, minmax(12rem, 1fr)); margin: 0; font-size: .9rem; }
     .prof-dl dt { color: var(--mexa-ink-3); font-size: .8rem; }
     .prof-dl dd { margin: .15rem 0 0; color: var(--mexa-ink); font-weight: 600; overflow-wrap: anywhere; }
-    .prof-form { display: grid; gap: .9rem; max-width: 26rem; }
-    .prof-form > .ui-btn, .prof-form > .ui-btn-row { justify-self: start; }
-    .prof-hint { margin: -.4rem 0 .9rem; }
-    .prof-ok { color: #15803d; font-size: .85rem; margin: .5rem 0 0; }
-    :host-context(.dark) .prof-ok { color: #6fdba0; }
+    .prof-help { margin: 1.5rem 0 0; color: var(--mexa-ink-3); font-size: .85rem; line-height: 1.5; }
+    .prof-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; margin-top: 1rem; }
     .prof-retry { margin-top: .75rem; }
   `]
 })
@@ -38,21 +28,14 @@ export class ProfileComponent implements OnInit {
   loading = true;
   errorMsg = '';
   profile: any = null;
-  activeTab: 'account' | 'password' | 'security' = 'account';
-  /* ── edit profile ── */
-  editing = false;
-  form = { email: '', mobile: '' };
-  saving = false;
-  saveNote = '';
-  saveErr = '';
 
   /* ── change password ── */
+  showPassword = false;
   pwForm = { current_password: '', new_password: '', confirm_password: '' };
   changingPw = false;
-  pwNote = '';
   pwErr = '';
 
-  constructor(private auth: AuthService, private cdr: ChangeDetectorRef) {}
+  constructor(private auth: AuthService, private toast: ToastService, private cdr: ChangeDetectorRef) {}
 
   ngOnInit(): void { this.load(); }
 
@@ -63,7 +46,6 @@ export class ProfileComponent implements OnInit {
     this.auth.getMyProfile().subscribe({
       next: (res: any) => {
         this.profile = res.data;
-        this.form = { email: this.profile.email || '', mobile: this.profile.mobile || '' };
         this.loading = false;
         this.cdr.markForCheck();
       },
@@ -75,46 +57,26 @@ export class ProfileComponent implements OnInit {
     });
   }
 
-  startEdit(): void {
-    this.editing = true;
-    this.saveNote = '';
-    this.saveErr = '';
-    this.form = { email: this.profile.email || '', mobile: this.profile.mobile || '' };
+  openPassword(): void {
+    this.pwForm = { current_password: '', new_password: '', confirm_password: '' };
+    this.pwErr = '';
+    this.showPassword = true;
   }
 
-  cancelEdit(): void {
-    this.editing = false;
-    this.saveErr = '';
-  }
-
-  saveProfile(): void {
-    if (this.saving) return;
-    this.saving = true;
-    this.saveErr = '';
-    this.saveNote = '';
-    this.cdr.markForCheck();
-
-    this.auth.updateMyProfile({ email: this.form.email.trim(), mobile: this.form.mobile.trim() }).subscribe({
-      next: (res: any) => {
-        this.saving = false;
-        this.editing = false;
-        this.saveNote = 'Profile updated.';
-        this.profile = { ...this.profile, ...res.data };
-        this.cdr.markForCheck();
-      },
-      error: (err: any) => {
-        this.saving = false;
-        this.saveErr = err?.error?.message || 'Could not save. Try again.';
-        this.cdr.markForCheck();
-      }
-    });
+  closePassword(): void {
+    this.showPassword = false;
+    this.pwForm = { current_password: '', new_password: '', confirm_password: '' };
+    this.pwErr = '';
   }
 
   changePassword(): void {
     if (this.changingPw) return;
     this.pwErr = '';
-    this.pwNote = '';
 
+    if (!this.pwForm.current_password || !this.pwForm.new_password) {
+      this.pwErr = 'Enter your current password and a new one.';
+      return;
+    }
     if (this.pwForm.new_password !== this.pwForm.confirm_password) {
       this.pwErr = 'New password and confirmation do not match.';
       return;
@@ -130,8 +92,8 @@ export class ProfileComponent implements OnInit {
     this.auth.changeMyPassword(this.pwForm.current_password, this.pwForm.new_password).subscribe({
       next: () => {
         this.changingPw = false;
-        this.pwNote = 'Password changed.';
-        this.pwForm = { current_password: '', new_password: '', confirm_password: '' };
+        this.closePassword();
+        this.toast.success('Password changed');
         this.cdr.markForCheck();
       },
       error: (err: any) => {

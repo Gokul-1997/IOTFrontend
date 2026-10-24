@@ -4,8 +4,9 @@
   <div class="bg-top-bar flex-wrap">
     <div class="toolbar-left">
       <div class="page-title">
-        <mat-icon class="title-icon">category</mat-icon>
-        <div>
+
+        <div class="titlebar w-fit flex items-center gap-2 text-white">
+        <span class="material-icons" aria-hidden="true">linear_scale</span>
           <h1>Production Lines</h1>
         </div>
         <span class="subtitle">{{ rows.length }} line{{ rows.length !== 1 ? 's' : '' }} total</span>
@@ -57,14 +58,14 @@
         <!-- Name -->
         <ng-container matColumnDef="name">
           <th mat-header-cell *matHeaderCellDef class="thead-custm">Line Name</th>
-          <td mat-cell *matCellDef="let r">{{ r.name }}</td>
+          <td mat-cell *matCellDef="let r" class="strong">{{ r.name }}</td>
         </ng-container>
 
         <!-- Status -->
         <ng-container matColumnDef="is_active">
           <th mat-header-cell *matHeaderCellDef class="thead-custm">Status</th>
           <td mat-cell *matCellDef="let r">
-            <span class="badge" [class.badge-active]="r.is_active" [class.badge-inactive]="!r.is_active">
+            <span class="mexa-badge" [class.mexa-badge-good]="r.is_active" [class.mexa-badge-neutral]="!r.is_active">
               {{ r.is_active ? 'Active' : 'Inactive' }}
             </span>
           </td>

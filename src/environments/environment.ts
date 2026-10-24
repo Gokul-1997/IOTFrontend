@@ -2,12 +2,12 @@ import { deploymentConfig } from './runtime-config';
 
 export const environment = {
   production: false,
-  // apiUrl: 'http://localhost:8000/api',
-  // frontendUrl: 'http://localhost:4200',
-  // socketUrl: 'http://localhost:8000'
+  // The development proxy keeps local sessions away from deployed services.
+  // Production builds use environment.prod.ts; public/config.js can still
+  // point a build at other hosts.
   ...deploymentConfig({
-    apiUrl: 'https://stmapi.stmcnc.com/api',
-    frontendUrl: 'https://stmmexa.stmcnc.com',
-    socketUrl: 'https://stmapi.stmcnc.com'
+    apiUrl: '/api',
+    frontendUrl: 'http://localhost:4200',
+    socketUrl: ''
   })
 };

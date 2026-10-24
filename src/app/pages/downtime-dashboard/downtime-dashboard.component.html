@@ -8,11 +8,13 @@
 <!-- ══════════ TITLE BAR ══════════ -->
 <form class="mexa-titlebar" (ngSubmit)="submit()" appAutoApply (autoApply)="submit()">
   <div class="flex gap-2">
-  <h1 class="mexa-title">Downtime Reason Analysis</h1>
-  <p class="mexa-updated" *ngIf="updatedAt || loading">
+    <div class="titlebar w-fit flex items-center gap-2 text-white">
+        <span class="material-icons" aria-hidden="true">timer_off</span>
+  <h1 class="mexa-title">Downtime Reason Analysis</h1></div>
+  <!-- <p class="mexa-updated" *ngIf="updatedAt || loading">
   <mat-icon class="!w-4 !h-4 !text-base" [class.mexa-spin]="loading" aria-hidden="true">refresh</mat-icon>
-  {{ loading ? 'Updating…' : 'Updated ' + updatedAt }}
-</p>
+  
+</p> -->
 </div>
   <div class="mexa-filters" appFilterPanel>
     <span class="mexa-filter-set">
@@ -40,102 +42,143 @@
   </div>
 </form>
 
+
+<div class="last-updated-vertical">
+  <svg
+    class="refresh-icon"
+    xmlns="http://www.w3.org/2000/svg"
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M20 7v5h-5"></path>
+    <path d="M4 17v-5h5"></path>
+    <path d="M5.6 9a7 7 0 0 1 11.9-3.5L20 12"></path>
+    <path d="M18.4 15a7 7 0 0 1-11.9 3.5L4 12"></path>
+  </svg>
+
+  <!-- <span class="updated-label">LAST UPDATED</span> -->
+  <span class="updated-time">{{ loading ? 'Updating…' : 'Updated ' + updatedAt }}</span>
+</div>
 <!-- ══════════ STATES ══════════ -->
 <p *ngIf="errorMsg" class="mexa-note mexa-note-bad" role="alert">{{ errorMsg }}</p>
 <!-- First load: placeholders shaped like the cards that are coming, so
      the page does not jump when the data lands. No values are shown —
      a placeholder reading would be a claim about a machine. -->
-<ng-container *ngIf="loading && !data">
+<ng-container *ngIf="loading && !views.has('kpis')">
   <app-skeleton kind="kpis" [count]="6" label="Loading dashboard"></app-skeleton>
-  <div class="mexa-grid lg:grid-cols-2">
-    <section class="mexa-card"><app-skeleton kind="chart"></app-skeleton></section>
-    <section class="mexa-card"><app-skeleton kind="chart"></app-skeleton></section>
-    <section class="mexa-card"><app-skeleton kind="chart"></app-skeleton></section>
-    <section class="mexa-card"><app-skeleton kind="chart"></app-skeleton></section>
-  </div>
 </ng-container>
 
-<ng-container *ngIf="data">
+<ng-container *ngIf="views.has('kpis')">
 
   <!-- Telemetry shows idle time but nobody entered a reason: a setup gap,
        not an empty filter result, and worth saying in words. -->
-  <p *ngIf="hasNoReasons" class="mexa-note mexa-note-warn">
-    <strong>No downtime reasons have been entered.</strong>
-    The machines reported {{ hours(data.kpis.idle_seconds) }} of idle time in this period, but no
-    operator recorded why. The Pareto below stays empty until reasons are entered.
-  </p>
+  <!-- the gap, its size, and where to close it -->
+  <div *ngIf="hasNoReasons" class="mexa-note mexa-note-warn">
+    <marquee>
+    <span>
+    <strong>No downtime reasons entered</strong> — {{ hours(data.kpis.idle_seconds) }} idle with no reason recorded.
+    <a *ngIf="canRecordReasons" routerLink="/downtime" class="mexa-kpi-link">Record reasons</a>
+    </span>
+    </marquee>
+  </div>
 
-  <!-- ══════════ KPI TILES ══════════ -->
+  <!-- ══════════ KPI TILES ══════════
+       Each tile opens Downtime Details: the declared downtime and its events
+       at the event list; the measured times at the reason summary. -->
   <div class="mexa-kpis">
-    <div class="mexa-kpi">
+    <div class="mexa-kpi red mexa-kpi-drill">
       <div class="mexa-kpi-head">
-        <span class="mexa-kpi-label">Total<br>Downtime <app-metric-help topic="declared_downtime"></app-metric-help></span>
-        <span class="mexa-kpi-icon red" style="background:#dc2626" aria-hidden="true">
+        <span class="mexa-kpi-label">Total Downtime <app-metric-help topic="declared_downtime"></app-metric-help></span>
+        <span class="mexa-kpi-icon red"  aria-hidden="true">
           <mat-icon>timer_off</mat-icon>
         </span>
       </div>
-      <p class="mexa-kpi-value">{{ hours(data.kpis.total_downtime_seconds) }}</p>
+      <p class="mexa-kpi-value"><button type="button" class="mexa-kpi-open" (click)="openEvents('')" aria-labelledby="dtk1-name dtk1-value dtk1-act"><span id="dtk1-value">{{ hours(data.kpis.total_downtime_seconds) }}</span></button></p><span hidden id="dtk1-name">Total downtime:</span><span hidden id="dtk1-act">show the downtime events</span>
       <p class="mexa-kpi-sub">{{ data.kpis.open_events }} still open</p>
     </div>
 
-    <div class="mexa-kpi">
+    <div class="mexa-kpi green mexa-kpi-drill">
       <div class="mexa-kpi-head">
         <span class="mexa-kpi-label">Availability <app-metric-help topic="onoff_availability"></app-metric-help></span>
-        <span class="mexa-kpi-icon green" style="background:#22c55e" aria-hidden="true">
+        <span class="mexa-kpi-icon green"  aria-hidden="true">
           <mat-icon>check_circle</mat-icon>
         </span>
       </div>
-      <p class="mexa-kpi-value">{{ pct(data.kpis.availability_pct) }}</p>
+      <p class="mexa-kpi-value"><button type="button" class="mexa-kpi-open" (click)="openReasons('')" aria-labelledby="dtk2-name dtk2-value dtk2-act"><span id="dtk2-value">{{ pct(data.kpis.availability_pct) }}</span></button></p><span hidden id="dtk2-name">Availability:</span><span hidden id="dtk2-act">show the downtime tables</span>
       <p class="mexa-kpi-sub">Run time ÷ switched-on time</p>
     </div>
 
-    <div class="mexa-kpi">
+    <div class="mexa-kpi sky mexa-kpi-drill">
       <div class="mexa-kpi-head">
-        <span class="mexa-kpi-label">Downtime<br>Events <app-metric-help topic="downtime_reasons"></app-metric-help></span>
-        <span class="mexa-kpi-icon sky" style="background:#3b9ae1" aria-hidden="true">
+        <span class="mexa-kpi-label">Downtime Events <app-metric-help topic="downtime_reasons"></app-metric-help></span>
+        <span class="mexa-kpi-icon sky"  aria-hidden="true">
           <mat-icon>report</mat-icon>
         </span>
       </div>
-      <p class="mexa-kpi-value">{{ data.kpis.downtime_events }}</p>
+      <p class="mexa-kpi-value"><button type="button" class="mexa-kpi-open" (click)="openEvents('')" aria-labelledby="dtk3-name dtk3-value dtk3-act"><span id="dtk3-value">{{ data.kpis.downtime_events }}</span></button></p><span hidden id="dtk3-name">Downtime events:</span><span hidden id="dtk3-act">show them</span>
       <p class="mexa-kpi-sub">{{ pct(data.kpis.reason_coverage_pct) }} have a reason</p>
     </div>
 
-    <div class="mexa-kpi">
+    <div class="mexa-kpi purple mexa-kpi-drill">
       <div class="mexa-kpi-head">
-        <span class="mexa-kpi-label">Running<br>Time <app-metric-help topic="run_time"></app-metric-help></span>
-        <span class="mexa-kpi-icon purple" style="background:#2f2d8f" aria-hidden="true">
+        <span class="mexa-kpi-label">Running Time <app-metric-help topic="run_time"></app-metric-help></span>
+        <span class="mexa-kpi-icon purple"  aria-hidden="true">
           <mat-icon>play_circle</mat-icon>
         </span>
       </div>
-      <p class="mexa-kpi-value">{{ hours(data.kpis.run_seconds) }}</p>
+      <p class="mexa-kpi-value"><button type="button" class="mexa-kpi-open" (click)="openReasons('')" aria-labelledby="dtk4-name dtk4-value dtk4-act"><span id="dtk4-value">{{ hours(data.kpis.run_seconds) }}</span></button></p><span hidden id="dtk4-name">Running time:</span><span hidden id="dtk4-act">show the downtime tables</span>
     </div>
 
-    <div class="mexa-kpi">
+    <div class="mexa-kpi yellow mexa-kpi-drill">
       <div class="mexa-kpi-head">
-        <span class="mexa-kpi-label">Idle<br>Time <app-metric-help topic="idle_time"></app-metric-help></span>
-        <span class="mexa-kpi-icon yellow" style="background:#b45309" aria-hidden="true">
+        <span class="mexa-kpi-label">Idle Time <app-metric-help topic="idle_time"></app-metric-help></span>
+        <span class="mexa-kpi-icon yellow"  aria-hidden="true">
           <mat-icon>pause_circle</mat-icon>
         </span>
       </div>
-      <p class="mexa-kpi-value">{{ hours(data.kpis.idle_seconds) }}</p>
+      <p class="mexa-kpi-value"><button type="button" class="mexa-kpi-open" (click)="openReasons('')" aria-labelledby="dtk5-name dtk5-value dtk5-act"><span id="dtk5-value">{{ hours(data.kpis.idle_seconds) }}</span></button></p><span hidden id="dtk5-name">Idle time:</span><span hidden id="dtk5-act">show the downtime tables</span>
       <p class="mexa-kpi-sub">{{ hours(data.kpis.unaccounted_seconds) }} unaccounted</p>
+      <p class="mexa-kpi-sub mexa-kpi-cost" *ngIf="idleCostLine" [title]="costHint">{{ idleCostLine }}</p>
     </div>
 
-    <div class="mexa-kpi">
+    <div class="mexa-kpi blue mexa-kpi-drill">
       <div class="mexa-kpi-head">
-        <span class="mexa-kpi-label">Alarm<br>Time <app-metric-help topic="alarm_time"></app-metric-help></span>
-        <span class="mexa-kpi-icon blue" style="background:#9b7ec8" aria-hidden="true">
+        <span class="mexa-kpi-label">Alarm Time <app-metric-help topic="alarm_time"></app-metric-help></span>
+        <span class="mexa-kpi-icon blue"  aria-hidden="true">
           <mat-icon>error</mat-icon>
         </span>
       </div>
-      <p class="mexa-kpi-value">{{ hours(data.kpis.alarm_seconds) }}</p>
+      <p class="mexa-kpi-value"><button type="button" class="mexa-kpi-open" (click)="openReasons('')" aria-labelledby="dtk6-name dtk6-value dtk6-act"><span id="dtk6-value">{{ hours(data.kpis.alarm_seconds) }}</span></button></p><span hidden id="dtk6-name">Alarm time:</span><span hidden id="dtk6-act">show the downtime tables</span>
+      <p class="mexa-kpi-sub mexa-kpi-cost" *ngIf="alarmCostLine" [title]="costHint">{{ alarmCostLine }}</p>
     </div>
   </div>
 
-  <!-- ══════════ ROW 2 — Pareto + reason summary ══════════ -->
-  <div class="mexa-grid lg:grid-cols-3">
 
-    <section class="mexa-card lg:col-span-2">
+</ng-container>
+
+<!-- ══════════ CHARTS | DOWNTIME DETAILS ══════════
+     The charts and the tables on two tabs, under the tiles. Each tab asks
+     the API for its own part, and only when it is open (shared/dash-view). -->
+<app-dash-view-tabs [tabs]="views.tabs" [active]="views.tab" (activeChange)="setView($event)"
+                    label="Downtime Reason Analysis views"></app-dash-view-tabs>
+
+<div class="ui-tab-content">
+  <div *ngIf="views.tab === 'charts'" id="dashPanel-charts" role="tabpanel" aria-labelledby="dashTab-charts" class="mexa-card">
+  <div *ngIf="loading && !views.has('charts')" class="mexa-grid lg:grid-cols-2">
+    <section class="mexa-card" *ngFor="let i of [1, 2, 3, 4]"><app-skeleton kind="chart" label="Loading the charts"></app-skeleton></section>
+  </div>
+  <ng-container *ngIf="views.has('charts')">
+    <!-- ══════════ ROW 2 — Pareto (its reason summary table is on Downtime Details) ══════════ -->
+  <div class="mexa-grid">
+
+    <section class="mexa-card">
       <h2 class="mexa-card-title mexa-card-title-left">Downtime by Reason (Pareto)</h2>
       <apx-chart *ngIf="paretoSeries.length && data.by_reason.length"
         [series]="paretoSeries" [chart]="paretoChart.chart" [stroke]="paretoChart.stroke"
@@ -143,47 +186,36 @@
         [dataLabels]="paretoChart.dataLabels" [legend]="paretoChart.legend"
         [xaxis]="paretoChart.xaxis" [yaxis]="paretoChart.yaxis" [grid]="paretoChart.grid"
         [tooltip]="paretoChart.tooltip" [noData]="paretoChart.noData"></apx-chart>
-      <p *ngIf="!data.by_reason.length" class="mexa-empty">
-        No downtime reasons recorded for this period.
-      </p>
-    </section>
+      <div *ngIf="!data.by_reason.length" class="mexa-empty">
+        
+        <div class="downtime-empty">
+          <svg class="empty-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle
+            cx="12"
+            cy="12"
+            r="9"
+            stroke="currentColor"
+            stroke-width="2"
+          />
+          <path
+            d="M12 7.5V13"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+          <circle
+            cx="12"
+            cy="16.5"
+            r="1"
+            fill="currentColor"
+          />
+        </svg>
 
-    <section class="mexa-card">
-      <h2 class="mexa-card-title mexa-card-title-left">Downtime By Reason Summary</h2>
-      <div class="mexa-tablewrap" tabindex="0" role="region" aria-label="Table — scroll sideways to see every column">
-        <table class="mexa-table" style="min-width:0">
-          <caption class="sr-only">Downtime reasons, largest first</caption>
-          <thead>
-            <tr>
-              <th scope="col">Downtime Reason</th>
-              <th class="qty" scope="col">Occurrences</th>
-              <th class="qty" scope="col">Total downtime</th>
-              <th scope="col">Contribution</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr *ngFor="let r of data.by_reason">
-              <td class="strong">{{ r.reason }}</td>
-              <td class="num qty">{{ r.events }}</td>
-              <td class="num qty">{{ hours(r.seconds) }}</td>
-              <td>
-                <!-- bar and number together; the bar alone would not be
-                     readable to a screen reader or in greyscale -->
-                <span class="mexa-meter" aria-hidden="true">
-                  <span class="mexa-meter-fill" [style.width.%]="r.share_pct"></span>
-                </span>
-                <span class="num">{{ pct(r.share_pct) }}</span>
-              </td>
-            </tr>
-            <tr *ngIf="!data.by_reason.length">
-              <td colspan="4" class="mexa-empty">Nothing recorded.</td>
-            </tr>
-          </tbody>
-        </table>
+          <p class="empty-title">No downtime reasons recorded for this period.</p>
+        </div>
       </div>
     </section>
   </div>
-
   <!-- ══════════ ROW 3 — shift, status mix, hourly ══════════ -->
   <div class="mexa-grid lg:grid-cols-3">
 
@@ -207,7 +239,35 @@
           </li>
         </ul>
       </div>
-      <ng-template #noShift><p class="mexa-empty">Nothing recorded by shift.</p></ng-template>
+      <ng-template #noShift>
+        <div class="mexa-empty">
+              <div class="downtime-empty">
+          <svg class="empty-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle
+            cx="12"
+            cy="12"
+            r="9"
+            stroke="currentColor"
+            stroke-width="2"
+          />
+          <path
+            d="M12 7.5V13"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+          <circle
+            cx="12"
+            cy="16.5"
+            r="1"
+            fill="currentColor"
+          />
+        </svg>
+
+          <p class="empty-title">Nothing recorded by shift.</p>
+        </div>
+        </div>
+      </ng-template>
     </section>
 
     <section class="mexa-card">
@@ -242,11 +302,85 @@
       <p *ngIf="!hourlySeries.length" class="mexa-empty">No downtime recorded for this period.</p>
     </section>
   </div>
+  </ng-container>
+  </div>
 
-  <!-- ══════════ DOWNTIME DETAILS ══════════ -->
-  <section class="mexa-card">
+  <div *ngIf="views.tab === 'details'" id="dashPanel-details" role="tabpanel" aria-labelledby="dashTab-details" class="mexa-card">
+  <section *ngIf="loading && !views.has('table')" class="mexa-card">
+    <app-skeleton kind="table" [count]="8" label="Loading the downtime tables"></app-skeleton>
+  </section>
+  <ng-container *ngIf="views.has('table')">
+  <!-- ══════════ REASON SUMMARY ══════════ -->
+  <div class="mexa-grid">
+    <section class="mexa-card mexa-scroll-target" id="dtReasons" aria-labelledby="dtReasonsTitle">
+      <h2 id="dtReasonsTitle" tabindex="-1" class="mexa-card-title mexa-card-title-left">Downtime By Reason Summary</h2>
+      <div class="mexa-tablewrap" tabindex="0" role="region" aria-label="Table — scroll sideways to see every column">
+        <table class="mexa-table" style="min-width:0">
+          <caption class="sr-only">Downtime reasons, largest first</caption>
+          <thead>
+            <tr>
+              <th scope="col">Downtime Reason</th>
+              <th class="qty" scope="col">Occurrences</th>
+              <th class="qty" scope="col">Total downtime</th>
+              <th scope="col">Contribution</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let r of data.by_reason">
+              <td class="strong">{{ r.reason }}</td>
+              <td class="num qty">{{ r.events }}</td>
+              <td class="num qty">{{ hours(r.seconds) }}</td>
+              <td>
+                <!-- bar and number together; the bar alone would not be
+                     readable to a screen reader or in greyscale -->
+                <span class="mexa-meter" aria-hidden="true">
+                  <span class="mexa-meter-fill" [style.width.%]="r.share_pct"></span>
+                </span>
+                <span class="num">{{ pct(r.share_pct) }}</span>
+              </td>
+            </tr>
+            <tr *ngIf="!data.by_reason.length">
+              <td colspan="4">
+                
+                <div class="mexa-empty">
+              <div class="downtime-empty">
+          <svg class="empty-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle
+            cx="12"
+            cy="12"
+            r="9"
+            stroke="currentColor"
+            stroke-width="2"
+          />
+          <path
+            d="M12 7.5V13"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+          <circle
+            cx="12"
+            cy="16.5"
+            r="1"
+            fill="currentColor"
+          />
+        </svg>
+
+          <p class="empty-title">Nothing recorded.</p>
+        </div>
+        </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+     <!-- ══════════ DOWNTIME DETAILS ══════════ -->
+  <section class="mexa-card mexa-scroll-target" id="dtEvents" aria-labelledby="dtEventsTitle">
     <div class="mexa-tablebar">
-      <h2 class="mexa-card-title mexa-card-title-left" style="margin:0">Downtime Details</h2>
+      <h2 id="dtEventsTitle" tabindex="-1" class="mexa-card-title mexa-card-title-left" style="margin:0">Downtime Details</h2>
       <span class="inline-flex items-center gap-2 flex-wrap">
         <label class="sr-only" for="dtSearch">Search downtime events</label>
         <span class="mexa-searchbox">
@@ -256,13 +390,10 @@
         </span>
         <span *ngIf="canExport" class="ui-btn-row" role="group" aria-label="Download the filtered list">
           <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="export('xlsx')" [disabled]="exporting">
-              <span class="material-icons" aria-hidden="true">download</span>{{ exporting === 'xlsx' ? 'Preparing…' : 'Excel' }}
+              <img src="../images/icons/FileXls.svg" alt="Excel" class="w-5 h-5"/>{{ exporting === 'xlsx' ? 'Preparing…' : 'Excel' }}
             </button>
           <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="export('csv')" [disabled]="exporting">
-              <span class="material-icons" aria-hidden="true">download</span>{{ exporting === 'csv' ? 'Preparing…' : 'CSV' }}
-            </button>
-          <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="export('pdf')" [disabled]="exporting">
-              <span class="material-icons" aria-hidden="true">download</span>{{ exporting === 'pdf' ? 'Preparing…' : 'PDF' }}
+              <img src="../images/icons/EnvelopeSimple.svg" alt="EnvelopeSimple" class="w-5 h-5"/> {{ exporting === 'csv' ? 'Preparing…' : 'CSV' }}
             </button>
         </span>
         <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="reset()"><span class="material-icons" aria-hidden="true">restart_alt</span>Reset filters</button>
@@ -274,32 +405,32 @@
         <caption class="sr-only">Downtime events matching the current filters, newest first</caption>
         <thead>
           <tr>
-            <th scope="col">#</th>
+            <th class="col-lg" scope="col">#</th>
             <th scope="col">Start Time</th>
-            <th scope="col">End Time</th>
+            <th class="col-lg" scope="col">End Time</th>
             <th class="qty" scope="col">Duration</th>
             <th scope="col">Machine</th>
-            <th scope="col">Shift</th>
+            <th class="col-md" scope="col">Shift</th>
             <th scope="col">Downtime Reason</th>
-            <th scope="col">Category</th>
-            <th scope="col">Operator</th>
+            <th class="col-lg" scope="col">Category</th>
+            <th class="col-md" scope="col">Operator</th>
             <th scope="col">Status</th>
           </tr>
         </thead>
         <tbody>
           <tr *ngFor="let e of data.events.data; let i = index">
-            <td class="num">{{ (data.events.page - 1) * limit + i + 1 }}</td>
+            <td class="num col-lg">{{ (data.events.page - 1) * limit + i + 1 }}</td>
             <td class="num whitespace-nowrap">{{ e.started_at | date:'d MMM y, h:mm a' }}</td>
-            <td class="num whitespace-nowrap">{{ e.ended_at ? (e.ended_at | date:'d MMM y, h:mm a') : '-' }}</td>
+            <td class="num whitespace-nowrap col-lg">{{ e.ended_at ? (e.ended_at | date:'d MMM y, h:mm a') : '-' }}</td>
             <td class="num qty">{{ hours(e.duration_seconds) }}</td>
             <td class="strong">{{ e.machine_serial_no }}</td>
-            <td>{{ e.shift_name || '--' }}</td>
+            <td class="col-md">{{ e.shift_name || '--' }}</td>
             <td class="wrap">
               {{ e.reason || '--' }}
               <span *ngIf="e.sub_reason" class="mexa-rank-sub">{{ e.sub_reason }}</span>
             </td>
-            <td><span class="mexa-badge" [ngClass]="categoryBadge(e.category)">{{ e.category || '--' }}</span></td>
-            <td>{{ e.operator_name || '--' }}</td>
+            <td class="col-lg"><span class="mexa-badge" [ngClass]="categoryBadge(e.category)">{{ (e.category | enumLabel) || '--' }}</span></td>
+            <td class="col-md">{{ e.operator_name || '--' }}</td>
             <td>
               <span class="mexa-badge" [class.mexa-badge-warn]="e.is_open" [class.mexa-badge-info]="!e.is_open">
                 {{ e.is_open ? 'Open' : 'Closed' }}
@@ -307,7 +438,36 @@
             </td>
           </tr>
           <tr *ngIf="!data.events.data.length">
-            <td colspan="10" class="mexa-empty">No downtime events match these filters.</td>
+            <td colspan="10">
+              
+              <div class="mexa-empty">
+              <div class="downtime-empty">
+          <svg class="empty-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle
+            cx="12"
+            cy="12"
+            r="9"
+            stroke="currentColor"
+            stroke-width="2"
+          />
+          <path
+            d="M12 7.5V13"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+          <circle
+            cx="12"
+            cy="16.5"
+            r="1"
+            fill="currentColor"
+          />
+        </svg>
+
+          <p class="empty-title">No downtime events match these filters.</p>
+        </div>
+        </div>
+            </td>
           </tr>
         </tbody>
       </table>
@@ -317,4 +477,6 @@
                     [shown]="data.events.data.length" [limit]="limit"
                     (pageChange)="goTo($event)" (limitChange)="setLimit($event)"></app-mexa-pager>
   </section>
-</ng-container>
+  </ng-container>
+  </div>
+</div>

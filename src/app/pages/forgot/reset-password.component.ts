@@ -54,7 +54,7 @@ export class ResetPasswordComponent implements OnDestroy {
         this.cdr.markForCheck();
       }))
       .subscribe({
-        next: (res: any) => {
+        next: () => {
           this.message = 'Password reset successful. Redirecting to login...';
           this.success = true;
           /* Zoneless: without this the confirmation never appears and the

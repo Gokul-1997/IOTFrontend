@@ -1,3 +1,4 @@
+import { StoredImageDirective } from '../../shared/stored-image.directive';
 import {
   Component,
   Input,
@@ -7,42 +8,90 @@ import {
   AfterViewInit,
   ChangeDetectorRef,
   ElementRef,
-  HostListener
+  HostListener,
+  DestroyRef,
+  inject
 } from '@angular/core';
 
 import { CommonModule } from '@angular/common';
+import { forkJoin } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { AuthService } from '../../core/services/auth.service';
 import {
   ReactiveFormsModule,
   FormBuilder,
   Validators,
-  FormGroup
+  FormGroup,
+  ValidatorFn
 } from '@angular/forms';
 
 import { MachinesService } from './machines.service';
+import { CONTROLLER_TYPES } from './controller-types';
 import { ToastService } from '../../core/services/toast.service';
-import { ProgramService } from '../../core/services/program.service';
+
+/** Axis travel and spindle speed are stored as whole numbers. Empty is fine:
+ *  a 3-axis machine has no 4th axis. */
+const wholeNumber: ValidatorFn = control => {
+  const value = control.value;
+  if (value === null || value === '') return null;
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 0 && n <= 2147483647 ? null : { wholeNumber: true };
+};
+
+/** Where the gateway reaches the machine: an IPv4 address such as 192.168.1.101, as the server checks it. */
+const ipv4Address: ValidatorFn = control => {
+  const value = String(control.value ?? '').trim();
+  if (!value) return null;
+  return /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/.test(value) ? null : { ipv4: true };
+};
+
+/** Program Transfer: the folder on the machine its gateway writes programs to — as the
+ *  server checks it: what a path needs only, at most 255 characters, never "..". */
+const programPath: ValidatorFn = control => {
+  const value = String(control.value ?? '').trim();
+  if (!value) return null;
+  return value.length <= 255 && /^[A-Za-z0-9 _\-.:/\\]+$/.test(value) && !value.split(/[\\/]+/).includes('..')
+    ? null : { programPath: true };
+};
 
 @Component({
   standalone: true,
   selector: 'app-machine-form',
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [StoredImageDirective, CommonModule, ReactiveFormsModule],
   templateUrl: './machine-form.component.html',
   styleUrls: ['./machine-form.component.scss']
 })
 export class MachineFormComponent implements OnInit, AfterViewInit {
 
   @Input() data: any;
+  /** Fanuc or Mitsubishi, for the Controller type dropdown. */
+  readonly controllerTypes = CONTROLLER_TYPES;
+
+  /** The IP the machine's own telemetry reports — the gateway's address for it, before any typed here. */
+  get reportedIp(): string { return String(this.data?.controller_ip ?? '').trim(); }
+  /** A typed IP that the machine's report overrides: said, so nobody expects the gateway to use it. */
+  get ipOverridden(): boolean {
+    const typed = String(this.form?.get('ip_address')?.value ?? '').trim();
+    return !!typed && !!this.reportedIp && typed !== this.reportedIp && !this.form.get('ip_address')?.invalid;
+  }
   @Output() saved = new EventEmitter<void>();
   @Output() close = new EventEmitter<void>();
 
   uploading = false;
-  testingConnection = false;
+  uploadError = '';
   previewUrl: string | null = null;
   lines: any[] = [];
+  filteredLines: any[] = [];
+  plants: any[] = [];
+  loadingOptions = true;
+  optionsError = '';
+  saving = false;
+  private destroyRef = inject(DestroyRef);
+  private auth = inject(AuthService);
+  readonly boundPlantId = this.auth.getUser()?.plant_id ?? null;
+  private objectUrl: string | null = null;
+  private uploadedPlantId: number | null = null;
   form!: FormGroup;
-
-  /** Result of the last FTP test, shown inline beside the button. */
-  connectionResult: { ok: boolean; message: string } | null = null;
 
   /** Rendered as one row so the five axes read as a single group. */
   readonly axes = [
@@ -57,35 +106,37 @@ export class MachineFormComponent implements OnInit, AfterViewInit {
     private fb: FormBuilder,
     private service: MachinesService,
     private toast: ToastService,
-    private programService: ProgramService,
     private cdr: ChangeDetectorRef,
     private host: ElementRef<HTMLElement>
   ) {}
 
   ngOnInit() {
+    this.destroyRef.onDestroy(() => { if (this.objectUrl) URL.revokeObjectURL(this.objectUrl); });
 
     this.form = this.fb.group({
       machine_serial_no: ['', Validators.required],
       model: [''],
       image_url: [''],
+      controller_type: [null as string | null],
       controller: [''],
       mmc_no: [''],
-      spindle_rpm: [''],
-      x_axis: [''],
-      y_axis: [''],
-      z_axis: [''],
-      fourth_axis: [''],
-      fifth_axis: [''],
+      program_path: ['', programPath],
+      ip_address: ['', ipv4Address],
+      // null, not '': an untouched number box is "not set", never an empty string
+      spindle_rpm: [null as number | null, wholeNumber],
+      x_axis: [null as number | null, wholeNumber],
+      y_axis: [null as number | null, wholeNumber],
+      z_axis: [null as number | null, wholeNumber],
+      fourth_axis: [null as number | null, wholeNumber],
+      fifth_axis: [null as number | null, wholeNumber],
       twin_spindle: [false],
       twin_table: [false],
       atc_tool_capacity: [''],
+      plant_id: [this.boundPlantId, Validators.required],
       line_id: [null, Validators.required],
       is_active: [true],
-      ip_address: [''],
-      ftp_port: [21],
-      ftp_user: [''],
-      ftp_pass: [''],
-      ftp_dir: ['']
+      // what an hour of this machine costs (₹): prices its idle and alarm time
+      hour_rate: [null as number | null, [Validators.min(0), Validators.max(1000000)]]
     });
     this.loadLines();
   }
@@ -93,7 +144,7 @@ export class MachineFormComponent implements OnInit, AfterViewInit {
   ngAfterViewInit() {
     // Send focus into the dialog so a keyboard user is not left on the page
     // behind it. The line select is the first thing to fill in.
-    setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>('#mfLine')?.focus());
+    setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>('#mfPlant')?.focus());
   }
 
   ////////////////////////////////////////////
@@ -149,20 +200,43 @@ export class MachineFormComponent implements OnInit, AfterViewInit {
   ////////////////////////////////////////////
 
   loadLines() {
-    this.service.getLines().subscribe(res => {
-      this.lines = res.data;
-
-      if (this.data) {
-        this.form.patchValue({
-          ...this.data,
-          line_id: Number(this.data.line_id)
-        });
-
-        this.previewUrl = this.data.image_url;
-      }
-
-      this.cdr.detectChanges();
-    });
+    this.loadingOptions = true; this.optionsError = '';
+    forkJoin({ lines: this.service.getLines(), plants: this.service.getPlants() })
+      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: res => {
+          this.lines = res.lines.data || []; this.plants = res.plants.data || [];
+          if (this.data) {
+            this.form.patchValue({ ...this.data,
+              line_id: this.data.line_id != null ? Number(this.data.line_id) : null,
+              plant_id: this.boundPlantId ?? (this.data.plant_id != null ? Number(this.data.plant_id) : null),
+              hour_rate: this.data.hour_rate != null ? Number(this.data.hour_rate) : null
+            });
+            this.previewUrl = this.data.image_url;
+          }
+          const line = this.lines.find(l => Number(l.id) === Number(this.form.value.line_id));
+          if (!this.form.value.plant_id) this.form.patchValue({ plant_id: line?.plant_id ?? (this.plants.length === 1 ? this.plants[0].id : null) });
+          this.filterLines(); this.loadingOptions = false; this.cdr.markForCheck();
+        },
+        error: () => { this.loadingOptions = false; this.optionsError = 'Could not load plants and lines. Please retry.'; this.cdr.markForCheck(); }
+      });
+  }
+  private filterLines() {
+    const plant = Number(this.form.value.plant_id);
+    this.filteredLines = this.lines.filter(line => Number(line.plant_id) === plant);
+    if (this.form.value.line_id && !this.filteredLines.some(line => Number(line.id) === Number(this.form.value.line_id))) {
+      this.form.patchValue({ line_id: null });
+    }
+  }
+  onPlantChange() {
+    this.form.patchValue({ line_id: null });
+    this.filterLines();
+    if (this.uploadedPlantId && Number(this.form.value.plant_id) !== this.uploadedPlantId) {
+      this.releasePreview();
+      this.previewUrl = this.data?.image_url || null;
+      this.form.patchValue({ image_url: this.previewUrl || '' });
+      this.uploadedPlantId = null;
+      this.uploadError = 'Plant changed. Upload the photo again for this plant.';
+    }
   }
 
   ////////////////////////////////////////////
@@ -170,66 +244,57 @@ export class MachineFormComponent implements OnInit, AfterViewInit {
   ////////////////////////////////////////////
 
   onFileSelect(event: Event) {
-    const file = (event.target as HTMLInputElement).files?.[0];
-    if (!file) return;
-
-    this.previewUrl = URL.createObjectURL(file);
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || this.uploading || this.saving) return;
+    this.uploadError = '';
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024 || !file.size) {
+      this.uploadError = 'Choose a JPG, PNG or WebP image up to 5 MB.';
+      return;
+    }
+    const plantId = Number(this.form.value.plant_id);
+    if (!Number.isSafeInteger(plantId) || plantId <= 0) {
+      this.uploadError = 'Choose the machine plant before uploading a photo.';
+      return;
+    }
+    const previousImage = this.form.get('image_url')?.value || null;
+    this.releasePreview();
+    this.previewUrl = this.objectUrl = URL.createObjectURL(file);
     this.uploading = true;
 
-    this.service.uploadToS3(file).subscribe({
+    this.service.uploadImage(file, plantId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res: any) => {
+        if (Number(this.form.value.plant_id) !== plantId) {
+          this.releasePreview();
+          this.previewUrl = previousImage;
+          this.uploadError = 'Plant changed. Upload the photo again for this plant.';
+          this.uploading = false;
+          this.cdr.markForCheck();
+          return;
+        }
         this.form.patchValue({ image_url: res.fileUrl });
-
-        // ✅ ensure change detection for update
         this.form.get('image_url')?.markAsDirty();
-
+        this.uploadedPlantId = plantId;
+        this.releasePreview();
+        this.previewUrl = res.fileUrl;
         this.uploading = false;
-        this.cdr.detectChanges();
+        this.cdr.markForCheck();
       },
-      error: () => {
-        this.toast.error('Image upload failed. Please try again.');
+      error: err => {
+        this.releasePreview();
+        this.previewUrl = previousImage;
+        this.uploadError = err.error?.message || err.error?.error || 'Image upload failed. Please try again.';
+        this.toast.error(this.uploadError);
         this.uploading = false;
-        this.cdr.detectChanges();
+        this.cdr.markForCheck();
       }
     });
   }
 
-  ////////////////////////////////////////////
-  // TEST FTP CONNECTION
-  ////////////////////////////////////////////
-
-  testConnection() {
-    const v = this.form.value;
-    if (!v.ip_address) {
-      this.toast.error('Enter the machine IP address first');
-      return;
-    }
-
-    this.testingConnection = true;
-    this.connectionResult = null;
-    this.programService.testConnection({
-      machine_id: this.data?.id,
-      ip_address: v.ip_address,
-      ftp_port: v.ftp_port,
-      ftp_user: v.ftp_user,
-      ftp_pass: v.ftp_pass   // blank = use saved password (write-only)
-    }).subscribe({
-      next: () => {
-        this.testingConnection = false;
-        // Kept on screen rather than only toasted — a toast is gone before
-        // you can compare it against the IP you just typed.
-        this.connectionResult = { ok: true, message: 'Controller reachable' };
-        this.cdr.detectChanges();
-      },
-      error: err => {
-        this.testingConnection = false;
-        this.connectionResult = {
-          ok: false,
-          message: err.error?.message || 'Could not reach the controller'
-        };
-        this.cdr.detectChanges();
-      }
-    });
+  private releasePreview(): void {
+    if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
+    this.objectUrl = null;
   }
 
   ////////////////////////////////////////////
@@ -237,6 +302,7 @@ export class MachineFormComponent implements OnInit, AfterViewInit {
   ////////////////////////////////////////////
 
   save() {
+    if (this.saving || this.uploading || this.loadingOptions || this.optionsError) return;
 
     if (this.form.invalid) {
       this.form.markAllAsTouched();
@@ -245,7 +311,9 @@ export class MachineFormComponent implements OnInit, AfterViewInit {
       // Move focus to the first problem rather than leaving the user to hunt
       // for red borders in a form four sections long.
       const firstInvalid = Object.keys(this.form.controls).find(k => this.form.get(k)?.invalid);
-      const map: Record<string, string> = { line_id: '#mfLine', machine_serial_no: '#mfSerial' };
+      const map: Record<string, string> = { plant_id: '#mfPlant', line_id: '#mfLine', machine_serial_no: '#mfSerial',
+        spindle_rpm: '#mfSpindle', ...Object.fromEntries(this.axes.map(ax => [ax.key, '#mf-' + ax.key])), hour_rate: '#mfRate',
+        program_path: '#mfProgramPath', ip_address: '#mfIp' };
       const el = firstInvalid && map[firstInvalid]
         ? this.host.nativeElement.querySelector<HTMLElement>(map[firstInvalid])
         : null;
@@ -260,13 +328,7 @@ export class MachineFormComponent implements OnInit, AfterViewInit {
       const changed: any = {};
 
       Object.keys(this.form.controls).forEach(key => {
-        // ftp_pass is write-only: the API never returns it, so an empty
-        // field means "unchanged", not "clear the password"
-        if (key === 'ftp_pass') {
-          if (this.form.get(key)?.value) changed[key] = this.form.get(key)?.value;
-          return;
-        }
-        if (this.form.get(key)?.value !== this.data[key]) {
+        if (!this.sameAsSaved(key)) {
           changed[key] = this.form.get(key)?.value;
         }
       });
@@ -277,14 +339,21 @@ export class MachineFormComponent implements OnInit, AfterViewInit {
         return;
       }
 
-      this.service.update(this.data.id, changed)
-        .subscribe(() => this.saved.emit());
+      this.saving = true;
+      this.service.update(this.data.id, changed).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: () => { this.saving = false; this.saved.emit(); },
+        error: err => { this.saving = false; this.toast.error(err.error?.message || 'Could not save the machine.'); this.cdr.markForCheck(); }
+      });
 
     } else {
 
-      // Create → full form
-      this.service.create(this.form.value)
-        .subscribe(() => this.saved.emit());
+      // Create → full form; a box left empty is sent as "not set"
+      const payload = Object.fromEntries(Object.entries(this.form.value).map(([key, value]) => [key, value === '' ? null : value]));
+      this.saving = true;
+      this.service.create(payload).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: () => { this.saving = false; this.saved.emit(); },
+        error: err => { this.saving = false; this.toast.error(err.error?.message || 'Could not create the machine.'); this.cdr.markForCheck(); }
+      });
     }
   }
 
@@ -295,9 +364,18 @@ export class MachineFormComponent implements OnInit, AfterViewInit {
   get isUnchanged(): boolean {
     if (!this.data) return false;
 
-    return Object.keys(this.form.controls)
-      .every(key => key === 'ftp_pass'
-        ? !this.form.get(key)?.value   // blank password = unchanged
-        : this.form.get(key)?.value === this.data[key]);
+    return Object.keys(this.form.controls).every(key => this.sameAsSaved(key));
+  }
+
+  /** The field still holds what the machine has. The hour rate compares as a
+   *  number: 500 in the field and "500.00" from the API are the same rate. */
+  private sameAsSaved(key: string): boolean {
+    const value = this.form.get(key)?.value;
+    if (key === 'hour_rate') {
+      const saved = this.data.hour_rate;
+      const empty = (v: any) => v === null || v === undefined || v === '';
+      return empty(value) || empty(saved) ? empty(value) && empty(saved) : Number(value) === Number(saved);
+    }
+    return value === this.data[key];
   }
 }
