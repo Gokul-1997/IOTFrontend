@@ -53,8 +53,9 @@
       <dl class="tx-kv context-grid">
         <dt>Operator</dt><dd>{{ operator?.operator_name || 'Unassigned' }}</dd>
         <dt>Employee ID</dt><dd class="mono">{{ operator?.employee_id || '—' }}</dd>
-        <dt>Current part</dt><dd>{{ job?.part_name || 'No active part' }}</dd>
-        <dt>Component ID</dt><dd class="mono">{{ job?.component_id || '—' }}</dd>
+        <dt>Part Name</dt><dd>{{ job?.part_name || 'No active part' }}</dd>
+        <!-- Part No, the same value the Live Dashboard card shows -->
+        <dt>Part No</dt><dd class="mono" [title]="job?.part_number || '—'">{{ job?.part_number || '—' }}</dd>
         <dt>Setup time</dt><dd class="mono">{{ setupTime }}</dd>
         <dt>Shift</dt><dd>{{ shift?.shift_code || '—' }}</dd>
       </dl>

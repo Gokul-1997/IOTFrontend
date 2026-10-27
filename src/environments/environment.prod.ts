@@ -5,5 +5,6 @@ import { deploymentConfig } from './runtime-config';
 const origin = typeof location !== 'undefined' ? location.origin : '';
 export const environment = {
   production: true,
+  phase3Licensing: false,
   ...deploymentConfig({ apiUrl: '/api', frontendUrl: origin, socketUrl: origin })
 };

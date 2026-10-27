@@ -203,10 +203,10 @@
       </div>
       <div *ngFor="let k of [which.oee]" class="mexa-swap">
         <apx-chart *ngIf="rows('oee').length"
-          [series]="oeeChart.series" [chart]="oeeChart.chart" [plotOptions]="oeeChart.plotOptions"
+          [series]="oeeChart.series" [chart]="oeeChart.chart" [plotOptions]="oeeChart.plotOptions" [stroke]="oeeChart.stroke" [fill]="oeeChart.fill"
           [colors]="oeeChart.colors" [dataLabels]="oeeChart.dataLabels" [legend]="oeeChart.legend"
           [xaxis]="oeeChart.xaxis" [yaxis]="oeeChart.yaxis" [grid]="oeeChart.grid"
-          [tooltip]="oeeChart.tooltip" [noData]="oeeChart.noData"></apx-chart>
+          [tooltip]="oeeChart.tooltip" [noData]="oeeChart.noData" [responsive]="oeeChart.responsive"></apx-chart>
         <p *ngIf="!rows('oee').length" class="mexa-empty">
           No operator's machines have a cycle time, so OEE cannot be worked out.
         </p>

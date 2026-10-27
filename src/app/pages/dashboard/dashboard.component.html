@@ -70,8 +70,8 @@
         <div class="floor-bay"><app-cnc-machine class="floor-drawing" [status]="m.status" [alarm]="!!m.alarm" [code]="m.machine_serial_no || ''" [parts]="m.achieved_qty"></app-cnc-machine></div>
         <dl class="machine-details tx-kv" *ngIf="auth.hasWidget('dashboard', 'operator')">
           <div><dt>Operator</dt><dd [title]="m.operator_name || 'Unassigned'">{{ m.operator_name || 'Unassigned' }}</dd></div>
-          <div><dt>Part</dt><dd [title]="m.part_name || 'No active part'">{{ m.part_name || 'No active part' }}</dd></div>
-          <div><dt>Component</dt><dd [title]="m.component_id || '—'" class="mono">{{ m.component_id || '—' }}</dd></div>
+          <div><dt>Part Name</dt><dd [title]="m.part_name || 'No active part'">{{ m.part_name || 'No active part' }}</dd></div>
+          <div><dt>Part No</dt><dd [title]="m.part_number || '—'" class="mono">{{ m.part_number || '—' }}</dd></div>
         </dl>
       </div>
 

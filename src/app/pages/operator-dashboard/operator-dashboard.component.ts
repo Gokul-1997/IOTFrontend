@@ -8,6 +8,7 @@ import { OperatorDashboardService } from './operator-dashboard.service';
 import { ToastService } from '../../core/services/toast.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ChartMemo } from '../../shared/chart-memo';
+import { barFigures, columnFigures } from '../../shared/bar-figures';
 import { SkeletonComponent } from '../../shared/skeleton/skeleton';
 import { ReportDateDirective } from '../../shared/report-date.directive';
 import { FilterPanelDirective } from '../../shared/filter-panel.directive';
@@ -326,7 +327,7 @@ export class OperatorDashboardComponent implements OnInit, OnDestroy, DashViewHo
 
   /** What a ranking's chart is drawn from: rebuilt — and the chart redrawn — only when this changes. */
   private drawn(board: Board): string {
-    return `${board}|${this.which[board]}|${this.ink}|${JSON.stringify(this.rows(board))}`;
+    return `${board}|${this.which[board]}|${JSON.stringify(this.rows(board))}`;
   }
 
   /* One horizontal bar per operator. A fresh options object whenever the
@@ -338,33 +339,26 @@ export class OperatorDashboardComponent implements OnInit, OnDestroy, DashViewHo
       const pct = (v: number) => `${this.fix(v)}%`;
       const fmt = board === 'downtime' ? (v: number) => this.dur(v * 3600) : pct;
       const axisTitle = board === 'score' ? 'Score (%)' : board === 'rejection' ? 'Rejection rate (%)' : 'Downtime (h)';
-      /* Room past the longest bar for its label, and a scale that is never
-         0–1 with repeated ticks when every value is 0 (no rejects entered).
-         A multiple of 5, so the five ticks are whole numbers (0, 4, 8 … 20,
-         not 0, 3, 7 … 17). A score runs to 100 %: the axis goes on to 120
-         for the labels only. */
+      /* As on the Energy chart (26 Oct 2026): each figure inside its bar when
+         the bar can hold it, a short bar's on hover anywhere along its row
+         (shared/bar-figures). A score runs to 100 %. */
       const values = rows.map((r: any) => board === 'downtime' ? r.value / 3600 : r.value);
-      const top = Math.max(0, ...values);
-      const max = board === 'score' ? 120 : (top > 0 ? Math.ceil((top * 1.3) / 5) * 5 : 10);
+      const fig = barFigures(values, fmt, { bar: { borderRadius: 3, barHeight: '62%', distributed: true }, axisMax: board === 'score' ? 100 : undefined });
       return {
         series: [{ name: axisTitle, data: values }],
-        chart: { type: 'bar', height: 280, toolbar: { show: false }, fontFamily: 'inherit', animations: { enabled: false } },
-        plotOptions: { bar: { horizontal: true, borderRadius: 3, barHeight: '62%', distributed: true,
-                              dataLabels: { position: 'top' } } },
+        chart: { type: 'bar', height: 280, toolbar: { show: false }, fontFamily: 'inherit', animations: { enabled: false }, events: fig.events },
+        plotOptions: fig.plotOptions,
         colors: this.palette,
-        dataLabels: { enabled: true, offsetX: board === 'downtime' ? 40 : 34, formatter: (v: number) => fmt(v),
-                      style: { fontSize: '.72rem', fontWeight: 700, colors: [this.ink] } },
+        dataLabels: fig.dataLabels,
         legend: { show: false },
-        xaxis: { categories: rows.map((r: any) => r.operator_name), title: { text: axisTitle },
-                 min: 0, max, tickAmount: board === 'score' ? 6 : 5,
+        xaxis: { categories: rows.map((r: any) => r.operator_name), title: { text: axisTitle }, ...fig.xaxis,
                  labels: { formatter: (v: any) => {
                    const n = Math.round(Number(v));
-                   if (board === 'score' && n > 100) return '';
                    return board === 'downtime' ? `${n}h` : `${n}`;
                  } } },
         yaxis: { labels: { maxWidth: 120 } },
-        grid: { borderColor: 'rgba(148,163,184,.25)', padding: { right: 12 } },
-        tooltip: { theme: 'light', y: { formatter: (v: number) => fmt(v) } },
+        grid: { borderColor: 'rgba(148,163,184,.25)' },
+        tooltip: { theme: 'light', ...fig.tooltip },
         noData: { text: 'Nothing measured for this period' }
       };
     }, this.drawn(board));
@@ -373,58 +367,61 @@ export class OperatorDashboardComponent implements OnInit, OnDestroy, DashViewHo
   /** The chart of the tab on show — the only one of the three that exists. */
   get boardChart(): any { return this.hbar(this.tab); }
 
-  /** Availability, Performance and Quality for each operator, ranked by OEE. */
+  /* OEE for each operator: Availability, Performance and Quality side by side.
+     The chart stays (26 Oct 2026, the user: "the same chart — only better to
+     look at"): the MEXA colours, a gap between the three, rounded tops, each
+     value upright inside its column when the column can hold it, the
+     operator's OEE under the name, and all three with the OEE on hover. */
   get oeeChart(): any {
+    const dark = document.documentElement.classList.contains('dark');
     return this.charts.memo('oee', () => {
       const rows = this.rows('oee');
       const col = (f: string) => rows.map((r: any) => r[f] ?? null);
+      const pct = (v: number | null | undefined) => (v === null || v === undefined ? '--' : `${this.fix(Number(v))}%`);
       return {
         series: [
           { name: 'Availability', data: col('availability_pct') },
           { name: 'Performance', data: col('efficiency_pct') },
           { name: 'Quality', data: col('quality_rate_pct') }
         ],
-        chart: { type: 'bar', height: 270, toolbar: { show: false }, 
-        fontFamily: 'inherit', animations: { enabled: false } 
-      },
-        plotOptions: { bar: { borderRadius: 2, columnWidth: '50%' } },
-        colors: ['#F37362', '#FEBC3B', '#26A0FC'],
-        dataLabels: { enabled: false },
-        legend: { position: 'bottom', markers: { shape: 'circle' } },
-        xaxis: { categories: rows.map((r: any) => r.operator_name), 
-          labels: { rotate:0, trim: true } },
-        yaxis: { min: 0, max: 100, tickAmount: 5, labels: { formatter: (v: number) => `${Math.round(v)}%` } },
-        grid: { borderColor: 'rgba(148,163,184,.25)' },
+        chart: { type: 'bar', height: 290, toolbar: { show: false }, fontFamily: 'inherit', animations: { enabled: false } },
+        plotOptions: { bar: { columnWidth: '66%', borderRadius: 5, borderRadiusApplication: 'end',
+                              dataLabels: { orientation: 'vertical', position: 'center' } } },
+        // a clear gap between the three columns of an operator
+        stroke: { show: true, width: 3, colors: ['transparent'] },
+        fill: { opacity: 1 },
+        // the white figures keep their contrast on the dark card too
+        colors: dark ? ['#13917e', '#5a58d6', '#9a4fb4'] : ['#0b7267', '#2b3a8f', '#6e3b71'],
+        dataLabels: columnFigures(v => `${Math.round(v)}%`, undefined, { vertical: true }),
+        legend: { position: 'bottom', markers: { shape: 'circle', size: 6 }, itemMargin: { horizontal: 12 } },
+        xaxis: { categories: rows.map((r: any) => [r.operator_name, `OEE ${pct(r.oee_pct)}`]),
+                 labels: { rotate: 0, trim: true }, axisTicks: { show: false } },
+        yaxis: { min: 0, max: 100, tickAmount: 4, labels: { formatter: (v: number) => `${Math.round(v)}%` } },
+        grid: { borderColor: 'rgba(148,163,184,.25)', strokeDashArray: 4 },
         tooltip: {
-          theme: 'light', shared: true, intersect: false,
-          y: { formatter: (v: number | null) => v == null ? '--' : `${v}%` },
-          // the OEE itself, which the three bars multiply to
+          theme: dark ? 'dark' : 'light', shared: true, intersect: false,
+          y: { formatter: (v: number | null) => pct(v) },
+          // the OEE itself, which the three multiply to
           x: { formatter: (_: any, o: any) => {
             const r = rows[o?.dataPointIndex];
-            return r ? `${r.operator_name} — OEE ${r.oee_pct == null ? '--' : r.oee_pct + '%'}` : '';
+            return r ? `${r.operator_name} — OEE ${pct(r.oee_pct)}` : '';
           } }
         },
         noData: { text: 'Nothing measured for this period' },
-        responsive: [
-  {
-    breakpoint: 1600,
-    options: {
-      chart: {
-        height: 240
-      }
-    }
-  }
-]
+        // a phone: thinner gaps, wider columns, the first name slanted to fit (the OEE on hover)
+        responsive: [{ breakpoint: 640, options: {
+          chart: { height: 320 }, stroke: { width: 1 }, plotOptions: { bar: { columnWidth: '80%' } },
+          xaxis: { categories: rows.map((r: any) => {
+                     const first = String(r.operator_name || '').split(/\s+/)[0];
+                     return first.length > 9 ? first.slice(0, 8) + '…' : first;
+                   }),
+                   labels: { rotate: -45, rotateAlways: true, trim: false, hideOverlappingLabels: false, maxHeight: 70 } }
+        } }]
       };
-    }, this.drawn('oee'));
+    }, this.drawn('oee') + dark);
   }
 
   /* ── view helpers ── */
-
-  /** Label colour for the theme in use — the labels sit outside the bars, on the card. */
-  private get ink(): string {
-    return document.documentElement.classList.contains('dark') ? '#e8ebf2' : '#1f2430';
-  }
 
   private fix(v: number): string { return Number.isInteger(v) ? String(v) : Number(v).toFixed(1); }
 

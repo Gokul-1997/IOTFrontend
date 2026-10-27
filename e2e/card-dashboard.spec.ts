@@ -9,7 +9,7 @@ const machines = Array.from({ length: 6 }, (_, i) => ({
   part_name: ['Valve housing', 'Drive shaft', 'Motor bracket', 'Bearing block', null, 'Pump body'][i],
   achieved_qty: [380, 420, 215, 310, 0, 465][i], target_qty: 400,
   utilization: [91, 87, 63, 78, null, 94][i],
-  image_url: 'images/product/machine_01.png', component_id: 'CMP-' + (i + 100), idle_time: '00:35:20',
+  image_url: 'images/product/machine_01.png', component_id: 'CMP-' + (i + 100), part_number: 'CMP-' + (i + 100), idle_time: '00:35:20',
   run_minutes: [210, 250, 180, 200, 0, 270][i], run_time: ['03:30:00', '04:10:00', '03:00:00', '03:20:00', '00:00:00', '04:30:00'][i]
 }));
 const live = { success: true, data: { shift: { shift_code: 'Day shift' }, machines } };

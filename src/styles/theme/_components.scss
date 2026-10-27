@@ -23,6 +23,14 @@
   min-width: 0; display: flex; flex-direction: column; gap: .3rem; text-align: left; font: inherit; color: inherit;
   transition: transform .25s cubic-bezier(.2, .8, .2, 1), box-shadow .25s ease, border-color .25s ease;
 }
+/* the dashboards' styles paint a whole tile by kind (.red, .sky…), which left
+   its label unreadable: here a tile stays a card and its icon carries the colour */
+:root .mexa-kpi:is(.green, .yellow, .navy, .sky, .purple, .blue, .red, .grey) {
+  background:
+    radial-gradient(130% 110% at 100% 0%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 52%),
+    var(--card) !important;
+  color: var(--ink-2) !important;
+}
 /* a fine accent line along the top edge that fills in on hover */
 .tx-kpi::before, .mexa-kpi::before {
   content: ''; position: absolute; left: 1.1rem; right: 1.1rem; top: 0; height: 2px; border-radius: 0 0 2px 2px;
@@ -327,12 +335,20 @@ html .mat-mdc-table tr.mat-mdc-row:hover > td:first-child { box-shadow: inset 3p
 /* it wears the product mark's gradient, and the corner button keeps clear of the footer */
 :is(app-assistant, app-assistant-chat) { --as-brand: var(--brand-grad) !important; }
 app-assistant .as-launcher { box-shadow: 0 10px 24px color-mix(in srgb, #6a4dff 35%, transparent) !important; }
+:is(app-assistant .as-launcher-icon, app-assistant-chat .as-mark.is-small) { box-shadow: 0 4px 10px color-mix(in srgb, #6a4dff 30%, transparent) !important; }
 app-assistant-chat .as-mark.is-big { box-shadow: 0 8px 20px color-mix(in srgb, #6a4dff 30%, transparent) !important; }
+app-assistant-chat .as-eyebrow { color: var(--link) !important; }
+/* your own messages: the mark's violet and blue, deep enough for white words */
+app-assistant-chat .is-me .as-msg { background: linear-gradient(135deg, #4a2fe0, #1d5fd8) !important; box-shadow: 0 4px 12px color-mix(in srgb, #2f7bff 25%, transparent) !important; }
 @keyframes tx-as-glow { from { box-shadow: 0 0 0 0 color-mix(in srgb, #2f7bff 45%, transparent); } to { box-shadow: 0 0 0 16px transparent; } }
+@keyframes tx-as-ring { from { box-shadow: 0 0 0 0 color-mix(in srgb, #2f7bff 50%, transparent); } to { box-shadow: 0 0 0 18px transparent; } }
 @media (prefers-reduced-motion: no-preference) {
   app-assistant .as-launcher.is-greeting:not(.is-open) { animation: tx-badge-in .5s ease-out 1, tx-as-glow 1.6s ease-out .5s 1; }
+  app-assistant .as-launcher.is-pop.is-open::after { animation-name: tx-as-ring; }
 }
+/* the launcher is a pill with its name on a wide screen, the round sparkle on a phone */
 .tx-shell:has(~ app-assistant .as-launcher) .tx-footer { padding-right: 4.5rem; }
+@media (min-width: 641px) { .tx-shell:has(~ app-assistant .as-launcher) .tx-footer { padding-right: 13.75rem; } }
 
 /* ── Toasts (Material snack bar) ──────────────────────────── */
 .mat-mdc-snack-bar-container .mdc-snackbar__surface {
