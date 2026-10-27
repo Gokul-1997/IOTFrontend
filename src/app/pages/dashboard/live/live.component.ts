@@ -12,7 +12,6 @@ import { ProductionChartComponent, HourlyReading } from './production-chart.comp
 import { ShiftTimelineComponent } from './shift-timeline.component';
 import { SpindlePanelComponent } from './spindle-panel.component';
 import { MetricHelpComponent } from '../../../shared/metric-help/metric-help.component';
-import { CncMachineComponent } from '../../../shared/cnc-machine/cnc-machine.component';
 import { MatIconModule } from '@angular/material/icon';
 import { MachineSwitcherComponent } from './machine-switcher.component';
 
@@ -42,10 +41,49 @@ export function durationSeconds(value: unknown): number | null {
   return match ? Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3] || 0) : null;
 }
 
+/* ── the cockpit's dials ─────────────────────────────────────
+   Arcs on a 240° sweep, as an instrument's dial runs from 7 o'clock round
+   to 5; the OEE rings on 270°. Angles as SVG measures them: 0° at
+   3 o'clock, clockwise. Values fill a track by its pathLength (100). */
+const polar = (cx: number, cy: number, r: number, deg: number): [number, number] => {
+  const a = deg * Math.PI / 180;
+  return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+};
+export function arcPath(cx: number, cy: number, r: number, from: number, to: number): string {
+  const [x1, y1] = polar(cx, cy, r, from), [x2, y2] = polar(cx, cy, r, to);
+  return `M${x1.toFixed(2)} ${y1.toFixed(2)}A${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
+}
+const DIAL_FROM = 150, DIAL_SWEEP = 240;
+/** Spindle load runs to 150 %: past 100 is an overload. */
+export const LOAD_MAX = 150;
+export const loadAngle = (v: number) => DIAL_FROM + DIAL_SWEEP * Math.min(LOAD_MAX, Math.max(0, v)) / LOAD_MAX;
+const tickPath = (values: number[], at: (v: number) => number, major: (v: number) => boolean) => values.map(v => {
+  const [x1, y1] = polar(120, 120, major(v) ? 93 : 96, at(v)), [x2, y2] = polar(120, 120, 100, at(v));
+  return `M${x1.toFixed(1)} ${y1.toFixed(1)}L${x2.toFixed(1)} ${y2.toFixed(1)}`;
+}).join('');
+const DIALS = {
+  track: arcPath(120, 120, 84, DIAL_FROM, DIAL_FROM + DIAL_SWEEP),
+  /* the load dial's bands: normal to 80 %, high to 100 %, overload past it */
+  zones: [
+    { cls: 'ok', d: arcPath(120, 120, 106, loadAngle(0), loadAngle(80) - 1) },
+    { cls: 'warn', d: arcPath(120, 120, 106, loadAngle(80) + 1, loadAngle(100) - 1) },
+    { cls: 'bad', d: arcPath(120, 120, 106, loadAngle(100) + 1, loadAngle(LOAD_MAX)) }
+  ],
+  loadTicks: tickPath(Array.from({ length: 16 }, (_, i) => i * 10), loadAngle, v => v % 50 === 0),
+  loadLabels: [0, 50, 100, 150].map(v => { const [x, y] = polar(120, 120, 117, loadAngle(v)); return { x, y, text: String(v) }; }),
+  partTicks: tickPath(Array.from({ length: 11 }, (_, i) => i * 10), v => DIAL_FROM + DIAL_SWEEP * v / 100, v => v % 50 === 0),
+  partLabels: [0, 50, 100].map(v => { const [x, y] = polar(120, 120, 117, DIAL_FROM + DIAL_SWEEP * v / 100); return { x, y, text: v + '%' }; }),
+  /* availability outside, performance, quality inside */
+  rings: [112, 94, 76].map((r, i) => {
+    const [x, y] = polar(130, 130, r, 124);
+    return { d: arcPath(130, 130, r, 135, 405), x, y, letter: 'APQ'[i] };
+  })
+};
+
 @Component({
   standalone: true,
   selector: 'app-live',
-  imports: [CommonModule, RouterModule, MatIconModule, ProductionChartComponent, ShiftTimelineComponent, CncMachineComponent, SpindlePanelComponent, MetricHelpComponent, MachineSwitcherComponent, StoredImageDirective],
+  imports: [CommonModule, RouterModule, MatIconModule, ProductionChartComponent, ShiftTimelineComponent, SpindlePanelComponent, MetricHelpComponent, MachineSwitcherComponent, StoredImageDirective],
   templateUrl: './live.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
@@ -93,6 +131,7 @@ export class LiveComponent implements OnInit, OnDestroy {
      machine has the full story: units, when each was read, and the trend. */
   readonly FEED_SCALE = 6000;
   readonly spindleText = (v: number | null) => (v === null ? '--' : `${Math.round(v)}%`);
+  readonly dials = DIALS;
   readonly number = reading;
 
   constructor(
@@ -260,6 +299,31 @@ export class LiveComponent implements OnInit, OnDestroy {
     return ({ RUNNING: 'run', IDLE: 'idle', ALARM: 'alarm' } as Record<string, string>)[status] || 'disc';
   }
   get displayStatus(): string { return this.alarmActive ? 'ALARM' : this.liveStatus; }
+  /** The cockpit's lit state: an alarm outranks the status under it. */
+  get stateClass(): string { return this.alarmActive ? 'alarm' : this.liveStatus.toLowerCase(); }
+  /** The warning panel: one lamp a state; a machine idle in alarm lights two. */
+  get lamps(): { key: string; label: string; on: boolean }[] {
+    return [
+      { key: 'run', label: 'Run', on: this.liveStatus === 'RUNNING' },
+      { key: 'idle', label: 'Idle', on: this.liveStatus === 'IDLE' },
+      { key: 'alarm', label: 'Alarm', on: this.alarmActive || this.liveStatus === 'ALARM' },
+      { key: 'off', label: 'Offline', on: this.liveStatus === 'OFFLINE' }
+    ];
+  }
+  /** A dial's fill, as a dash on its pathLength-100 track. */
+  dash(percent: number | null): string {
+    // the gap outruns the track, so the dash never repeats as a dot at its end
+    return percent === null ? '0 200' : `${Math.max(0, Math.min(100, percent)).toFixed(2)} 200`;
+  }
+  get loadPercent(): number | null { return this.liveSpindleLoad === null ? null : Math.min(LOAD_MAX, this.liveSpindleLoad) / LOAD_MAX * 100; }
+  get loadNeedle(): string { return `rotate(${loadAngle(this.liveSpindleLoad ?? 0)}deg)`; }
+  get loadZone(): string {
+    const v = this.liveSpindleLoad;
+    return v === null ? 'none' : v > 100 ? 'bad' : v > 80 ? 'warn' : 'ok';
+  }
+  get loadWord(): string {
+    return ({ none: 'No reading', ok: 'Normal', warn: 'High', bad: 'Overload' } as Record<string, string>)[this.loadZone];
+  }
   get target(): number | null { return reading(this.job?.target_qty); }
   get attainment(): number | null { return this.target && this.livePartCount !== null ? this.livePartCount / this.target * 100 : null; }
   get remaining(): number | null { return this.target && this.livePartCount !== null ? Math.max(0, this.target - this.livePartCount) : null; }

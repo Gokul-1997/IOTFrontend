@@ -10,6 +10,9 @@ on-premises PC without internet shows the same type and icons).
                               Material Symbols Outlined (Google), FILL 0, weight 400,
                               grade 0, 24 px — the line icons <mat-icon> draws with.
                               Apache License 2.0
+  archivo-latin.woff2         Archivo (variable weight 100–900, width 100–125 %),
+                              latin subset, from Google Fonts v25 — the display face.
+                              SIL Open Font Licence 1.1
   space-grotesk-latin.woff2   Space Grotesk (variable 300–700), latin subset.
                               SIL Open Font Licence 1.1
   ibm-plex-sans-latin.woff2   IBM Plex Sans (variable), latin subset.

@@ -40,9 +40,9 @@
   :is(.tx-kpis, .mexa-kpis) > :nth-child(#{$i}) { animation-delay: #{.1 + $i * .05}s; }
   :is(.tx-grid, .mexa-grid) > :nth-child(#{$i}) { animation-delay: #{.2 + $i * .06}s; }
 }
-.machine-hero > *, .machine-col > *, .table-card, .mexa-card-flush { animation: tx-rise .6s cubic-bezier(.2, .7, .2, 1) backwards; }
-.machine-hero > :nth-child(2), .machine-col > :nth-child(2) { animation-delay: .1s; }
-.machine-grid-cards > .machine-col + .machine-col > * { animation-delay: .08s; }
+.cockpit, .flight-strip, .cockpit-deck > *, .machine-col > *, .table-card, .mexa-card-flush { animation: tx-rise .6s cubic-bezier(.2, .7, .2, 1) backwards; }
+.flight-strip { animation-delay: .08s; }
+.cockpit-deck > :nth-child(2), .machine-col > :nth-child(2) { animation-delay: .1s; }
 
 /* progress fills draw in from the left */
 .tx-meter > span, .mexa-kpi-track > i, .quality-track > span { transform-origin: left center; animation: tx-grow-x 1s cubic-bezier(.2, .7, .2, 1) .25s backwards; }

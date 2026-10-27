@@ -79,9 +79,9 @@ test('machine detail renders API measurements when the socket is unavailable', a
   await expect(page.locator('.oee-number')).toContainText('67.3');
   await expect(page.locator('.time-values')).toContainText('02h 30m 00s');
   await expect(page.locator('.machine-panel')).toBeVisible();
-  // the twin's callouts carry the API's readings; the spindle panel sits beside it
-  await expect(page.locator('.twin-hud.hud-load')).toContainText('50%');
-  await expect(page.locator('.twin-hud.hud-feed')).toContainText('1,500');
+  // the cockpit's spindle-load dial and feed readout carry the API's readings; the spindle panel below
+  await expect(page.locator('.gauge-load .gauge-value')).toContainText('50%');
+  await expect(page.locator('.readout-feed')).toContainText('1,500');
   await expect(page.locator('app-spindle-panel').getByRole('heading', { name: 'Spindle and feed' })).toBeVisible();
   await expect(page.locator('.machine-tabs')).toHaveCount(0);
 });

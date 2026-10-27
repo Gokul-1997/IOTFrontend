@@ -1,0 +1,294 @@
+/* ─────────────────────────────────────────────────────────────
+   Plant Command: the Live Dashboard as the plant floor itself and
+   the machine page as the machine's cockpit.
+
+   Live Dashboard: this screen's machines stand as blocks on an
+   isometric floor in the header — each block lit by its stack light,
+   filled to its utilisation, its name on its side, an alarm ringing
+   out across the floor under it — beside a brief of the floor right
+   now. The cards below carry every reading, for everyone.
+
+   The command surfaces stay night-dark in both themes, like the
+   header bands; the cards follow the theme.
+   ───────────────────────────────────────────────────────────── */
+
+.floor-band {
+  --scene-plate: #121a2e; --scene-plate-l: #0c1324; --scene-plate-r: #090e1c;
+  --scene-line: rgba(148, 163, 255, .13); --scene-paint: #f5b301;
+  --lamp-off: #283044;
+  --hero-art: none; --art-room: 0rem;
+  display: grid !important; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "main actions" "stage stage";
+  align-items: center; gap: 1rem 2rem !important;
+}
+.floor-band > .band-main { grid-area: main; align-self: center; }
+.floor-band > .floor-actions { grid-area: actions; align-self: start; }
+.floor-band > .deck-stage { grid-area: stage; }
+.floor-band .tx-legend { margin-top: .9rem; }
+
+/* the floor and its brief, side by side; the floor wider */
+.deck-stage { display: grid; grid-template-columns: minmax(0, 2fr) minmax(16.5rem, 1fr); gap: 1.25rem 1.75rem; align-items: center; margin-top: .4rem; }
+/* a pool of light under the floor */
+.floor-scene { position: relative; min-width: 0; background: radial-gradient(52% 46% at 50% 60%, rgba(47, 123, 255, .16), transparent 72%); }
+.scene-svg { display: block; width: 100%; height: auto; overflow: visible; }
+
+/* ── the floor plate ── */
+.plate-top { fill: var(--scene-plate); stroke: rgba(148, 163, 255, .2); stroke-width: 1; }
+.plate-side.left { fill: var(--scene-plate-l); }
+.plate-side.right { fill: var(--scene-plate-r); }
+.plate-grid { fill: none; stroke: var(--scene-line); stroke-width: 1; }
+/* the aisle down the middle, painted on the floor */
+.plate-aisle { fill: none; stroke: var(--scene-paint); stroke-opacity: .5; stroke-width: 2; stroke-dasharray: 16 11; }
+/* the safety edge along the front: black and yellow tape */
+.plate-edge { fill: none; stroke: #111827; stroke-width: 7; stroke-linejoin: round; }
+.plate-edge.stripes { stroke: var(--scene-paint); stroke-dasharray: 9 9; stroke-opacity: .9; }
+/* each machine's bay, marked out on the floor; an empty one fainter */
+.bay { fill: rgba(255, 255, 255, .025); stroke: var(--scene-paint); stroke-opacity: .38; stroke-width: 1.4; stroke-dasharray: 7 6; }
+.bay.free { fill: none; stroke: rgba(148, 163, 255, .22); }
+
+/* ── a machine ── */
+.pod {
+  --top: #475569; --left: #334155; --right: #1e293b; --fill: rgba(148, 163, 255, .35); --word: rgba(255, 255, 255, .7);
+  cursor: pointer; transition: transform .3s cubic-bezier(.2, .8, .2, 1);
+}
+.pod.running { --top: #22c55e; --left: #15803d; --right: #0e5a2b; --fill: #86efac; }
+.pod.idle { --top: #f59e0b; --left: #b45309; --right: #7a3a07; --fill: #fde68a; }
+.pod.alarm { --top: #ef4444; --left: #b91c1c; --right: #7f1d1d; --fill: #fecaca; }
+.pod.offline { --top: #475569; --left: #334155; --right: #1f2937; --fill: #94a3b8; --word: rgba(255, 255, 255, .55); }
+.pod.unknown { --top: #3f4a5e; --left: #2b3445; --right: #1c2331; --fill: #94a3b8; --word: rgba(255, 255, 255, .5); }
+.pod.hot { transform: translateY(-7px); }
+.pod-shadow { fill: rgba(0, 0, 0, .45); }
+.pod-left { fill: var(--left); }
+.pod-right { fill: var(--right); }
+/* the utilisation: the right side filled to it, like a sight glass */
+.pod-fill { fill: var(--fill); fill-opacity: .42; }
+.pod-ticks { fill: none; stroke: rgba(255, 255, 255, .45); stroke-width: 1.2; }
+.pod-top { fill: var(--top); stroke: rgba(255, 255, 255, .28); stroke-width: 1; }
+.pod.hot .pod-top { stroke: #fff; stroke-width: 2; }
+.pod-shine { fill: rgba(255, 255, 255, .16); }
+.pod-cover { fill: rgba(8, 12, 24, .28); stroke: rgba(255, 255, 255, .18); stroke-width: 1; }
+.pod-name { fill: #fff; font: 700 13px var(--font-display); letter-spacing: .01em; }
+.pod-word { fill: var(--word); font: 600 9.5px var(--mono); letter-spacing: .14em; }
+.pod-util { fill: #fff; font: 600 12px var(--mono); }
+.pod-pole { stroke: #94a3b8; stroke-width: 2.5; stroke-linecap: round; }
+.lamp { fill: var(--lamp-off); stroke: rgba(255, 255, 255, .14); stroke-width: 1; }
+.lamp.red.on { fill: #ef4444; stroke: #fecaca; }
+.lamp.amber.on { fill: #f59e0b; stroke: #fde68a; }
+.lamp.green.on { fill: #22c55e; stroke: #bbf7d0; }
+/* an alarm rings out across the floor, under the machine */
+.pod-ripple { fill: none; stroke: #ef4444; stroke-width: 2.5; transform-box: fill-box; transform-origin: center; animation: pod-ripple 2s ease-out infinite; }
+.pod-ripple.late { animation-delay: 1s; }
+@keyframes pod-ripple { from { transform: scale(.85); opacity: .95; } to { transform: scale(1.55); opacity: 0; } }
+
+/* the lit lamp's glow over the drawing: a running machine's breathes, an alarm's flashes */
+.pod-glow {
+  position: absolute; width: 7.5%; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, var(--glow) 0, color-mix(in srgb, var(--glow) 55%, transparent) 18%, transparent 66%);
+}
+.pod-glow.running { --glow: #4ade80; animation: glow-breathe 2.8s ease-in-out infinite; }
+.pod-glow.idle { --glow: #fbbf24; opacity: .75; }
+.pod-glow.alarm { --glow: #f87171; animation: glow-flash 1s steps(2, jump-none) infinite; }
+.pod-glow.offline, .pod-glow.unknown { display: none; }
+@keyframes glow-breathe { 0%, 100% { opacity: .55; transform: scale(.9); } 50% { opacity: 1; transform: scale(1.08); } }
+@keyframes glow-flash { 0% { opacity: 1; } 100% { opacity: .2; } }
+
+/* ── the brief beside the floor ── */
+.floor-brief {
+  display: grid; gap: 0; align-self: stretch; min-width: 0; padding: .35rem 1.15rem; border-radius: 18px;
+  background: rgba(255, 255, 255, .045); box-shadow: inset 0 0 0 1px rgba(148, 163, 255, .16);
+}
+.brief-block { display: grid; gap: .45rem; padding: .95rem 0; min-width: 0; }
+.brief-block + .brief-block { border-top: 1px dashed rgba(148, 163, 255, .2); }
+.brief-label { margin: 0; font: 500 .68rem/1.2 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--on-hero-2); }
+.brief-label span { letter-spacing: .06em; text-transform: none; opacity: .75; }
+.brief-big { display: flex; align-items: baseline; gap: .55rem; margin: 0; color: #fff; }
+.brief-big b { font: 700 2.9rem/1 var(--font-display); font-stretch: 112%; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.brief-big span { font-size: .9rem; color: var(--on-hero-2); }
+.brief-mid { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .5rem; margin: 0; color: #fff; }
+.brief-mid b { font: 700 1.55rem/1.1 var(--font-display); font-stretch: 108%; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.brief-mid span { font-size: .82rem; color: var(--on-hero-2); }
+.brief-states { display: flex; gap: 3px; height: .6rem; border-radius: 999px; overflow: hidden; background: rgba(255, 255, 255, .07); }
+.brief-states i { flex: 0 0 0; min-width: 4px; transition: flex-grow .8s cubic-bezier(.2, .7, .2, 1); }
+.brief-states .running { background: var(--st-run); box-shadow: 0 0 10px var(--st-run); }
+.brief-states .idle { background: var(--st-idle); }
+.brief-states .alarm { background: var(--st-alarm); }
+.brief-states .offline, .brief-states .unknown { background: #64748b; }
+.brief-util { display: flex; align-items: center; gap: .4rem; margin: 0; font-size: .82rem; color: var(--on-hero-2); }
+.brief-util b { color: #fff; font-variant-numeric: tabular-nums; }
+.brief-track { height: .4rem; border-radius: 999px; background: rgba(255, 255, 255, .08); overflow: hidden; }
+.brief-track i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width .8s cubic-bezier(.2, .7, .2, 1); }
+.brief-attention ul { display: grid; gap: .3rem; margin: 0; padding: 0; list-style: none; }
+.brief-attention .att {
+  --dot: #64748b;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .6rem; padding: .5rem .65rem; border-radius: 11px;
+  color: #fff; text-decoration: none; font-size: .86rem; background: rgba(255, 255, 255, .04); transition: background .2s;
+}
+.brief-attention .att:hover { background: rgba(255, 255, 255, .1); }
+.brief-attention .att:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.brief-attention .att.alarm { --dot: var(--st-alarm); }
+.brief-attention .att.idle { --dot: var(--st-idle); }
+.brief-attention .att i { width: .55rem; height: .55rem; border-radius: 50%; background: var(--dot); box-shadow: 0 0 8px var(--dot); }
+.brief-attention .att b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brief-attention .att span { font: 500 .74rem/1.2 var(--mono); color: var(--on-hero-2); white-space: nowrap; }
+.brief-more { margin: .1rem 0 0; font-size: .76rem; color: var(--on-hero-2); }
+.brief-clear { display: flex; align-items: center; gap: .45rem; margin: 0; font-size: .86rem; color: #bbf7d0; }
+.brief-clear mat-icon { color: var(--st-run); width: 1.1rem; height: 1.1rem; font-size: 1.1rem; }
+
+@media (max-width: 1100px) {
+  .floor-band { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "actions" "stage"; }
+  .floor-band > .floor-actions { justify-content: space-between; }
+  .deck-stage { grid-template-columns: minmax(0, 1fr); }
+  .floor-brief { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0 1.5rem; }
+  .brief-block + .brief-block { border-top: 0; }
+}
+/* on a phone the floor is a picture of the floor; the cards carry the names */
+@media (max-width: 640px) {
+  .scene-svg text { display: none; }
+  .brief-big b { font-size: 2.3rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pod, .brief-states i, .brief-track i { transition: none; }
+  .pod-ripple, .pod-glow { animation: none; }
+}
+
+/* ── the cards: one per machine, every reading ──
+   the stack light by the name is the one its block on the floor wears */
+.floor-card {
+  background:
+    radial-gradient(85% 70% at 0% 0%, color-mix(in srgb, var(--state) 13%, transparent), transparent 62%),
+    var(--card);
+}
+.floor-card.hot { transform: translateY(-4px); border-color: color-mix(in srgb, var(--accent) 55%, var(--rule)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent), var(--shadow-lift); }
+.mini-beacon { flex: none; display: grid; gap: 3px; padding: 4px; border-radius: 7px; background: #1b2232; }
+.mini-beacon i { width: 7px; height: 7px; border-radius: 2px; background: var(--lamp-off, #2f3a50); }
+.floor-card.alarm .mini-beacon .red { background: #ef4444; box-shadow: 0 0 7px #ef4444; }
+.floor-card.idle .mini-beacon .amber { background: #f59e0b; box-shadow: 0 0 7px #f59e0b; }
+.floor-card.running .mini-beacon .green { background: #22c55e; box-shadow: 0 0 7px #22c55e; }
+.floor-card-body { display: block; padding: .3rem 1.15rem .8rem; }
+.floor-card .machine-details { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; }
+@media (max-width: 420px) { .floor-card .machine-details { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+/* the figures as readouts */
+.floor-stats { border-top: 0; padding-top: 0; gap: .55rem; }
+.floor-stats > div { padding: .6rem .7rem .65rem; border-radius: 12px; background: var(--card-2); box-shadow: inset 0 0 0 1px var(--rule); }
+.floor-stats strong { font-size: 1.4rem; font-stretch: 106%; }
+
+/* ─────────────────────────────────────────────────────────────
+   The machine page: the machine's cockpit. Its instruments as dials —
+   spindle load with its normal / high / overload bands, OEE as three
+   rings round the product, the shift's parts against target — then a
+   warning panel whose lit lamps are the state, its readouts beside
+   them. Night glass in both themes; the job's strip and the panels
+   below follow the theme.
+   ───────────────────────────────────────────────────────────── */
+.cockpit {
+  --ck-bg: #0a0f1d; --ck-line: rgba(148, 163, 255, .16); --ck-ink-2: #a5b0d6; --state: #64748b;
+  position: relative; isolation: isolate; margin: 0 0 1.1rem; padding: 1.15rem 1.4rem 1.3rem; border-radius: 24px; color: #eef2ff;
+  background:
+    radial-gradient(55% 60% at 50% 105%, color-mix(in srgb, var(--state) 26%, transparent), transparent 70%),
+    radial-gradient(40% 50% at 50% 30%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 75%),
+    linear-gradient(rgba(150, 165, 255, .06) 1px, transparent 1px) 0 0 / 24px 24px,
+    linear-gradient(90deg, rgba(150, 165, 255, .06) 1px, transparent 1px) 0 0 / 24px 24px,
+    var(--ck-bg);
+  box-shadow: 0 30px 60px -36px rgba(2, 6, 23, .85), inset 0 0 0 1px var(--ck-line);
+}
+.cockpit.st-running { --state: var(--st-run); }
+.cockpit.st-idle { --state: var(--st-idle); }
+.cockpit.st-alarm { --state: var(--st-alarm); }
+.cockpit-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .2rem; }
+.cockpit-title { display: inline-flex; align-items: center; gap: .55rem; margin: 0; font: 600 .74rem/1.2 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--ck-ink-2); }
+.cockpit-title::before { content: ''; width: .5rem; height: .5rem; border-radius: 50%; background: var(--state); box-shadow: 0 0 0 4px color-mix(in srgb, var(--state) 25%, transparent), 0 0 12px var(--state); }
+.cockpit-id { font: 500 .74rem var(--mono); color: var(--ck-ink-2); padding: .25rem .6rem; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--ck-line); }
+
+.cockpit-dials { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr); gap: 1rem 1.5rem; align-items: center; }
+.gauge { position: relative; min-width: 0; }
+.gauge svg { display: block; width: 100%; height: auto; overflow: visible; }
+.gauge-read { position: absolute; left: 0; right: 0; bottom: 1%; display: grid; justify-items: center; gap: .3rem; margin: 0; text-align: center; }
+.gauge-read b { font: 700 2.5rem/1 var(--font-display); font-stretch: 110%; letter-spacing: -.035em; color: #fff; font-variant-numeric: tabular-nums; }
+.gauge-read > span { display: inline-flex; align-items: center; gap: .25rem; font: 500 .7rem/1.3 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ck-ink-2); }
+.gauge-read app-metric-help { color: var(--ck-ink-2); }
+.gauge-oee .oee-core { top: 50%; bottom: auto; translate: 0 -50%; }
+.gauge-oee .oee-core b { font-size: 3.1rem; }
+
+.dial-track, .dial-value, .oee-track, .oee-value, .dial-zone { fill: none; stroke-linecap: round; }
+.dial-track { stroke: rgba(255, 255, 255, .08); stroke-width: 14; }
+.dial-value { stroke: var(--accent); stroke-width: 14; transition: stroke-dasharray .9s cubic-bezier(.2, .8, .2, 1); filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 70%, transparent)); }
+.gauge-load.z-ok .dial-value { stroke: var(--st-run); filter: drop-shadow(0 0 6px rgba(34, 197, 94, .7)); }
+.gauge-load.z-warn .dial-value { stroke: var(--st-idle); filter: drop-shadow(0 0 6px rgba(245, 158, 11, .75)); }
+.gauge-load.z-bad .dial-value { stroke: var(--st-alarm); filter: drop-shadow(0 0 8px rgba(239, 68, 68, .85)); }
+.gauge-parts.done .dial-value { stroke: var(--st-run); filter: drop-shadow(0 0 6px rgba(34, 197, 94, .7)); }
+.dial-zone { stroke-width: 4; stroke-linecap: butt; }
+.dial-zone.ok { stroke: rgba(34, 197, 94, .55); }
+.dial-zone.warn { stroke: rgba(245, 158, 11, .8); }
+.dial-zone.bad { stroke: rgba(239, 68, 68, .85); }
+.dial-ticks { fill: none; stroke: rgba(255, 255, 255, .32); stroke-width: 1.5; }
+.dial-label { fill: var(--ck-ink-2); font: 500 10px var(--mono); text-anchor: middle; dominant-baseline: middle; }
+.dial-needle { fill: #fff; transform-box: view-box; transform-origin: 120px 120px; transition: transform 1s cubic-bezier(.2, .8, .2, 1); filter: drop-shadow(0 0 4px rgba(255, 255, 255, .55)); }
+.gauge-load.z-none .dial-needle { fill: rgba(255, 255, 255, .35); filter: none; }
+.dial-hub { fill: var(--ck-bg); stroke: #fff; stroke-width: 2.5; }
+.oee-track { stroke: rgba(255, 255, 255, .07); stroke-width: 11; }
+.oee-value { stroke-width: 11; transition: stroke-dasharray .9s cubic-bezier(.2, .8, .2, 1); }
+.oee-value.f0 { stroke: #3b82f6; filter: drop-shadow(0 0 5px rgba(59, 130, 246, .7)); }
+.oee-value.f1 { stroke: #a78bfa; filter: drop-shadow(0 0 5px rgba(167, 139, 250, .7)); }
+.oee-value.f2 { stroke: #22c55e; filter: drop-shadow(0 0 5px rgba(34, 197, 94, .7)); }
+.oee-letter { fill: var(--ck-ink-2); font: 600 10px var(--mono); text-anchor: middle; dominant-baseline: middle; }
+.oee-legend { display: flex; justify-content: center; flex-wrap: wrap; gap: .4rem 1.5rem; margin: .5rem 0 1.05rem; padding: 0; list-style: none; font-size: .84rem; color: var(--ck-ink-2); }
+.oee-legend li { display: inline-flex; align-items: center; gap: .4rem; }
+.oee-legend i { width: .65rem; height: .65rem; border-radius: 3px; }
+.oee-legend .f0 i { background: #3b82f6; } .oee-legend .f1 i { background: #a78bfa; } .oee-legend .f2 i { background: #22c55e; }
+.oee-legend b { color: #fff; font-variant-numeric: tabular-nums; }
+.oee-legend app-metric-help { color: var(--ck-ink-2); }
+
+/* the warning panel */
+.annunciator { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .8rem 1rem; align-items: stretch; padding-top: 1.05rem; border-top: 1px dashed var(--ck-line); }
+.lamps { display: grid; grid-template-columns: repeat(4, minmax(4.6rem, 1fr)); gap: .45rem; }
+.lamp {
+  display: grid; place-items: center; min-height: 3.1rem; padding: 0 .6rem; border-radius: 11px;
+  font: 700 .74rem var(--mono); letter-spacing: .16em; text-transform: uppercase; color: rgba(255, 255, 255, .28);
+  background: rgba(255, 255, 255, .035); box-shadow: inset 0 0 0 1px var(--ck-line);
+}
+.lamp.on.run { color: #052e16; background: #22c55e; box-shadow: 0 0 24px rgba(34, 197, 94, .5), inset 0 0 0 1px rgba(255, 255, 255, .4); }
+.lamp.on.idle { color: #451a03; background: #f59e0b; box-shadow: 0 0 24px rgba(245, 158, 11, .45), inset 0 0 0 1px rgba(255, 255, 255, .4); }
+.lamp.on.alarm { color: #fff; background: #dc2626; box-shadow: 0 0 26px rgba(239, 68, 68, .6), inset 0 0 0 1px rgba(255, 255, 255, .35); animation: lamp-flash 1.1s steps(2, jump-none) infinite; }
+.lamp.on.off { color: #e2e8f0; background: #475569; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25); }
+@keyframes lamp-flash { 0% { opacity: 1; } 100% { opacity: .45; } }
+.readouts { display: flex; flex-wrap: wrap; gap: .45rem; margin: 0; }
+.readout { flex: 1 1 8.5rem; min-width: 0; padding: .5rem .8rem .55rem; border-radius: 11px; background: rgba(255, 255, 255, .035); box-shadow: inset 0 0 0 1px var(--ck-line); }
+.readout dt { font: 500 .64rem/1.3 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ck-ink-2); }
+.readout dd { display: flex; align-items: baseline; gap: .35rem; margin: .2rem 0 0; font: 600 1.18rem/1.15 var(--font-display); color: #fff; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.readout dd small { font: 500 .72rem var(--font); color: var(--ck-ink-2); }
+.readout.time-values { flex: 2.2 1 16rem; }
+.readout.time-values dd { font-size: 1.05rem; }
+
+/* the job's flight strip */
+.flight-strip {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1rem 1.2rem; align-items: center; margin: 0 0 1.1rem; padding: .95rem 1.25rem;
+  border-radius: var(--radius); background: var(--card); border: 1px solid var(--rule); box-shadow: var(--shadow);
+}
+.strip-cells { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: .7rem 0; margin: 0; }
+.strip-cells > div { min-width: 0; padding: .1rem 1rem; border-left: 1px solid var(--rule); }
+.strip-cells dt { font: 500 .66rem/1.3 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); }
+.strip-cells dd { margin: .2rem 0 0; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+
+/* below: the spindle panel beside the shift's production and time */
+.cockpit-deck { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 1.1rem; align-items: start; margin-bottom: 1.1rem; }
+.cockpit-deck > .machine-col { display: grid; gap: 1.1rem; align-content: start; min-width: 0; }
+.cockpit-deck > .deck-main:empty { display: none; }
+
+@media (max-width: 1100px) {
+  .cockpit-deck { grid-template-columns: minmax(0, 1fr); }
+  .cockpit-dials { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .gauge-oee { grid-column: 1 / -1; order: -1; width: 100%; max-width: 21rem; justify-self: center; }
+  .annunciator { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  .cockpit { padding: 1rem .9rem 1.1rem; border-radius: 20px; }
+  .cockpit-dials { grid-template-columns: minmax(0, 1fr); }
+  .gauge { width: 100%; max-width: 19rem; justify-self: center; }
+  .gauge-read b { font-size: 2.2rem; }
+  .lamps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .flight-strip { grid-template-columns: minmax(0, 1fr); }
+  .strip-cells { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dial-value, .oee-value, .dial-needle { transition: none; }
+  .lamp.on.alarm { animation: none; }
+}

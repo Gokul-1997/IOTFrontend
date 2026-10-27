@@ -25,7 +25,7 @@ test.beforeEach(async ({ authedPage: page }) => {
   await page.route('**/api/dashboard?*', route => route.fulfill({ json: live }));
 });
 
-test('cards are the first content and retain machine image, details, times and output', async ({ authedPage: page }) => {
+test('the floor leads, the cards follow it, and each keeps machine image, details, times and output', async ({ authedPage: page }) => {
   const errors: string[] = [], analyticsRequests: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('request', request => { if (request.url().includes('/dashboard/factory')) analyticsRequests.push(request.url()); });
@@ -39,7 +39,10 @@ test('cards are the first content and retain machine image, details, times and o
   await expect(cards.first()).toContainText('03:30:00');
   await expect(cards.first()).toContainText('00:35:20');
   await expect(cards.first().locator('.machine-quantities')).toContainText('380');
-  expect((await cards.first().boundingBox())!.y).toBeLessThan(350);
+  // Plant Command (27 Oct 2026): the plant floor opens the page, a block for each machine, and the cards follow it straight away
+  await expect(page.locator('.floor-scene .pod')).toHaveCount(6);
+  const band = (await page.locator('.floor-band').boundingBox())!;
+  expect((await cards.first().boundingBox())!.y).toBeLessThan(band.y + band.height + 120);
   expect(await page.locator('.machine-picture img').first().evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBeTruthy();
   await expect(page.locator('app-operations-analytics')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Dashboards', exact: true })).toBeVisible();

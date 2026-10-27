@@ -1,6 +1,6 @@
 /* ─────────────────────────────────────────────────────────────
-   The Live Dashboard — the floor as a control room — and the
-   machine page — the machine as a digital twin.
+   The Live Dashboard and the machine page: their shared header band
+   and the machine page's cards (the new look itself: _command.scss).
    ───────────────────────────────────────────────────────────── */
 
 /* shared: the band's clock and layout on both pages */
@@ -16,11 +16,6 @@
 .tx-titlebar mat-icon.spin, .tx-btn mat-icon.spin { animation: tx-spin .9s linear infinite; }
 
 /* ── The floor ────────────────────────────────────────────── */
-.floor-band {
-  --hero-art: none; --art-room: 0rem;  /* the floor's ring is its picture */
-  display: grid !important; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 1rem 2rem !important;
-}
-.floor-band .band-main { align-self: center; }
 /* the machine's header: its name and state at the left, the clock at the right of it, the illustration last */
 .machine-band { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 /* the name opens a list of the company's machines (machine-switcher). The name
@@ -54,31 +49,6 @@
 .floor-actions { display: flex !important; flex-direction: row; flex-wrap: nowrap !important; align-items: center !important; gap: 1.25rem !important; }
 .floor-actions > .tx-btn, .floor-refresh { order: -1; }
 .floor-refresh { display: flex; flex-direction: column-reverse; align-items: flex-end; gap: .35rem; }
-.floor-band .tx-legend { margin-top: .9rem; }
-
-/* the ring: every machine's state as a share of the floor */
-/* the ring reaches up into the header's top margin, beside the label, so the header stays low */
-.floor-pulse { position: relative; width: 8.75rem; height: 8.75rem; flex: none; margin: -1.9rem 0 -.9rem; }
-.floor-pulse .pulse-dial { position: absolute; inset: 0; }
-.floor-pulse svg { width: 100%; height: 100%; overflow: visible; display: block; }
-.floor-pulse .pulse-help { position: absolute; top: .25rem; right: 0; color: var(--on-hero-2); }
-.floor-pulse .pulse-help:hover, .floor-pulse .pulse-help:focus-within { color: #fff; }
-.pulse-orbit { stroke: rgba(255, 255, 255, .22); stroke-width: 1; stroke-dasharray: 2 6; transform-box: fill-box; transform-origin: center; animation: tx-orbit 50s linear infinite; }
-.pulse-track { stroke: rgba(255, 255, 255, .08); stroke-width: 11; }
-.pulse-seg {
-  fill: none; stroke-width: 11; stroke-linecap: butt; stroke: var(--st-disc);
-  transition: stroke-dasharray .9s cubic-bezier(.2, .7, .2, 1), stroke-dashoffset .9s cubic-bezier(.2, .7, .2, 1);
-  animation: pulse-draw 1.2s cubic-bezier(.2, .7, .2, 1) .2s backwards;
-}
-@keyframes pulse-draw { from { stroke-dasharray: 0 100; } }
-.pulse-seg.running { stroke: var(--st-run); filter: drop-shadow(0 0 5px rgba(22, 163, 74, .8)); }
-.pulse-seg.idle { stroke: var(--st-idle); filter: drop-shadow(0 0 5px rgba(245, 158, 11, .7)); }
-.pulse-seg.alarm { stroke: var(--st-alarm); filter: drop-shadow(0 0 6px rgba(239, 68, 68, .9)); animation: pulse-draw 1.2s cubic-bezier(.2, .7, .2, 1) .2s backwards, tx-blink 1.6s ease-in-out 1.4s infinite; }
-.pulse-seg.offline, .pulse-seg.unknown { stroke: #64748b; }
-.pulse-core { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: .1rem; }
-.pulse-core strong { font-family: var(--font-display); font-size: 2rem; font-weight: 600; color: #fff; letter-spacing: -.04em; line-height: 1; font-variant-numeric: tabular-nums; animation: tx-num-in .7s cubic-bezier(.2, .8, .2, 1) .3s backwards; }
-.pulse-core strong small { font-size: .95rem; color: var(--on-hero-2); font-weight: 500; margin-left: .05rem; letter-spacing: 0; }
-.pulse-core span { font-size: .64rem; letter-spacing: .1em; text-transform: uppercase; color: var(--on-hero-2); max-width: 5.5rem; line-height: 1.25; }
 
 @media (max-width: 640px) {
   .machine-band { grid-template-columns: minmax(0, 1fr); }
@@ -86,15 +56,10 @@
   .machine-band .floor-clock { align-items: flex-start; }
 }
 @media (max-width: 1100px) {
-  .floor-band { grid-template-columns: minmax(0, 1fr) auto; }
-  .floor-band .floor-actions { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: center !important; flex-wrap: wrap !important; }
+  .floor-band .floor-actions { flex-direction: row; justify-content: space-between; align-items: center !important; flex-wrap: wrap !important; }
   .floor-clock { align-items: flex-start; }
 }
-@media (max-width: 640px) {
-  .floor-band { grid-template-columns: minmax(0, 1fr); }
-  .floor-pulse { width: 8.5rem; height: 8.5rem; justify-self: center; margin: 0; }
-  .floor-clock strong { font-size: 1.5rem; }
-}
+@media (max-width: 640px) { .floor-clock strong { font-size: 1.5rem; } }
 
 .machine-dashboard {
   .grid-context { margin-top: 0; }
@@ -118,18 +83,6 @@
 .floor-card.alarm { --state: var(--st-alarm); --state-soft: var(--st-alarm-soft); --state-ink: var(--st-alarm-ink); }
 .floor-card:hover { transform: translateY(-4px); box-shadow: var(--shadow-lift), 0 18px 40px -24px var(--state); border-color: color-mix(in srgb, var(--state) 35%, var(--rule)); }
 .floor-card:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
-/* the stack light along the top edge; a running machine's light sweeps */
-.stack-light {
-  position: absolute; top: -1px; left: 1.4rem; right: 1.4rem; height: 4px; border-radius: 0 0 4px 4px;
-  background: var(--state); box-shadow: 0 2px 14px var(--state); overflow: hidden;
-}
-.floor-card.running .stack-light::after {
-  content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 40%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .85), transparent);
-  animation: stack-sweep 2.6s ease-in-out infinite;
-}
-@keyframes stack-sweep { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
-.floor-card.alarm .stack-light { animation: tx-blink 1s steps(2, jump-none) infinite; }
 /* an alarm card glows red, as the stack light blinks: a halo on a
    pseudo-element, because the shared .alarm-blink pins box-shadow with
    !important (which no animation can move) */
@@ -153,25 +106,10 @@ html .machine-panel.alarm-blink, html.dark .machine-panel.alarm-blink { box-shad
 .floor-card-name .alarm-operating-state { color: var(--st-alarm-ink); font-weight: 600; }
 .floor-card .machine-state { flex: none; align-self: flex-start; }
 
-.floor-card-body { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: .9rem; align-items: center; padding: .35rem 1.15rem .75rem; }
-/* the bay: blueprint underfoot, the state's light on the floor */
-.floor-bay {
-  position: relative; border-radius: 16px; padding: .5rem .6rem .2rem; overflow: hidden; isolation: isolate;
-  background:
-    radial-gradient(70% 45% at 50% 100%, color-mix(in srgb, var(--state) 22%, transparent), transparent 70%),
-    linear-gradient(color-mix(in srgb, var(--ink) 5%, transparent) 1px, transparent 1px) 0 0 / 16px 16px,
-    linear-gradient(90deg, color-mix(in srgb, var(--ink) 5%, transparent) 1px, transparent 1px) 0 0 / 16px 16px,
-    var(--card-2);
-  box-shadow: inset 0 0 0 1px var(--rule);
-  transition: background-size .4s;
-}
-.floor-drawing { display: block; max-width: 250px; margin: 0 auto; width: 100%; transition: transform .4s cubic-bezier(.2, .8, .2, 1); }
-.floor-card:hover .floor-drawing { transform: scale(1.03); }
 .floor-card .machine-details { display: grid; grid-template-columns: minmax(0, 1fr); gap: .55rem; margin: 0; font-size: .84rem; }
 .floor-card .machine-details > div { min-width: 0; }
 .floor-card .machine-details dt { font-size: .72rem; color: var(--ink-3); margin-bottom: .05rem; }
 .floor-card .machine-details dd { margin: 0; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 480px) { .floor-card-body { grid-template-columns: minmax(0, 1fr); } .floor-card .machine-details { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
 /* the figures */
 .floor-stats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .5rem; margin: 0 1.15rem; padding: .7rem 0 .2rem; border-top: 1px dashed var(--rule); }
@@ -217,7 +155,7 @@ html .machine-panel.alarm-blink, html.dark .machine-panel.alarm-blink { box-shad
 .page-timer i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent-strong), var(--accent)); transform-origin: left; animation: tx-grow-x linear both; }
 .dashboard-empty .tx-btn { margin-top: .9rem; }
 
-/* ── The machine: a digital twin ──────────────────────────── */
+/* ── The machine page ─────────────────────────────────────── */
 .machine-workspace {
   .machine-alarm { align-items: flex-start; }
   .machine-alarm > mat-icon { color: var(--st-alarm); flex: none; }
@@ -225,86 +163,12 @@ html .machine-panel.alarm-blink, html.dark .machine-panel.alarm-blink { box-shad
   .machine-alarm li span { color: var(--ink-3); }
   .machine-alarm p { margin: .35rem 0 0; }
 }
-/* the twin, its shift under it, and the spindle panel beside both on a wide
-   screen; one column — twin, shift, spindle — on a narrower one */
-.machine-hero { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.1rem; margin-bottom: 1.1rem; align-items: stretch; }
-@media (min-width: 1201px) {
-  .machine-hero:has(> .machine-spindle) { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
-  .machine-hero:has(> .machine-spindle) > .machine-panel { grid-column: 1; grid-row: 1; }
-  .machine-hero:has(> .machine-spindle) > .machine-timeline { grid-column: 1; grid-row: 2; }
-  .machine-hero > .machine-spindle { grid-column: 2; grid-row: 1 / span 2; }
-}
-.machine-workspace .machine-hero > app-shift-timeline { margin-bottom: 0; }
-.machine-panel { display: flex; flex-direction: column; position: relative; }
-.machine-panel .twin-stage { flex: 1 1 auto; }
-.twin-head-right { display: inline-flex; align-items: center; gap: .6rem; }
 .machine-photo {
-  width: 2.6rem; height: 2.6rem; border-radius: 12px; overflow: hidden; flex: none;
+  width: 3.4rem; height: 3.4rem; border-radius: 14px; overflow: hidden; flex: none;
   border: 1px solid var(--rule); background: var(--card-2); display: grid; place-items: center;
 }
 .machine-photo img { width: 100%; height: 100%; object-fit: contain; }
 
-/* the stage: the machine in a lit viewport, its readings called out
-   around it with leader lines */
-.twin-stage {
-  --state: var(--st-disc);
-  position: relative; isolation: isolate; margin: 0 0 1rem; padding: 1.2rem 1rem; border-radius: 18px; overflow: hidden;
-  display: grid; grid-template-columns: minmax(8.5rem, 1fr) minmax(0, 2.6fr) minmax(8.5rem, 1fr); grid-template-rows: auto auto;
-  grid-template-areas: "a m b" "c m d"; gap: .8rem 1rem; align-items: center; align-content: center;
-  background:
-    radial-gradient(55% 60% at 50% 88%, color-mix(in srgb, var(--state) 20%, transparent), transparent 70%),
-    radial-gradient(60% 70% at 50% 40%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 75%),
-    linear-gradient(color-mix(in srgb, var(--ink) 5%, transparent) 1px, transparent 1px) 0 0 / 22px 22px,
-    linear-gradient(90deg, color-mix(in srgb, var(--ink) 5%, transparent) 1px, transparent 1px) 0 0 / 22px 22px,
-    var(--card-2);
-  box-shadow: inset 0 0 0 1px var(--rule);
-}
-.twin-stage.st-running { --state: var(--st-run); }
-.twin-stage.st-idle { --state: var(--st-idle); }
-.twin-stage.st-alarm { --state: var(--st-alarm); }
-/* a scan line passes over the machine, as a sensor sweep */
-.twin-stage::after {
-  content: ''; position: absolute; left: 0; right: 0; top: 0; height: 30%; z-index: -1; pointer-events: none;
-  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--accent) 14%, transparent) 80%, color-mix(in srgb, var(--accent) 40%, transparent) 100%);
-  border-bottom: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
-  animation: twin-scan 5.5s cubic-bezier(.5, 0, .5, 1) infinite;
-}
-@keyframes twin-scan { 0% { transform: translateY(-110%); } 60%, 100% { transform: translateY(360%); } }
-.twin-stage app-cnc-machine { grid-area: m; display: block; max-width: 480px; margin: 0 auto; width: 100%; }
-.twin-hud {
-  position: relative; display: grid; gap: .1rem; padding: .7rem .85rem .75rem; border-radius: 14px; min-width: 0;
-  background: color-mix(in srgb, var(--card) 92%, transparent);
-  box-shadow: 0 10px 26px -14px rgba(16, 24, 40, .35), inset 0 0 0 1px var(--rule);
-  animation: tx-rise .6s cubic-bezier(.2, .7, .2, 1) .2s backwards;
-}
-.twin-hud small { font-size: .7rem; color: var(--ink-3); letter-spacing: .02em; }
-.twin-hud b { font-family: var(--font-display); font-size: 1.35rem; font-weight: 600; color: var(--ink); letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.twin-hud b em { font-style: normal; font-family: var(--font); font-size: .72rem; font-weight: 500; color: var(--ink-3); margin-left: .25rem; letter-spacing: 0; }
-.twin-hud > i { display: block; height: 3px; border-radius: 3px; margin-top: .35rem; max-width: 100%; background: linear-gradient(90deg, var(--accent-strong), var(--accent)); transition: width .8s cubic-bezier(.2, .7, .2, 1); }
-.twin-hud.warn > i { background: var(--st-idle); }
-.twin-hud.bad > i { background: var(--st-alarm); }
-.twin-hud.bad b { color: var(--st-alarm-ink); }
-.twin-hud > i.state { width: 100%; background: var(--state); box-shadow: 0 0 10px var(--state); }
-/* leader lines from each callout toward the machine */
-.twin-hud::after { content: ''; position: absolute; top: 50%; width: 1.1rem; height: 1px; background: color-mix(in srgb, var(--accent) 55%, transparent); }
-.twin-hud::before { content: ''; position: absolute; top: calc(50% - 3px); width: 7px; height: 7px; border-radius: 999px; background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
-.hud-load, .hud-feed { justify-self: end; width: 100%; max-width: 11rem; }
-.hud-parts, .hud-mode { justify-self: start; width: 100%; max-width: 11rem; }
-.hud-load::after, .hud-feed::after { left: 100%; }
-.hud-load::before, .hud-feed::before { left: calc(100% + 1.1rem - 3px); }
-.hud-parts::after, .hud-mode::after { right: 100%; }
-.hud-parts::before, .hud-mode::before { right: calc(100% + 1.1rem - 3px); }
-.hud-load { grid-area: a; } .hud-feed { grid-area: c; animation-delay: .3s; }
-.hud-parts { grid-area: b; animation-delay: .25s; } .hud-mode { grid-area: d; animation-delay: .35s; }
-@media (max-width: 760px) {
-  .twin-stage { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: "m m" "a b" "c d"; }
-  .twin-hud::before, .twin-hud::after { display: none; }
-  .hud-load, .hud-feed, .hud-parts, .hud-mode { max-width: none; justify-self: stretch; }
-}
-:root.dark .twin-hud { background: color-mix(in srgb, var(--card) 88%, transparent); box-shadow: 0 10px 26px -14px #000, inset 0 0 0 1px var(--rule); }
-
-.machine-panel .context-grid { border-top: 1px dashed var(--rule); padding-top: .9rem; margin: 0; grid-template-columns: repeat(3, auto minmax(0, 1fr)); font-size: .84rem; }
-@media (max-width: 900px) { .machine-panel .context-grid { grid-template-columns: auto minmax(0, 1fr); } }
 /* spindle and feed (spindle-panel): its now cards, trend and range figures in
    the Axis card */
 .machine-spindle { display: block; min-width: 0; }
@@ -314,7 +178,7 @@ html .machine-panel.alarm-blink, html.dark .machine-panel.alarm-blink { box-shad
 }
 /* the panel brings its own styles, injected after this sheet: one more class
    in each selector puts the theme ahead of them */
-.machine-hero > .machine-spindle {
+.deck-main > .machine-spindle {
   .sp-title { font-family: var(--font-display); font-size: 1rem; font-weight: 600; letter-spacing: -.01em; color: var(--ink); }
   .sp-card { border-color: var(--rule); border-radius: 14px; background: var(--card-2); }
   .sp-value { font-family: var(--font-display); font-weight: 600; letter-spacing: -.02em; }
@@ -326,12 +190,8 @@ html .machine-panel.alarm-blink, html.dark .machine-panel.alarm-blink { box-shad
 }
 
 .machine-workspace .metric-caption { font-size: .78rem; color: var(--ink-3); margin: .45rem 0 0; line-height: 1.5; text-align: center; }
-.machine-kpis .time-values b { color: var(--ink-2); font-weight: 600; font-variant-numeric: tabular-nums; }
 .machine-workspace app-shift-timeline { display: block; margin-bottom: 1.1rem; }
 
-.machine-grid-cards { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 1.1rem; align-items: start; }
-.machine-grid-cards.without-history { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-@media (max-width: 1100px) { .machine-grid-cards, .machine-grid-cards.without-history { grid-template-columns: minmax(0, 1fr); } }
 .machine-col { display: grid; gap: 1.1rem; align-content: start; min-width: 0; }
 .machine-workspace {
   .production-headline { display: flex; align-items: baseline; justify-content: space-between; gap: .6rem; margin: .2rem 0 .8rem; }
@@ -362,8 +222,6 @@ html .machine-panel.alarm-blink, html.dark .machine-panel.alarm-blink { box-shad
   .idle-ring { stroke: var(--st-idle); transition: stroke-dasharray .9s cubic-bezier(.2, .7, .2, 1), stroke-dashoffset .9s cubic-bezier(.2, .7, .2, 1); }
   .time-legend { display: flex; justify-content: center; flex-wrap: wrap; gap: .4rem 1.1rem; font-size: .8rem; color: var(--ink-2); }
   .time-legend span { display: inline-flex; align-items: center; gap: .35rem; font-variant-numeric: tabular-nums; }
-  .efficiency-metrics { display: grid; gap: .95rem; margin-top: .3rem; }
-  .efficiency-metrics .tx-meter { height: .6rem; }
 }
 .tx-legend-dot.alarm-static { background: var(--st-alarm); }
 

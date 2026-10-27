@@ -1,5 +1,4 @@
 import { MatIconModule } from '@angular/material/icon';
-import { CncMachineComponent } from '../../shared/cnc-machine/cnc-machine.component';
 import { StoredImageDirective } from '../../shared/stored-image.directive';
 import {
   Component,
@@ -46,10 +45,90 @@ const SOCKET_SILENT_MS      = 60_000;
 const PAGE_SIZE             = 6;
 const AUTO_PAGE_MS          = 10_000;
 
+/* ─────────────────────────────────────────
+   THE FLOOR: this screen's machines as blocks on an isometric plant floor,
+   three along each of two rows — a block's colour and stack light its state,
+   its fill the utilisation, its name on its side. Units are the drawing's
+   viewBox (880 × 525); a 2:1 isometric grid, so every face is a
+   parallelogram and text on a side face is a shear of it.
+───────────────────────────────────────── */
+const SCENE_W = 880, SCENE_H = 525;
+const POD_A = 92, POD_B = 46, POD_H = 70;           // footprint half-width, half-depth; block height
+const CELL0 = { x: 385, y: 165 };                   // the back bay's centre
+const STEP_C = { x: 150, y: 75 }, STEP_R = { x: -190, y: 95 };   // to the next bay along a row, to the next row
+const SCENE_COLS = 3, SCENE_SLOTS = 6;
+const STATE_WORD: Record<string, string> = { running: 'RUNNING', idle: 'IDLE', alarm: 'ALARM', offline: 'OFFLINE', unknown: 'NO DATA' };
+const p2 = (x: number, y: number) => `${+x.toFixed(1)},${+y.toFixed(1)}`;
+const bayCentre = (i: number) => {
+  const c = i % SCENE_COLS, r = Math.floor(i / SCENE_COLS);
+  return { c, r, x: CELL0.x + c * STEP_C.x + r * STEP_R.x, y: CELL0.y + c * STEP_C.y + r * STEP_R.y };
+};
+const diamond = (x: number, y: number, a: number, b: number) => [p2(x, y - b), p2(x + a, y), p2(x, y + b), p2(x - a, y)].join(' ');
+
+/** One machine as the floor draws it. */
+export interface ScenePod {
+  id: number; state: string; word: string; name: string; util: number | null; depth: number;
+  shadow: string; left: string; right: string; top: string; shine: string; cover: string; fill: string;
+  ticks: string; leftText: string; rightText: string;
+  pole: { x: number; y1: number; y2: number }; lampX: number; lampY: number[];
+  glowX: number; glowY: number; cx: number; cy: number; rx: number; ry: number;
+}
+
+function scenePod(m: any, index: number, state: string): ScenePod {
+  const { c, r, x, y } = bayCentre(index);
+  const A = POD_A, B = POD_B, H = POD_H;
+  const raw = Number(m.utilization);
+  const util = m.utilization === null || m.utilization === undefined || m.utilization === '' || !Number.isFinite(raw)
+    ? null : Math.max(0, Math.min(100, Math.round(raw)));
+  const u = (util ?? 0) / 100;
+  const name = String(m.machine_serial_no || 'Machine ' + m.machine_id);
+  const poleBase = y - H - B * 0.4, poleTop = poleBase - 46;
+  const lampY = [poleTop + 5, poleTop + 16, poleTop + 27];                  // red, amber, green
+  const lit = state === 'alarm' ? 0 : state === 'idle' ? 1 : state === 'running' ? 2 : -1;
+  const ticks = [0.25, 0.5, 0.75].map(k => `M${p2(x, y + B - H * k)}L${p2(x + A * 0.16, y + B - H * k - B * 0.16)}`).join('');
+  return {
+    id: m.machine_id, state, word: STATE_WORD[state] || 'NO DATA', util, depth: c + r,
+    name: name.length > 13 ? name.slice(0, 12) + '…' : name,
+    shadow: diamond(x + 16, y + 10, A * 1.06, B * 1.06),
+    left: [p2(x - A, y - H), p2(x, y + B - H), p2(x, y + B), p2(x - A, y)].join(' '),
+    right: [p2(x, y + B - H), p2(x + A, y - H), p2(x + A, y), p2(x, y + B)].join(' '),
+    top: diamond(x, y - H, A, B),
+    shine: [p2(x, y - H - B), p2(x + A, y - H), p2(x, y - H)].join(' '),
+    cover: diamond(x - A * 0.08, y - H + B * 0.1, A * 0.5, B * 0.5),
+    fill: [p2(x, y + B), p2(x + A, y), p2(x + A, y - H * u), p2(x, y + B - H * u)].join(' '),
+    ticks,
+    // text along a side face: x runs down its slope, y straight down the face
+    leftText: `matrix(0.8944 0.4472 0 1 ${x - A} ${y - H})`,
+    rightText: `matrix(0.8944 -0.4472 0 1 ${x} ${y + B - H})`,
+    pole: { x, y1: poleTop + 30, y2: poleBase }, lampX: x - 6, lampY,
+    glowX: x / SCENE_W * 100, glowY: (lit < 0 ? poleBase : lampY[lit]) / SCENE_H * 100,
+    cx: x, cy: y, rx: A * 1.12, ry: B * 1.12
+  };
+}
+
+/** The floor plate, its bay markings and its aisle: the same for every screen. */
+const PLATE = (() => {
+  const T = { x: CELL0.x - STEP_C.x / 2 - STEP_R.x / 2, y: CELL0.y - STEP_C.y / 2 - STEP_R.y / 2 };
+  const R = { x: T.x + 3 * STEP_C.x, y: T.y + 3 * STEP_C.y };
+  const L = { x: T.x + 2 * STEP_R.x, y: T.y + 2 * STEP_R.y };
+  const Bt = { x: R.x + 2 * STEP_R.x, y: R.y + 2 * STEP_R.y };
+  const D = 16;   // the plate's thickness
+  const at = (k: number, j: number) => p2(T.x + k * STEP_C.x + j * STEP_R.x, T.y + k * STEP_C.y + j * STEP_R.y);
+  return {
+    top: [p2(T.x, T.y), p2(R.x, R.y), p2(Bt.x, Bt.y), p2(L.x, L.y)].join(' '),
+    sideLeft: [p2(L.x, L.y), p2(Bt.x, Bt.y), p2(Bt.x, Bt.y + D), p2(L.x, L.y + D)].join(' '),
+    sideRight: [p2(Bt.x, Bt.y), p2(R.x, R.y), p2(R.x, R.y + D), p2(Bt.x, Bt.y + D)].join(' '),
+    grid: `M${at(1, 0)}L${at(1, 2)}M${at(2, 0)}L${at(2, 2)}`,
+    aisle: `M${at(0, 1)}L${at(3, 1)}`,
+    edge: `M${p2(L.x + 4, L.y + 1)}L${p2(Bt.x, Bt.y - 3)}L${p2(R.x - 4, R.y + 1)}`,
+    bays: Array.from({ length: SCENE_SLOTS }, (_, i) => { const b = bayCentre(i); return diamond(b.x, b.y, POD_A * 1.2, POD_B * 1.2); })
+  };
+})();
+
 @Component({
   standalone: true,
   selector: 'app-dashboard',
-  imports: [CommonModule, RouterModule, MatIconModule, CncMachineComponent, MetricHelpComponent, StoredImageDirective],
+  imports: [CommonModule, RouterModule, MatIconModule, MetricHelpComponent, StoredImageDirective],
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -535,25 +614,6 @@ duration = 8;
     return { running: rest * r / known, idle: rest * i / known, alarm, offline: rest * o / known, unknown: 0 };
   }
 
-  /** The floor ring's arcs: each state's share of the machines, in the
-   *  order the legend reads, as dash lengths on a pathLength-100 circle. */
-  get floorSegments(): { state: string; dash: string; offset: number }[] {
-    const total = this.totalCount;
-    if (!total) return [];
-    const counts = this.stateCounts();
-    const gap = total > 1 ? 1.4 : 0;
-    let at = 0;
-    const out: { state: string; dash: string; offset: number }[] = [];
-    for (const state of ['running', 'idle', 'alarm', 'offline', 'unknown']) {
-      const share = counts[state] / total * 100;
-      if (!share) continue;
-      const len = Math.max(share - (share < 100 ? gap : 0), 0.6);
-      out.push({ state, dash: `${len} ${100 - len}`, offset: -at });
-      at += share;
-    }
-    return out;
-  }
-
   /** The floor's utilisation: the mean of the machines that report one. */
   get floorUtilisation(): number | null {
     // one page of a paged fleet is not the floor: the ring then shows running / total
@@ -565,12 +625,66 @@ duration = 8;
     return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
   }
 
+  /* ── the floor scene ── */
+  readonly plate = PLATE;
+  /** The machine under the pointer, on the floor or in its card: both light up. */
+  hoveredId: number | null = null;
+
+  /** This screen's machines on the floor, drawn back to front. */
+  get scenePods(): ScenePod[] {
+    return this.pagedMachines.slice(0, SCENE_SLOTS)
+      .map((m, i) => scenePod(m, i, this.cardState(m)))
+      .sort((a, b) => a.depth - b.depth);
+  }
+  /** Every bay on the floor, marked taken or free. */
+  get sceneBays(): { points: string; taken: boolean }[] {
+    const taken = Math.min(this.pagedMachines.length, SCENE_SLOTS);
+    return this.plate.bays.map((points, i) => ({ points, taken: i < taken }));
+  }
+  trackByPod(_index: number, p: ScenePod): number { return p.id; }
+
+  /** The floor's states as shares of one bar, in the legend's order. */
+  get stateShares(): { state: string; count: number }[] {
+    const counts = this.stateCounts();
+    return ['running', 'idle', 'alarm', 'offline', 'unknown']
+      .map(state => ({ state, count: counts[state] || 0 }))
+      .filter(s => s.count > 0);
+  }
+  trackByState(_index: number, s: { state: string }): string { return s.state; }
+
+  /** How far into the shift the floor is, when the server says. */
+  get shiftClock(): { elapsed: string; planned: string; left: string; pct: number } | null {
+    const done = Number(this.shift?.shiftElapsedMinutes), planned = Number(this.shift?.plannedMinutes);
+    if (!Number.isFinite(done) || !Number.isFinite(planned) || planned <= 0) return null;
+    const hm = (min: number) => { const v = Math.max(0, Math.round(min)); return `${Math.floor(v / 60)}h ${String(v % 60).padStart(2, '0')}m`; };
+    return { elapsed: hm(done), planned: hm(planned), left: hm(planned - done), pct: this.boundedPercent(done / planned * 100) };
+  }
+
+  /** This screen's machines that need someone: in alarm, then offline, then
+   *  idle the longest — four at most. */
+  get attention(): any[] {
+    const rank: Record<string, number> = { alarm: 0, offline: 1, idle: 2, unknown: 3 };
+    return this.pagedMachines
+      .filter(m => this.cardState(m) !== 'running')
+      .sort((a, b) => (rank[this.cardState(a)] - rank[this.cardState(b)]) || (this.minutes(b.idle_minutes) - this.minutes(a.idle_minutes)))
+      .slice(0, 4);
+  }
+  get attentionMore(): number {
+    return Math.max(0, this.pagedMachines.filter(m => this.cardState(m) !== 'running').length - 4);
+  }
+  attentionReason(m: any): string {
+    const state = this.cardState(m);
+    if (state === 'alarm') return m.status === 'IDLE' || m.status === 'RUNNING' ? `Alarm · ${m.status.toLowerCase()}` : 'Alarm active';
+    if (state === 'offline') return 'Offline';
+    if (state === 'idle') return m.idle_time ? `Idle ${m.idle_time}` : 'Idle';
+    return 'No status yet';
+  }
+
   get pulseLabel(): string {
     return `${this.runningCount} running, ${this.idleCount} idle, ${this.alarmCount} in alarm, ` +
            `${this.offlineCount} offline, of ${this.totalCount} machines`;
   }
 
-  trackBySegment(_index: number, s: { state: string }): string { return s.state; }
 
   /** A minutes field as a non-negative number (the run/idle split's weights). */
   minutes(value: unknown): number { return Math.max(0, Number(value) || 0); }
@@ -651,7 +765,7 @@ duration = 8;
   /* Someone is reading this page: keyboard focus on a card, or a metric's
      (i) panel open. Turning the page now would pull it away from them. */
   private get holdPage(): boolean {
-    return !!document.querySelector('.mh-panel') || !!document.activeElement?.closest('.floor-grid');
+    return !!document.querySelector('.mh-panel') || !!document.activeElement?.closest('.floor-grid, .floor-brief');
   }
 
   private startAutoPageTimer(): void {
