@@ -1,4 +1,4 @@
-import { EMPTY, Observable, catchError, defer, distinctUntilChanged, filter, finalize, fromEvent, map, merge, startWith, switchMap, timeout, timer } from 'rxjs';
+import { EMPTY, Observable, catchError, concat, defer, distinctUntilChanged, filter, finalize, fromEvent, map, merge, startWith, switchMap, timeout, timer } from 'rxjs';
 
 /** A request still open after this has hung (the server's own proxy gives up at 65 s): it is dropped as a failure. */
 export const HUNG_MS = 90_000;
@@ -26,7 +26,11 @@ export function visibleRefresh<T>(
     switchMap(visible => {
       if (!visible) return EMPTY;
       let busy = false;
-      return merge(timer(0, periodMs).pipe(filter(() => !busy)), refresh).pipe(
+      // Open immediately, then spread later refreshes across a short window
+      // so dashboards opened together at shift change do not keep polling together.
+      const firstPoll = periodMs + Math.floor(Math.random() * Math.min(periodMs / 5, 6_000));
+      const scheduled = concat(timer(0), timer(firstPoll, periodMs));
+      return merge(scheduled.pipe(filter(() => !busy)), refresh).pipe(
         switchMap(() => defer(() => { busy = true; return request(); }).pipe(
           timeout({ first: HUNG_MS }),
           catchError(error => { onError(error); return EMPTY; }),

@@ -6,10 +6,29 @@ describe('visibleRefresh', () => {
   let hidden = false;
   beforeEach(() => {
     vi.useFakeTimers();
+    vi.spyOn(Math, 'random').mockReturnValue(0);
     hidden = false;
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
   });
-  afterEach(() => { vi.useRealTimers(); delete (document as any).hidden; });
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); delete (document as any).hidden; });
+
+  it('opens immediately and spreads later polling between viewers', () => {
+    vi.mocked(Math.random).mockReturnValueOnce(0).mockReturnValueOnce(0.5);
+    const first = vi.fn(() => of(1));
+    const second = vi.fn(() => of(2));
+    const a = visibleRefresh(first, 30000).subscribe();
+    const b = visibleRefresh(second, 30000).subscribe();
+    vi.advanceTimersByTime(0);
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(30000);
+    expect(first).toHaveBeenCalledTimes(2);
+    expect(second).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(3000);
+    expect(second).toHaveBeenCalledTimes(2);
+    a.unsubscribe();
+    b.unsubscribe();
+  });
 
   it('keeps polling after a transient HTTP failure', () => {
     let calls = 0;
