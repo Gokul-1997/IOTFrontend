@@ -2183,6 +2183,10 @@ transition: transform 0.3s ease;
   color: #FB3748;
 }
 
+.status_dot.offline {
+  background: #94a3b8;
+}
+
 /* Ripple wave */
 .status_dot.running::after,
 .status_dot.idle::after,

@@ -12,7 +12,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { DashboardService } from './dashboard.service';
-import { LiveViewState } from './live-view-state';
+import { type LiveFilter, LiveViewState } from './live-view-state';
 import { takeLinkedFilters } from '../../shared/linked-filters';
 import { SocketService } from '../../core/services/socket.service';
 import { AuthService } from '../../core/services/auth.service';
@@ -69,7 +69,7 @@ duration = 8;
   readonly pageSize = PAGE_SIZE;
 
   /* ── status filter ── */
-  statusFilter: 'all' | 'running' | 'idle' | 'alarm' = 'all';
+  statusFilter: LiveFilter = 'all';
 
   /* ── private ── */
   private destroy$         = new Subject<void>();
@@ -121,9 +121,12 @@ duration = 8;
     const kept = this.view.restore(this.viewer);
     if (kept) { this.autoPaused = kept.paused; this.currentPage = kept.page; this.statusFilter = kept.filter; }
 
-    // the Factory Overall's Running / Idle tiles open this list on that status
+    // A linked status filter opens on the first page.
     const { status } = takeLinkedFilters(this.route, this.router);
-    if (status === 'running' || status === 'idle' || status === 'alarm') { this.statusFilter = status; this.currentPage = 1; }
+    if (status === 'running' || status === 'idle' || status === 'alarm' || status === 'offline') {
+      this.statusFilter = status;
+      this.currentPage = 1;
+    }
 
     const user    = JSON.parse(localStorage.getItem('user') || '{}');
     const plantId = user?.plant_id;
@@ -492,12 +495,18 @@ duration = 8;
     return this.machines.filter(m => m.alarm).length;
   }
 
+  get offlineCount(): number {
+    if (this.pagination) return Number(this.summary.offline || 0);
+    return this.machines.filter(m => m.status === 'OFFLINE').length;
+  }
+
   get filteredMachines(): any[] {
     if (this.pagination) return this.machines;
     switch (this.statusFilter) {
       case 'running': return this.machines.filter(m => m.status === 'RUNNING');
       case 'idle':    return this.machines.filter(m => m.status === 'IDLE');
       case 'alarm':   return this.machines.filter(m => m.alarm);
+      case 'offline': return this.machines.filter(m => m.status === 'OFFLINE');
       default:        return this.machines;
     }
   }
@@ -518,7 +527,7 @@ duration = 8;
     return Array.from({ length: Math.min(5, this.totalPages) }, (_, i) => start + i);
   }
 
-  setFilter(f: 'all' | 'running' | 'idle' | 'alarm'): void {
+  setFilter(f: LiveFilter): void {
     // clicking the already-active filter OR clicking Total → reset to all
     this.statusFilter = (f === 'all' || this.statusFilter === f) ? 'all' : f;
     this.currentPage  = 1;

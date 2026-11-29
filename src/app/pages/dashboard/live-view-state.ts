@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 
-export type LiveFilter = 'all' | 'running' | 'idle' | 'alarm';
+export type LiveFilter = 'all' | 'running' | 'idle' | 'alarm' | 'offline';
 
 /**
  * How a person left the Live Dashboard — Pause, the page, the status filter —
