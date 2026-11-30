@@ -35,8 +35,20 @@ export interface AssistantSource {
   download: { path: string; params: Record<string, string | number | undefined>; filename: string } | null;
 }
 export type AssistantKind = 'answer' | 'clarify' | 'out_of_scope' | 'restricted' | 'not_found' | 'limit';
+/** A chart in an answer, drawn by the server from the database's own values (30 Nov 2026). */
+export interface AssistantChart {
+  type: 'bar' | 'line' | 'donut';
+  title: string;
+  /** what each bar or point is: machine, day, hour, shift, reason, category, factor, state */
+  by?: string;
+  subtitle: string;
+  unit: string;
+  categories: string[];
+  series: { name: string; values: (number | null)[] }[];
+  source: string;
+}
 /** sig: the server's signature for this person — sent back with the reply, or the server will not believe it was its own. */
-export interface AssistantReply { kind: AssistantKind; text: string; sources: AssistantSource[]; allowance?: AssistantAllowance; sig?: string; }
+export interface AssistantReply { kind: AssistantKind; text: string; sources: AssistantSource[]; chart?: AssistantChart; allowance?: AssistantAllowance; sig?: string; }
 
 /** What a report page shows: the report and its filters, as words. */
 export interface AssistantContext {
@@ -52,6 +64,8 @@ export interface AssistantMessage {
   /** error: the question failed; note: the app's own line (a download being emailed), not part of the conversation */
   kind?: AssistantKind | 'error' | 'note';
   sources?: AssistantSource[];
+  /** A chart the answer comes with — kept in the browser with the conversation, never sent back. */
+  chart?: AssistantChart;
   /** The question an error was about, to ask again. */
   retry?: string;
   /** A reply's signature from the server, kept to send it back unchanged. */
@@ -133,7 +147,8 @@ export class AssistantService {
         if (!st) return;
         if (reply.allowance) this.status$.next({ ...st, allowance: reply.allowance });
         this.messages$.next([...this.messages$.value,
-          { role: 'assistant', text: reply.text, kind: reply.kind, sources: reply.sources, sig: reply.sig }]);
+          { role: 'assistant', text: reply.text, kind: reply.kind, sources: reply.sources, sig: reply.sig,
+            ...(reply.chart ? { chart: reply.chart } : {}) }]);
       },
       error: err => {
         this.sending$.next(false);

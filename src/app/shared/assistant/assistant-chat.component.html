@@ -42,13 +42,15 @@
 
   <div *ngFor="let m of messages" class="as-row" [class.is-me]="m.role === 'user'">
     <span *ngIf="m.role !== 'user'" class="as-orb is-small" aria-hidden="true"><span class="material-icons">auto_awesome</span></span>
-    <div class="as-msg" [class.is-error]="m.kind === 'error'" [class.is-quiet]="isQuiet(m)">
+    <div class="as-msg" [class.is-error]="m.kind === 'error'" [class.is-quiet]="isQuiet(m)" [class.has-chart]="!!m.chart">
       <span class="sr-only">{{ m.role === 'user' ? 'You' : name }}: </span>
       <ng-container *ngFor="let b of blocksOf(m)">
         <p *ngIf="$any(b).p as p">{{ p }}</p>
         <ul *ngIf="$any(b).ul as items"><li *ngFor="let li of items">{{ li }}</li></ul>
         <ol *ngIf="$any(b).ol as steps"><li *ngFor="let li of steps">{{ li }}</li></ol>
       </ng-container>
+      <!-- a chart drawn from the database's own values (assistant.charts on the server) -->
+      <app-assistant-chart *ngIf="m.chart" [chart]="m.chart"></app-assistant-chart>
       <div *ngFor="let s of m.sources" class="as-source">
         <p class="as-source-line"><span class="material-icons" aria-hidden="true">description</span><span>Source: {{ sourceLine(s) }}</span></p>
         <p *ngIf="s.checked_at" class="as-source-line">Read from database: {{ s.checked_at | date:'d MMM, h:mm a' }}</p>

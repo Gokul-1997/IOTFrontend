@@ -512,3 +512,62 @@ test('a click turns the sparkle into the close mark and the chat grows out of th
   expect(await page.locator('.as-launcher .material-icons').evaluate((el: Element) => getComputedStyle(el).animationName)).toBe('none');
   expect(await panel(page).evaluate((el: Element) => getComputedStyle(el).animationName)).toBe('none');
 });
+
+/* 30 Nov 2026, the user: "any chart question — show the data as a chart;
+   customers ask for it". The chart comes with the answer, drawn from the
+   database's values by the server; the person may keep it as a picture or
+   as its figures. */
+test('a chart answer: drawn under the text, its figures readable, saved as an image or as data', async ({ authedPage: page }) => {
+  await stub(page);
+  const chart = { type: 'bar', title: 'Parts by machine', by: 'machine', subtitle: '22 Oct 2026', unit: 'pcs',
+                  categories: ['VMC - 12 - F', 'VMC - 13 - M'], series: [{ name: 'Parts', values: [40, 25] }], source: 'Production report' };
+  await page.route('**/api/assistant/chat', (r: any) => r.fulfill(json({ status: 'success', data: { ...answer, chart, sig: 's1' } })));
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.goto('/profile');
+  await launcher(page).click();
+  await page.getByLabel('Your question for Mexa AI').fill('Chart today’s production by machine');
+  await page.getByLabel('Your question for Mexa AI').press('Enter');
+
+  const figure = panel(page).getByRole('figure', { name: 'Parts by machine' });
+  await expect(figure).toBeVisible();
+  await expect(figure).toContainText('22 Oct 2026');
+  await expect(figure).toContainText('Drawn from your database records · Production report');
+  await expect(figure.locator('svg.apexcharts-svg')).toBeVisible();                 // the chart itself
+  // the same figures for a screen reader
+  await expect(figure.locator('table tbody tr')).toHaveText([/VMC - 12 - F\s*40 pcs/, /VMC - 13 - M\s*25 pcs/]);
+
+  const [csv] = await Promise.all([page.waitForEvent('download'), figure.getByRole('button', { name: /as CSV/ }).click()]);
+  expect(csv.suggestedFilename()).toBe('mexa-parts-by-machine-22-oct-2026.csv');
+  const text = require('fs').readFileSync(await csv.path(), 'utf8');
+  expect(text).toBe('﻿Machine,Parts (pcs)\r\nVMC - 12 - F,40\r\nVMC - 13 - M,25\r\n');
+
+  const [png] = await Promise.all([page.waitForEvent('download'), figure.getByRole('button', { name: /as an image/ }).click()]);
+  expect(png.suggestedFilename()).toBe('mexa-parts-by-machine-22-oct-2026.png');
+  const bytes = require('fs').readFileSync(await png.path());
+  expect(bytes.subarray(1, 4).toString()).toBe('PNG');
+});
+
+test('a line over days and a donut of one whole, each as the server drew it', async ({ authedPage: page }) => {
+  await stub(page);
+  const replies = [
+    { type: 'line', title: 'OEE by day', by: 'day', subtitle: '20 Oct – 22 Oct 2026', unit: '%',
+      categories: ['20 Oct', '21 Oct', '22 Oct'], series: [{ name: 'OEE', values: [61.2, null, 64.5] }], source: 'OEE Dashboard' },
+    { type: 'donut', title: 'Machines by state', by: 'state', subtitle: '', unit: '',
+      categories: ['Running', 'Idle', 'In alarm', 'Offline'], series: [{ name: 'Machines', values: [2, 0, 1, 0] }], source: 'Live Dashboard' }
+  ];
+  let n = 0;
+  await page.route('**/api/assistant/chat', (r: any) => r.fulfill(json({ status: 'success',
+    data: { ...answer, sources: [], text: 'Here it is.', chart: replies[n++], sig: `s${n}` } })));
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.goto('/profile');
+  await launcher(page).click();
+  const box = page.getByLabel('Your question for Mexa AI');
+  await box.fill('OEE trend this week'); await box.press('Enter');
+  const line = panel(page).getByRole('figure', { name: 'OEE by day' });
+  await expect(line.locator('.apexcharts-line-series')).toBeVisible();
+  await expect(line.locator('table tbody tr')).toHaveText([/20 Oct\s*61\.2%/, /21 Oct\s*--/, /22 Oct\s*64\.5%/]);   // a day with nothing is not 0%
+  await box.fill('Machines by state as a chart'); await box.press('Enter');
+  const donut = panel(page).getByRole('figure', { name: 'Machines by state' });
+  await expect(donut.locator('.apexcharts-pie')).toBeVisible();
+  await expect(donut).toContainText('Live Dashboard');                              // no period: what it is from instead
+});
