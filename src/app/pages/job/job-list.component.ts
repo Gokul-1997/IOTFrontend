@@ -2,6 +2,7 @@ import { ChangeDetectorRef, Component, DestroyRef, OnInit, ViewChild, inject } f
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription } from 'rxjs';
 import { CommonModule } from '@angular/common';
+import { ActivatedRoute, Router } from '@angular/router';
 
 import { MatTableDataSource } from '@angular/material/table';
 import { MatPaginator, PageEvent } from '@angular/material/paginator';
@@ -66,6 +67,10 @@ export class JobListComponent implements OnInit {
   private destroyRef = inject(DestroyRef);
 
   showModal     = false;
+  /** Start New Job opened for this machine — back from adding its first component (?start=). */
+  startMachine: number | null = null;
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   tab: 'active' | 'history' = 'active';
 
   // Stop confirmation
@@ -98,6 +103,16 @@ export class JobListComponent implements OnInit {
 
   ngOnInit() {
     this.loadActive();
+    // back from Components with the machine's first component: Start New Job, on that machine
+    const query = this.route.snapshot.queryParamMap;
+    const start = Number(query.get('start'));
+    if (Number.isInteger(start) && start > 0 && this.auth.hasAction('job', 'create')) {
+      this.startMachine = start;
+      this.showModal = true;
+    }
+    if (query.has('start')) {
+      this.router.navigate([], { relativeTo: this.route, queryParams: { start: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    }
   }
 
 profileTab: 'account' | 'password' | 'security' = 'account';
@@ -154,7 +169,7 @@ setProfileTab(tab: 'account' | 'password' | 'security'): void {
     this.historyPage = event.pageIndex + 1; this.historyLimit = event.pageSize; this.loadHistory();
   }
 
-  openCreate() { this.showModal = true; }
+  openCreate() { this.startMachine = null; this.showModal = true; }
 
   closeModal(created = false) {
     this.showModal = false;

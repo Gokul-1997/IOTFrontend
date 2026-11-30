@@ -1,4 +1,5 @@
-import { ChangeDetectorRef, Component, HostListener, OnInit, OnDestroy } from '@angular/core';
+import { ChangeDetectorRef, Component, HostListener, OnInit, OnDestroy, inject } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { Subject, Subscription } from 'rxjs';
@@ -61,6 +62,12 @@ export class ComponentList implements OnInit, OnDestroy {
   saving     = false;
   /** Why the last save did not go through, in the dialog until the next try. */
   saveError  = '';
+  /* Start New Job → "Add a component for VMC - 2 - F" (1 Dec 2026): ?add=1&machine=7&back=job
+     opens Add Component with the machine ticked; saved, it goes back to Start New Job on it. */
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private pendingAdd: number | null | undefined = undefined;
+  private returnToJob: number | null = null;
 
   deleteTarget: any  = null;
   deleting           = false;
@@ -97,6 +104,17 @@ export class ComponentList implements OnInit, OnDestroy {
 
   ngOnInit() {
     this.initForm();
+    const query = this.route.snapshot.queryParamMap;
+    if (query.get('add') === '1' && this.auth.hasAction('component', 'create')) {
+      const machine = Number(query.get('machine'));
+      this.pendingAdd = Number.isInteger(machine) && machine > 0 ? machine : null;
+      this.returnToJob = query.get('back') === 'job' && this.pendingAdd ? this.pendingAdd : null;
+    }
+    // read once: a reload of the page does not open it again
+    if (query.has('add') || query.has('machine') || query.has('back')) {
+      this.router.navigate([], { relativeTo: this.route, queryParams: { add: null, machine: null, back: null },
+                                 queryParamsHandling: 'merge', replaceUrl: true });
+    }
     this.loadMachines();
 
     this.searchSubject.pipe(
@@ -121,6 +139,13 @@ export class ComponentList implements OnInit, OnDestroy {
       next: res => {
         this.machines = res.data || [];
         this.machineOptions = this.machines.map((m: any) => ({ value: m.id, label: m.machine_serial_no }));
+        if (this.pendingAdd !== undefined) {
+          const machine = this.pendingAdd;
+          this.pendingAdd = undefined;
+          this.openModal();
+          if (machine && this.machines.some((m: any) => m.id === machine)) this.form.patchValue({ machine_ids: [machine] });
+          else this.returnToJob = null;
+        }
         this.cdr.markForCheck();
       },
       error: () => this.toast.error('Could not load the machines. Reload the page to add a component.')
@@ -219,6 +244,7 @@ export class ComponentList implements OnInit, OnDestroy {
     this.editing    = false;
     this.editingId  = null;
     this.saveError  = '';
+    this.returnToJob = null;          // closed without adding: stay here
   }
 
   submit() {
@@ -245,7 +271,11 @@ export class ComponentList implements OnInit, OnDestroy {
     ).subscribe({
       next: (res: any) => {
         this.toast.success(editing ? `${part.part_name} saved` : `${part.part_name} added to ${this.whereAdded(res, machineIds)}`);
+        const back = !editing && this.returnToJob && machineIds.includes(this.returnToJob) ? this.returnToJob : null;
+        this.returnToJob = null;
         this.closeModal();
+        // came from Start New Job: back to it, on the machine that now has a component
+        if (back) { this.router.navigate(['/job'], { queryParams: { start: back } }); return; }
         this.load();
       },
       error: err => {

@@ -194,7 +194,7 @@
 
   <!-- MODAL -->
   <app-job-create-modal
-    *ngIf="showModal"
+    *ngIf="showModal" [machineId]="startMachine"
     (close)="closeModal($event)">
   </app-job-create-modal>
 

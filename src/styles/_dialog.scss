@@ -362,6 +362,9 @@ select.ui-input {
 .dark .ui-alert-error { color: #fca5a5; background: #2a1414; border-color: #5a2626; }
 .dark .ui-alert-warn  { color: #fcd34d; background: #2a2110; border-color: #5a4a1d; }
 .dark .ui-alert-info  { color: #93c5fd; background: #14243d; border-color: #1e3a5f; }
+/* an alert's fix, beside it — "Add a component for VMC - 2 - F" */
+.ui-alert-action { margin-left: .3rem; color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.ui-alert-action:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 3px; }
 
 /* ── status pill ──────────────────────────────────────────── */
 

@@ -20,8 +20,20 @@
         {{ error }}
       </div>
 
-      <div *ngIf="machines.length === 0" class="ui-alert ui-alert-warn mb-4" role="status">
-        All machines already have an active job. Stop one before starting another.
+      <!-- the machines: could not load, or none free — and why -->
+      <div *ngIf="machinesError" class="ui-alert ui-alert-error mb-4" role="alert">
+        {{ machinesError }}
+        <button type="button" class="ui-btn ui-btn-ghost ui-btn-xs ml-1" (click)="loadData()">Try again</button>
+      </div>
+      <div *ngIf="noMachines" class="ui-alert ui-alert-warn mb-4" role="status">
+        <ng-container *ngIf="meta?.machines_total === 0; else allBusy">
+          <strong>There are no machines yet.</strong> A job runs on a machine — add one first.
+          <a *ngIf="canAddMachine" routerLink="/machines" class="ui-alert-action" (click)="cancel()">Add a machine</a>
+          <span *ngIf="!canAddMachine">Ask your admin to add one in Master → Machines.</span>
+        </ng-container>
+        <ng-template #allBusy>
+          <strong>No machine is free.</strong> {{ busyText }} Stop one before starting another.
+        </ng-template>
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -32,10 +44,10 @@
           </label>
           <select appSearchSelect id="jobMachine" class="ui-input" aria-required="true"
                   [(ngModel)]="form.machine_id" (ngModelChange)="onMachineChange()"
-                  [disabled]="saving || machines.length === 0"
+                  [disabled]="saving || loadingMachines || machines.length === 0"
                   aria-describedby="jobMachineHint">
-            <option value="">Select a machine</option>
-            <option *ngFor="let m of machines" [ngValue]="m.id">{{ m.machine_serial_no }}</option>
+            <option value="">{{ loadingMachines ? 'Loading machines…' : 'Select a machine' }}</option>
+            <option *ngFor="let m of machines" [ngValue]="m.id">{{ machineLabel(m) }}</option>
           </select>
           <p id="jobMachineHint" class="ui-hint">Only idle machines are listed.</p>
         </div>
@@ -45,12 +57,31 @@
             Component / part<span class="ui-req" aria-hidden="true">*</span>
           </label>
           <select id="jobComponent" class="ui-input" aria-required="true"
-                  [(ngModel)]="form.component_id" [disabled]="saving || loadingComponents || !form.machine_id">
-            <option value="">{{ loadingComponents ? 'Loading components…' : form.machine_id ? 'Select a component' : 'Select a machine first' }}</option>
-            <option *ngFor="let c of components" [ngValue]="c.id">
-              {{ c.part_name }} (target {{ c.target }})
-            </option>
+                  [(ngModel)]="form.component_id"
+                  [disabled]="saving || loadingComponents || !form.machine_id || noComponents || !!componentsError"
+                  [attr.aria-describedby]="noComponents ? 'jobNoComponents' : componentsError ? 'jobComponentsError' : null">
+            <option value="">{{ loadingComponents ? 'Loading components…'
+                                : !form.machine_id ? 'Select a machine first'
+                                : noComponents ? 'No components yet'
+                                : componentsError ? 'Components not loaded'
+                                : 'Select a component' }}</option>
+            <option *ngFor="let c of components" [ngValue]="c.id">{{ componentLabel(c) }}</option>
           </select>
+        </div>
+
+        <!-- the machine chosen has nothing to run: said in words, with the way to add a component -->
+        <div *ngIf="noComponents" id="jobNoComponents" class="sm:col-span-2 ui-alert ui-alert-warn" role="status">
+          <strong>{{ selectedMachine?.machine_serial_no || 'This machine' }} has no components yet.</strong>
+          A job runs one of the machine’s components — add one for it first.
+          <a *ngIf="canAddComponent" class="ui-alert-action" [routerLink]="['/component']"
+             [queryParams]="{ add: 1, machine: form.machine_id, back: 'job' }" (click)="cancel()">
+            Add a component for {{ selectedMachine?.machine_serial_no || 'this machine' }}
+          </a>
+          <span *ngIf="!canAddComponent">Ask your admin to add one in Master → Components.</span>
+        </div>
+        <div *ngIf="componentsError" id="jobComponentsError" class="sm:col-span-2 ui-alert ui-alert-error" role="alert">
+          {{ componentsError }}
+          <button type="button" class="ui-btn ui-btn-ghost ui-btn-xs ml-1" (click)="onMachineChange()">Try again</button>
         </div>
 
         <div class="sm:col-span-2">
@@ -70,8 +101,7 @@
         <button type="button" class="ui-btn small ui-btn-ghost" (click)="cancel()">
           <span class="ui-tab-icon material-icons" aria-hidden="true">close</span>
           Cancel</button>
-        <button type="button" class="ui-btn small ui-btn-primary" (click)="save()"
-                [disabled]="saving || loadingComponents || machines.length === 0">
+        <button type="button" class="ui-btn small ui-btn-primary" (click)="save()" [disabled]="!canStart">
           <span *ngIf="saving" class="ui-spinner" aria-hidden="true"></span>
           <span class="ui-tab-icon material-icons" aria-hidden="true">work</span>
           {{ saving ? 'Starting…' : 'Start job' }}
