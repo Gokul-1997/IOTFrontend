@@ -1891,7 +1891,7 @@ html.dark [class~="bg-blue-600"][class~="text-white"] { color: #fff; }
   right: 0;
   top: 50%;
   transform: translateY(-50%);
-  z-index: 1000;
+  z-index: 40;            /* over the page, under a dialog (.ui-overlay is 50): it lay across a phone's form fields */
 
   display: flex;
   flex-direction: column;

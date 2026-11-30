@@ -13,7 +13,7 @@ import { FilterPanelDirective } from '../../shared/filter-panel.directive';
 import { AutoApplyDirective } from '../../shared/auto-apply.directive';
 import { updatedLabel } from '../../shared/updated-label';
 import { MexaPagerComponent } from '../../shared/mexa-pager/mexa-pager';
-import { DashPart, DashTab, DashViewHooks, DashViews, revealWhenShown, viewInUrl, TileDrill } from '../../shared/dash-view/dash-view';
+import { DashPart, DashTab, DashViewHooks, DashViews, viewInUrl, TileDrill } from '../../shared/dash-view/dash-view';
 import { DashViewTabsComponent } from '../../shared/dash-view/dash-view-tabs.component';
 import { ConfirmService } from '../../shared/confirm/confirm.service';
 import { SearchSelectDirective } from '../../shared/search-select.directive';
@@ -122,10 +122,17 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
     { key: 'assigned_to_name', value: s => s.assigned_to_name || 'Unassigned', filter: 'list' },
     { key: 'active', value: s => (s.is_active ? 'Active' : 'Off'), filter: 'list' }
   ]);
-  showPlan = false;
-  /** The machine the plan's schedules were asked for; null until the plan is opened. */
+  /** The machine the plan's schedules were asked for; null until Maintenance Details is opened. */
   private plansFor: string | null = null;
   private plansSub = Subscription.EMPTY;
+  /* Create Ticket opens its form in the dialog every page uses (30 Nov 2026,
+     the user: "all pages use a modal, but this one shows in the page —
+     why?"). The plan's list stays on Maintenance Details. */
+  scheduleOpen = false;
+  /** Save was pressed: what is missing is said under its field. */
+  scheduleTried = false;
+  /** Why the server refused the last save, in the dialog until the next try. */
+  scheduleError = '';
   savingSchedule = false;
   scheduleForm: any = this.blankSchedule();
 
@@ -192,17 +199,21 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
     this.errorMsg = '';
     this.views.show(tab);
     this.url.write(tab);
+    this.ensureSchedules();
     this.cdr.markForCheck();
   }
 
-  /** The title bar's plan button: the plan is on Maintenance Details, so opening it goes there. */
-  togglePlan(): void {
-    this.showPlan = !this.showPlan;
-    if (this.showPlan) {
-      this.setView('details');
-      this.ensureSchedules();
-      revealWhenShown('pePlan', 'pePlanTitle');
-    }
+  /** Create Ticket — the title bar's button, or the "no plan yet" note's: a new schedule, in the dialog. */
+  openSchedule(): void {
+    this.scheduleForm = this.blankSchedule();
+    this.scheduleTried = false;
+    this.scheduleError = '';
+    this.scheduleOpen = true;
+    this.cdr.markForCheck();
+  }
+
+  closeSchedule(): void {
+    this.scheduleOpen = false;
     this.cdr.markForCheck();
   }
 
@@ -333,13 +344,13 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
   /* ── the plan ── */
 
   /**
-   * The plan's schedules, asked for only while the plan is open and only
-   * when the machine has changed since — never on landing, and never by
-   * paging the tickets.
+   * The plan's schedules, asked for only while Maintenance Details is on
+   * show and only when the machine has changed since — never on landing on
+   * Charts, and never by paging the tickets.
    */
   private ensureSchedules(): void {
     const key = JSON.stringify([this.selectedMachine]);
-    if (!this.showPlan || this.plansFor === key) return;
+    if (this.views.tab !== 'details' || this.plansFor === key) return;
     this.plansFor = key;
     this.plansSub.unsubscribe();
     this.plansSub = this.svc.getSchedules(this.selectedMachine)
@@ -350,7 +361,7 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
       });
   }
 
-  /** A schedule was saved, stopped or generated from: the plan loads again when it is (or next is) open. */
+  /** A schedule was saved, stopped or generated from: the plan loads again when it is (or next is) on show. */
   private reloadSchedules(): void {
     this.plansFor = null;
     this.ensureSchedules();
@@ -369,36 +380,58 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
       ...s,
       next_due_at: s.next_due_at ? String(s.next_due_at).slice(0, 10) : this.todayStr()
     };
-    this.showPlan = true;
-    this.ensureSchedules();
+    this.scheduleTried = false;
+    this.scheduleError = '';
+    this.scheduleOpen = true;
     this.cdr.markForCheck();
   }
 
-  saveSchedule(): void {
+  /** What the dialog still needs, said under each field once Save was pressed (the server's own rules). */
+  get scheduleMissing(): { machine: boolean; title: boolean; due: boolean; grace: boolean } {
     const f = this.scheduleForm;
-    if (!f.machine_id)      { this.toast.error('Choose a machine'); return; }
-    if (!f.title?.trim())   { this.toast.error('A task name is required'); return; }
-    if (!f.next_due_at)     { this.toast.error('Set the first due date'); return; }
+    const grace = f.grace_days;
+    const graceSet = grace !== null && grace !== undefined && grace !== '';
+    return {
+      machine: this.scheduleTried && !f.machine_id,
+      title:   this.scheduleTried && !String(f.title ?? '').trim(),
+      due:     this.scheduleTried && !f.next_due_at,
+      grace:   this.scheduleTried && graceSet && !(Number.isInteger(Number(grace)) && Number(grace) >= 0 && Number(grace) <= 365)
+    };
+  }
 
+  saveSchedule(): void {
+    if (this.savingSchedule) return;
+    this.scheduleTried = true;
+    this.scheduleError = '';
+    const missing = this.scheduleMissing;
+    if (missing.machine || missing.title || missing.due || missing.grace) {
+      this.cdr.markForCheck();
+      return;
+    }
+
+    const f = this.scheduleForm;
     this.savingSchedule = true;
     this.cdr.markForCheck();
 
-    this.svc.saveSchedule({ ...f, grace_days: Number(f.grace_days) || 0 })
+    this.svc.saveSchedule({ ...f, title: String(f.title).trim(), grace_days: Number(f.grace_days) || 0 })
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: res => {
           this.savingSchedule = false;
+          this.scheduleOpen = false;
           this.scheduleForm = this.blankSchedule();
           // a first occurrence already due is raised as the schedule is saved
           const raised = Number(res?.data?.raised) || 0;
           this.toast.success(raised ? `Schedule saved · ${raised} ticket${raised === 1 ? '' : 's'} raised` : 'Schedule saved');
-          this.reloadSchedules();
-          this.reloadAll();
+          // what it made is on Maintenance Details — Upcoming, the tickets and the plan — so that is where it goes
+          this.plansFor = null;
+          this.views.stale();
+          if (this.views.tab === 'details') this.load(); else this.setView('details');
         },
         error: err => {
           this.savingSchedule = false;
+          this.scheduleError = err?.error?.message || 'Could not save the schedule. Try again.';
           this.cdr.markForCheck();
-          this.toast.error(err?.error?.message || 'Could not save the schedule');
         }
       });
   }

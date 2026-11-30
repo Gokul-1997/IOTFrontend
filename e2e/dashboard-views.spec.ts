@@ -228,7 +228,7 @@ test('Preventive: the alarm rules are asked for when shown, once', async ({ auth
   expect(rules).toHaveLength(1);
 });
 
-test('Periodic: the plan is asked for when opened, and follows the machine while it is open', async ({ authedPage: page }) => {
+test('Periodic: the plan is asked for when Maintenance Details is shown, and follows the machine there', async ({ authedPage: page }) => {
   const plans: string[] = [];
   const seen = await open(page, screens[5]);
   await page.route('**/api/dashboard/periodic/schedules*', (r: any) => {
@@ -239,7 +239,14 @@ test('Periodic: the plan is asked for when opened, and follows the machine while
   await page.waitForTimeout(300);
   expect(plans).toHaveLength(0);
 
+  // Create Ticket is a dialog (30 Nov 2026): it asks for no list
   await page.getByRole('button', { name: 'Create Ticket' }).click();
+  await expect(page.getByRole('dialog', { name: 'Create Ticket' })).toBeVisible();
+  await page.getByRole('dialog', { name: 'Create Ticket' }).getByRole('button', { name: 'Cancel' }).click();
+  await page.waitForTimeout(300);
+  expect(plans).toHaveLength(0);
+
+  await page.getByRole('tab', { name: 'Maintenance Details' }).click();
   await expect(page.getByRole('heading', { name: 'Maintenance Plan' })).toBeVisible();
   await expect.poll(() => plans.length).toBe(1);
   expect(plans[0]).not.toContain('machine_id');
@@ -293,7 +300,8 @@ test('the setup note stands still and says what to do; its link opens the alarm 
   await page.goto('/preventive-maintenance');
 
   const note = page.locator('.mexa-note-warn');
-  await expect(note).toHaveText(/No alarm rules yet\s*— PM tickets are raised from repeated critical alarms\.\s*Add an alarm rule/);
+  // the page calls them Breakdown tickets since 25 Nov 2026 (4569703)
+  await expect(note).toHaveText(/No alarm rules yet\s*— Breakdown tickets are raised from repeated critical alarms\.\s*Add an alarm rule/);
   await expect(page.locator('marquee, .marquee')).toHaveCount(0);
   const at = (await note.getByText('No alarm rules yet').boundingBox())!;
   await page.waitForTimeout(600);

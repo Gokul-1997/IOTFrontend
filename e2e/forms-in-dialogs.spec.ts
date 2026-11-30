@@ -257,3 +257,69 @@ test('the old /machines/create address opens the Machines list, not a dialog wit
   await expect(page).toHaveURL(/\/machines$/);
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
+
+/* 30 Nov 2026, the user: "Schedule Dashboard — Create Ticket: all pages use a
+   modal, but this one shows in the page — why?" It is the same dialog now. */
+test('Schedule Dashboard: Create Ticket opens the dialog, checks what is missing, says why a save failed, saves, and shows where it went', async ({ authedPage: page }) => {
+  await stubApi(page);
+  const posted: any[] = [];
+  await page.route('**/api/charts/meta*', json({ status: 'success', data: { machines: [{ id: 7, machine_serial_no: 'VMC - 7' }], shifts: [] } }));
+  await page.route(/\/api\/dashboard\/periodic(\?|$)/, json({ status: 'success', data: {
+    updated_at: new Date().toISOString(),
+    kpis: { scheduled: 0, due_today: 0, due_this_week: 0, overdue: 0, completed: 0, compliance_pct: null, compliance_basis: { on_time: 0, judged: 0 }, plans: 0 },
+    technician_workload: [], compliance_trend: [], by_frequency: [], upcoming: [],
+    tickets: { data: [], total: 0, page: 1, limit: 10, totalPages: 1 } } }));
+  await page.route(/\/api\/dashboard\/periodic\/schedules/, (r: any) => {
+    if (r.request().method() !== 'POST') return json({ status: 'success', data: [] })(r);
+    posted.push(r.request().postDataJSON());
+    return posted.length === 1                                  // the first save is refused, the second goes through
+      ? json({ status: 'error', message: 'Machine not found' }, 404)(r)
+      : json({ status: 'success', data: { id: 11, ...posted[1], raised: 1 } })(r);
+  });
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.goto('/periodic-maintenance');
+  await expect(page.getByRole('tab', { name: 'Charts' })).toHaveAttribute('aria-selected', 'true');
+
+  // the title bar's button opens the dialog, over the page — not a form in the page
+  await page.getByRole('button', { name: 'Create Ticket' }).click();
+  const ct = dialog(page, 'Create Ticket');
+  await expect(ct).toBeVisible();
+  await expect(page.locator('#pePlan form')).toHaveCount(0);
+
+  // what is missing, said under each field; nothing sent
+  await ct.getByLabel('Next due').fill('');
+  await ct.getByRole('button', { name: 'Save schedule' }).click();
+  await expect(ct.getByText('Choose the machine.')).toBeVisible();
+  await expect(ct.getByText('Enter a title.')).toBeVisible();
+  await expect(ct.getByText('Choose the first due date.')).toBeVisible();
+  expect(posted).toHaveLength(0);
+
+  await ct.locator('#scMachine').selectOption({ label: 'VMC - 7' });
+  await ct.getByLabel('Maintenance title').fill('  Way lube refill ');
+  await ct.getByLabel('Frequency').selectOption('WEEKLY');
+  await ct.getByLabel('Next due').fill('2026-12-01');
+  await ct.getByLabel('Grace days').fill('400');
+  await ct.getByRole('button', { name: 'Save schedule' }).click();
+  await expect(ct.getByText('A whole number of days, 0 to 365.')).toBeVisible();
+  expect(posted).toHaveLength(0);
+
+  // a refusal from the server stays in the dialog, in its words
+  await ct.getByLabel('Grace days').fill('2');
+  await ct.getByRole('button', { name: 'Save schedule' }).click();
+  await expect(ct.getByRole('alert').filter({ hasText: 'Machine not found' })).toBeVisible();
+  await expect(ct).toBeVisible();
+
+  // saved: the dialog closes, the toast says what was raised, and the page shows Maintenance Details
+  await ct.getByRole('button', { name: 'Save schedule' }).click();
+  await expect(ct).toHaveCount(0);
+  await expect(page.getByText('Schedule saved · 1 ticket raised')).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Maintenance Details' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('heading', { name: 'Maintenance Plan' })).toBeVisible();
+  expect(posted[1]).toMatchObject({ machine_id: 7, title: 'Way lube refill', frequency: 'WEEKLY', next_due_at: '2026-12-01', grace_days: 2 });
+
+  // Escape closes the dialog, as everywhere
+  await page.getByRole('button', { name: 'Create Ticket' }).click();
+  await expect(dialog(page, 'Create Ticket')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog(page, 'Create Ticket')).toHaveCount(0);
+});

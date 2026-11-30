@@ -24,13 +24,13 @@
         <option *ngFor="let m of machines" [ngValue]="m.id">{{ m.machine_serial_no }}</option>
       </select>
     </span>
-    <!-- the plan is on the Maintenance Details tab: opening it goes there -->
-    <button type="button" class="mexa-submit" (click)="togglePlan()"
-            [attr.aria-expanded]="showPlan">
-            <span class="ui-tab-icon material-icons" aria-hidden="true">sticky_note_2</span>
-      {{ showPlan ? 'Hide Plan' : 'Create Ticket' }}
-    </button>
   </div>
+  <!-- a new schedule, in the dialog every page uses; the plan's list is on Maintenance Details.
+       Outside the filters, so a phone shows it without opening them. -->
+  <button type="button" class="mexa-submit" (click)="openSchedule()" aria-haspopup="dialog">
+    <span class="ui-tab-icon material-icons" aria-hidden="true">sticky_note_2</span>
+    Create Ticket
+  </button>
 </form>
 
 <div class="last-updated-vertical">
@@ -72,7 +72,7 @@
        empty result, so it is said in words with the fix attached. -->
   <p *ngIf="isUnconfigured" class="mexa-note mexa-note-warn" role="status">
     <strong>No maintenance plan yet</strong> — tickets come from the schedules in the plan.
-    <button *ngIf="!showPlan" type="button" class="mexa-note-action" (click)="togglePlan()">Add a schedule</button>
+    <button type="button" class="mexa-note-action" (click)="openSchedule()" aria-haspopup="dialog">Add a schedule</button>
   </p>
 
   <!-- ══════════ KPI TILES ══════════
@@ -528,47 +528,14 @@
                     (pageChange)="changePage($event - page)"></app-mexa-pager>
   </section>
 
-  <!-- ══════════ THE PLAN ══════════ -->
-  <section class="mexa-card mexa-scroll-target" id="pePlan" aria-labelledby="pePlanTitle" *ngIf="showPlan">
+  <!-- ══════════ THE PLAN ══════════
+       Its schedules; Create Ticket (the title bar) adds one in the dialog. -->
+  <section class="mexa-card" id="pePlan" aria-labelledby="pePlanTitle">
     <h2 id="pePlanTitle" tabindex="-1" class="mexa-card-title mexa-card-title-left">Maintenance Plan</h2>
     <p class="mexa-card-hint">
       Each schedule generates tickets on its own cadence. Grace days delay when a
       ticket counts as overdue.
     </p>
-
-    <form class="grid gap-3 sm:grid-cols-2 lg:grid-cols-6 items-end my-4" (ngSubmit)="saveSchedule()">
-      <div>
-        <label for="scMachine" class="ui-label">Machine</label>
-        <select appSearchSelect id="scMachine" class="filter-select w-full" [(ngModel)]="scheduleForm.machine_id" name="scMachine">
-          <option [ngValue]="null">Select a machine</option>
-          <option *ngFor="let m of machines" [ngValue]="m.id">{{ m.machine_serial_no }}</option>
-        </select>
-      </div>
-      <div>
-        <label for="scTitle" class="ui-label">Maintenance title</label>
-        <input id="scTitle" type="text" class="ui-input" [(ngModel)]="scheduleForm.title" name="scTitle">
-      </div>
-      <div>
-        <label for="scFreq" class="ui-label">Frequency</label>
-        <select id="scFreq" class="filter-select w-full" [(ngModel)]="scheduleForm.frequency" name="scFreq">
-          <option *ngFor="let fq of FREQUENCIES" [value]="fq">{{ frequencyLabel(fq) }}</option>
-        </select>
-      </div>
-      <div>
-        <label for="scNext" class="ui-label">Next due</label>
-        <input id="scNext" type="date" class="ui-input" [(ngModel)]="scheduleForm.next_due_at" name="scNext">
-      </div>
-      <div>
-        <label for="scGrace" class="ui-label">Grace days</label>
-        <input id="scGrace" type="number" min="0" class="ui-input"
-               [(ngModel)]="scheduleForm.grace_days" name="scGrace">
-      </div>
-      <div>
-        <button type="submit" class="mexa-submit" [disabled]="savingSchedule">
-          {{ savingSchedule ? 'Saving…' : 'Save schedule' }}
-        </button>
-      </div>
-    </form>
 
     <div class="mexa-tablewrap" tabindex="0" role="region" aria-label="Table — scroll sideways to see every column">
       <table class="mexa-table" [mexaTable]="scheduleTable">
@@ -639,5 +606,85 @@
     </div>
   </section>
 </ng-container>
+  </div>
+</div>
+
+<!-- ══════════ CREATE TICKET ══════════
+     A schedule for the plan, in the dialog every page uses (30 Nov 2026, the
+     user). It raises a ticket on each due date — at once when the first is due
+     already — and the page then shows Maintenance Details, where it is. -->
+<div *ngIf="scheduleOpen" class="ui-overlay">
+  <div class="ui-dialog ui-dialog-lg" role="dialog" aria-modal="true" aria-labelledby="peScHeading">
+    <div class="ui-dialog-header">
+      <div>
+        <h2 id="peScHeading" class="ui-dialog-title">{{ scheduleForm.id ? 'Edit schedule' : 'Create Ticket' }}</h2>
+        <p class="ui-dialog-subtitle">Maintenance on a machine, on a cadence: a ticket is raised on each due date.</p>
+      </div>
+      <button type="button" class="ui-close" (click)="closeSchedule()" aria-label="Close without saving">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             class="w-5 h-5" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <form (ngSubmit)="saveSchedule()" class="contents" novalidate>
+      <div class="ui-dialog-body">
+        <div *ngIf="scheduleError" class="ui-alert ui-alert-error mb-4" role="alert">{{ scheduleError }}</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="ui-label" for="scMachine">Machine<span class="ui-req" aria-hidden="true">*</span></label>
+            <select appSearchSelect id="scMachine" name="scMachine" class="ui-input" [(ngModel)]="scheduleForm.machine_id" aria-required="true"
+                    [class.is-invalid]="scheduleMissing.machine" [attr.aria-invalid]="scheduleMissing.machine ? true : null"
+                    [attr.aria-describedby]="scheduleMissing.machine ? 'scMachineErr' : null">
+              <option [ngValue]="null" disabled>Select a machine</option>
+              <option *ngFor="let m of machines" [ngValue]="m.id">{{ m.machine_serial_no }}</option>
+            </select>
+            <p *ngIf="scheduleMissing.machine" id="scMachineErr" class="ui-error" role="alert">Choose the machine.</p>
+          </div>
+          <div>
+            <label class="ui-label" for="scTitle">Maintenance title<span class="ui-req" aria-hidden="true">*</span></label>
+            <input id="scTitle" name="scTitle" type="text" class="ui-input" [(ngModel)]="scheduleForm.title" maxlength="200"
+                   autocomplete="off" placeholder="e.g. Way lube refill" aria-required="true"
+                   [class.is-invalid]="scheduleMissing.title" [attr.aria-invalid]="scheduleMissing.title ? true : null"
+                   [attr.aria-describedby]="scheduleMissing.title ? 'scTitleErr' : null" />
+            <p *ngIf="scheduleMissing.title" id="scTitleErr" class="ui-error" role="alert">Enter a title.</p>
+          </div>
+          <div>
+            <label class="ui-label" for="scFreq">Frequency</label>
+            <select id="scFreq" name="scFreq" class="ui-input" [(ngModel)]="scheduleForm.frequency">
+              <option *ngFor="let fq of FREQUENCIES" [value]="fq">{{ frequencyLabel(fq) }}</option>
+            </select>
+          </div>
+          <div>
+            <label class="ui-label" for="scNext">Next due<span class="ui-req" aria-hidden="true">*</span></label>
+            <input id="scNext" name="scNext" type="date" class="ui-input" [(ngModel)]="scheduleForm.next_due_at" aria-required="true"
+                   [class.is-invalid]="scheduleMissing.due" [attr.aria-invalid]="scheduleMissing.due ? true : null"
+                   [attr.aria-describedby]="scheduleMissing.due ? 'scNextErr' : null" />
+            <p *ngIf="scheduleMissing.due" id="scNextErr" class="ui-error" role="alert">Choose the first due date.</p>
+          </div>
+          <div>
+            <label class="ui-label" for="scGrace">Grace days</label>
+            <input id="scGrace" name="scGrace" type="number" min="0" max="365" step="1" inputmode="numeric" class="ui-input"
+                   [(ngModel)]="scheduleForm.grace_days"
+                   [class.is-invalid]="scheduleMissing.grace" [attr.aria-invalid]="scheduleMissing.grace ? true : null"
+                   [attr.aria-describedby]="scheduleMissing.grace ? 'scGraceErr' : 'scGraceHint'" />
+            <p *ngIf="scheduleMissing.grace" id="scGraceErr" class="ui-error" role="alert">A whole number of days, 0 to 365.</p>
+            <p *ngIf="!scheduleMissing.grace" id="scGraceHint" class="ui-hint">Days after the due date before it counts as overdue.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="ui-dialog-footer is-split">
+        <p class="ui-hint !mt-0"><span class="ui-req" aria-hidden="true">*</span> Required fields</p>
+        <div class="flex items-center gap-2">
+          <button type="button" class="ui-btn ui-btn-ghost" (click)="closeSchedule()" [disabled]="savingSchedule">Cancel</button>
+          <button type="submit" class="ui-btn ui-btn-primary" [disabled]="savingSchedule">
+            <span *ngIf="savingSchedule" class="ui-spinner" aria-hidden="true"></span>
+            {{ savingSchedule ? 'Saving…' : 'Save schedule' }}
+          </button>
+        </div>
+      </div>
+    </form>
   </div>
 </div>
