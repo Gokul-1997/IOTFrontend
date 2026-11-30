@@ -431,14 +431,22 @@ export class FactoryComponent implements OnInit, OnDestroy {
 
   /** The three OEE components as concentric arcs, OEE itself in the middle. */
   get oeeRadial(): any {
-    return this.charts.memo('oeeRadial', () => {
+    const isDark = document.documentElement.classList.contains('dark');
+    return this.charts.memo(`oeeRadial-${isDark ? 'dark' : 'light'}`, () => {
     return {
       chart: { type: 'radialBar', height: 280, fontFamily: 'inherit' },
+      theme: {
+        mode: isDark ? 'dark' : 'light'
+      },
+
       plotOptions: {
         radialBar: {
           startAngle: -168, endAngle: 168,
           hollow: { size: '50%' },
-          track: { background: '#eceaf5', strokeWidth: '100%' },
+          track: {
+            background: isDark ? '#E8EDF3' : '#E8EDF3',
+            strokeWidth: '100%'
+          },
           dataLabels: {
             name: { fontSize: '1.1rem', offsetY: -6, color: '#1f2430' },
             value: { fontSize: '1.9rem', fontWeight: 700, offsetY: 4, color: '#1f2430',

@@ -196,7 +196,7 @@ h4 {
 }
 
 .dark .nav-btn {
-  background: #3b4893;
+  background: #2b3990;
   color: #AEAEAE;
   // border: 1px solid #2D2D2D;
 }
@@ -2122,8 +2122,21 @@ transition: transform 0.3s ease;
 .apexcharts-tooltip-text,
 .apexcharts-tooltip-text-y-value,
 .apexcharts-tooltip-text-y-label {
-  color: var(--mexa-ink, #1e293b) !important;
+  // color: var(--mexa-ink, #1e293b) !important;
+  color: #fff!important;
 }
+
+.dark{
+  .apexcharts-tooltip-text,
+  .apexcharts-tooltip-text-y-value,
+  .apexcharts-tooltip-text-y-label {
+    // color: var(--mexa-ink, #1e293b) !important;
+    color: #fff!important;
+  }
+
+}
+
+
 
 // Needla Shake
 
@@ -2517,4 +2530,14 @@ transition: transform 0.3s ease;
 }
 .dark .mexa-tablewrap {
     border: 1px solid #4c4b8b;
+}
+.dark .ui-input {
+  background-color: #1C3D6F;
+  color: #ffffff;
+  border-color: #334155;
+}
+
+.dark .ui-input option {
+  background-color: #1E293B;
+  color: #ffffff;
 }
