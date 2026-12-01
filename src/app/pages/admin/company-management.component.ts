@@ -660,15 +660,18 @@ export class CompanyManagementComponent implements OnInit {
     const yes = await this.confirm.ask({
       title: `Permanently delete "${company.company_name}"?`,
       message: 'This cannot be undone. It deletes:',
-      items: ['All users in this company', 'All roles and permissions', 'All machines, shifts and operators', 'All of its data'],
+      items: ['All users in this company', 'All roles and permissions', 'All machines, shifts and operators',
+              'All of its data: production, energy, alarms, maintenance, programs and machine photos'],
       confirmText: 'Delete permanently',
       icon: 'delete_forever'
     });
     if (!yes) return;
     this.loading = true;
     this.cdr.detectChanges();
+    /* A refusal says why (a licence, an S&T account, another company's
+       records pointing at it) and nothing has been deleted. */
     this.companyService.permanentDeleteCompany(company.id).subscribe({
-      next: () => { this.toast.success('Company permanently deleted'); this.loadCompanies(); },
+      next: () => { this.toast.success(`${company.company_name} permanently deleted`); this.loadCompanies(); },
       error: (err: any) => { this.toast.error(err.error?.message || 'Failed to delete company'); this.loading = false; this.cdr.detectChanges(); }
     });
   }
