@@ -72,6 +72,21 @@
           </td>
         </ng-container>
 
+        <!-- Current machine: the machine(s) the operator is on now; one starting on a later day says from when -->
+        <ng-container matColumnDef="current_machine">
+          <th mat-header-cell *matHeaderCellDef mexaCol="machine" class="thead-custm col-md">Current machine</th>
+          <td mat-cell *matCellDef="let r" class="col-md">
+            <ul *ngIf="r.current_machines?.length; else notAssigned" class="op-machines"
+                [attr.aria-label]="'Machines of ' + r.operator_name">
+              <li *ngFor="let m of r.current_machines">
+                <span class="serial-no strong">{{ m.name }}</span>
+                <span *ngIf="m.upcoming" class="sub-text"> from {{ fromDay(m.from) }}</span>
+              </li>
+            </ul>
+            <ng-template #notAssigned><span class="sub-text">Not assigned</span></ng-template>
+          </td>
+        </ng-container>
+
         <!-- Machines -->
         <ng-container matColumnDef="machines">
           <th mat-header-cell *matHeaderCellDef mexaCol="machines" class="thead-custm qty col-md">Machines</th>
