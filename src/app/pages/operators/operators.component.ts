@@ -7,7 +7,7 @@ import { debounceTime, distinctUntilChanged, takeUntil } from 'rxjs/operators';
 import { MatTableModule } from '@angular/material/table';
 import { MatPaginatorModule } from '@angular/material/paginator';
 import { MEXA_TABLE } from '../../shared/table/mexa-table';
-import { TableState } from '../../shared/table/table-state';
+import { BLANK, ColumnOption, TableState } from '../../shared/table/table-state';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
@@ -36,7 +36,9 @@ import { AuthService } from '../../core/services/auth.service';
 export class OperatorsComponent implements OnInit, OnDestroy {
 
   rows: any[] = [];
-  displayedColumns = ['index', 'operator_code', 'operator_name', 'shift', 'machines', 'actions'];
+  displayedColumns = ['index', 'operator_code', 'operator_name', 'shift', 'current_machine', 'machines', 'actions'];
+  /** The Current machine filter's choices: every machine of the company, then "Not assigned". */
+  machineChoices: ColumnOption[] = [];
 
   loading       = false;
   search        = '';
@@ -72,6 +74,37 @@ export class OperatorsComponent implements OnInit, OnDestroy {
       this.load();
     });
     this.load();
+    this.loadMachineChoices();
+  }
+
+  /* The filter offers machines by name, in the order the API lists them
+     (VMCs, then HMCs, numbers as numbers); ids go to the API, so two machines
+     with one name stay apart. A machine list that did not load leaves only
+     "Not assigned" to choose. */
+  private loadMachineChoices() {
+    const none: ColumnOption = { value: BLANK, label: 'Not assigned' };
+    this.machineChoices = [none];
+    this.service.getMachines().pipe(takeUntil(this.destroy$)).subscribe({
+      next: (res: any) => {
+        const machines: any[] = res?.data || [];
+        this.machineChoices = [
+          ...machines
+            .filter(m => m?.id != null)
+            .map(m => ({ value: String(m.id), label: String(m.machine_serial_no || `Machine ${m.id}`) })),
+          none
+        ];
+        this.cdr.markForCheck();
+      },
+      error: () => {}
+    });
+  }
+
+  /** "2026-12-08" → "8 Dec" (with the year when it is not this year), read as the calendar day it is. */
+  fromDay(iso: string): string {
+    const [y, m, d] = String(iso || '').split('-').map(Number);
+    if (!y || !m || !d) return iso || '';
+    const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1];
+    return y === new Date().getFullYear() ? `${d} ${month}` : `${d} ${month} ${y}`;
   }
 
   ngOnDestroy() {
@@ -82,7 +115,10 @@ export class OperatorsComponent implements OnInit, OnDestroy {
   /* The table's header (shared/table, 29 Oct 2026): the API pages the
      operators, so it sorts and filters them. */
   readonly operatorTable = new TableState<any>([
-    { key: 'code' }, { key: 'name' }, { key: 'shift' }, { key: 'machines' }
+    { key: 'code' }, { key: 'name' }, { key: 'shift' },
+    // the machine each operator is on now (2 Dec 2026): sorted by name, filtered by machine
+    { key: 'machine', filter: 'list', options: () => this.machineChoices },
+    { key: 'machines' }
   ], { mode: 'server', onChange: () => { this.page = 1; this.load(); } });
 
   load() {
