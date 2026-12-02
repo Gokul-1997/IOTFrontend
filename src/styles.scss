@@ -83,17 +83,31 @@ body::before {
   inset: 0;
   z-index: -1;
 
-  background:
-    linear-gradient(
-      rgba(43, 57, 144, 0.8),
-      rgba(43, 57, 144, 0.8)
-    ),
-    url("../public/images/product/004.png");
-
+  background-color: #2b3990;
+  background-image: var(--stm-field);
+// background-image: url(../public/images/product/machine_login_02.png);
   background-position: center top;
   background-repeat: no-repeat;
   background-size: 100% 100%;
 }
+
+// body::before {
+//   content: "";
+//   position: fixed;
+//   inset: 0;
+//   z-index: -1;
+
+//   background:
+//     linear-gradient(
+//       rgba(43, 57, 144, 0.8),
+//       rgba(43, 57, 144, 0.8)
+//     ),
+//     url("../public/images/product/004.png");
+
+//   background-position: center top;
+//   background-repeat: no-repeat;
+//   background-size: 100% 100%;
+// }
 
 /* The pages that predate the MEXA screens sit on the same STM field as the
    dashboards (.mexa-shell paints it), so this wrapper paints nothing. */

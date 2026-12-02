@@ -24,14 +24,14 @@
     margin-right: auto;
   }
   .dashboard_machine_all {
-    height: 12rem;
+    height: 10rem;
   }
   .machine_title_lrg{
     font-size: 1.2rem;
   }
   .menu-default{
     height: 100%;
-    zoom: 1.1;
+    // zoom: 1.1;
   }
   .bg-top-bar, .mexa-titlebar{
     zoom: 1.2;
@@ -112,6 +112,12 @@
 .ui-dialog{
   zoom: 1.1;
 }
+.menu-default{
+  font-size: 12px!important;
+}
+nav{
+    zoom: 1.1;
+}
 }
 
 
@@ -136,7 +142,7 @@
   }
 
   .dashboard_machine_all {
-    height: 7rem;
+    height: 6rem;
   }
   .machine_img_det{
     height: 10rem;
@@ -144,14 +150,14 @@
  .header_inner{
     height: 60px;
   }
-  .header_inner{
-    height: 50px;
-  }
+  // .header_inner{
+  //   height: 50px;
+  // }
   .nav-btn {
     font-size: 14px!important;
   }
   .logo_top{
-    width: 6rem;
+    width: 8rem;
   }
   .shift_timeline{
     zoom: .9;
@@ -187,7 +193,9 @@
     width: 100%;
     max-width: none;
   }
-
+.menu-default{
+  font-size: 12px!important;
+}
 }
 
 
@@ -208,6 +216,7 @@
     width: 100%;
     max-width: none;
   }
+  
 .mexa-kpis {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -268,13 +277,16 @@
     line-height: normal;
 }
 .menu-default{
-  zoom: 1.2;
+  // zoom: 1.2;
 }
 .mexa-card-flush > .mexa-tablewrap {
     padding: 0rem!important;
 }
 .ui-tabs {
     zoom: 1.2;
+}
+.menu-default{
+  font-size: 12px!important;
 }
 // .mt-gauges {
 //     grid-template-columns: 1fr!important;
@@ -308,4 +320,7 @@
 }
 .dark .updated-time{
   color: #CDE1F8;
+}
+.menu-default{
+  font-size: 12px!important;
 }
