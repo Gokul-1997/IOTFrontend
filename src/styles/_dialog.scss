@@ -426,9 +426,10 @@ select.ui-input {
 .ui-btn-ghost:hover:not(:disabled) { background: linear-gradient(
 183deg, #dddddd 0%, #ffffff 100%); }
 .dark .ui-btn-ghost { color: rgb(229, 231, 235);
-    background: rgb(81 51 86);
+    background: rgb(43 57 144);
+    border-color: rgb(61 79 187);}
+.dark .ui-btn-ghost:hover:not(:disabled) { background: rgb(81 51 86);
     border-color: rgb(91 69 94);}
-.dark .ui-btn-ghost:hover:not(:disabled) { background: #0d4291; border-color: #1357bd;}
 
 .ui-btn-sm { padding: 0.4375rem 0.8125rem; font-size: 0.8125rem; min-height: 2.25rem; }
 /* Row actions in tables: quiet until they matter. A row of solid green,

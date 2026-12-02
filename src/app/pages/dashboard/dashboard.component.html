@@ -266,7 +266,7 @@
                 d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
                 fill="none"
                 
-                class="stroke-[#E0E0E0] dark:stroke-[#2D2D2D]"
+                class="stroke-[#E0E0E0] dark:stroke-[#323174]"
                 stroke="currentColor"
                 stroke-width="3" />
 
@@ -284,6 +284,7 @@
   'stroke-[#15803d]': m.status === 'RUNNING' && !m.alarm,
   'stroke-[#F5A623]': m.status === 'IDLE' && !m.alarm,
   'stroke-[#6e6e6e]': m.status === 'OFFLINE' && !m.alarm,
+
 
 }"
                 stroke="currentColor"
@@ -307,7 +308,7 @@
           <div class="flex flex-col md:flex-col justify-center gap-1 mt-2 text-sm md:gap-0 lg:gap-4 xl:gap-2">
 
             <div *ngIf="auth.hasWidget('dashboard', 'target')" class="text-center flex gap-2 items-center w-full">
-              <span class="material-icons text-[#2b3990] dark:text-[#9fb3ff]" aria-hidden="true">flag</span>
+              <span class="material-icons text-[#272664] dark:text-[#9fb3ff]" aria-hidden="true">flag</span>
               <div class="text-left">
               <div class="text-xs">Target</div>
               <div class="text-xl text-[var(--color-primary-500)] dark:text-white font-bold -mt-1">{{ m.target_qty || 0 }}</div>
@@ -315,7 +316,7 @@
             </div>
 
             <div *ngIf="auth.hasWidget('dashboard', 'partcount')" class="text-center flex gap-2 items-center w-full md:border-t pt-1 dark:border-gray-700">
-              <span class="material-icons text-[#2b3990] dark:text-[#9fb3ff]" aria-hidden="true">task_alt</span>
+              <span class="material-icons text-[#272664] dark:text-[#9fb3ff]" aria-hidden="true">task_alt</span>
               <div class="text-left">
               <div class="text-xs">Achieved</div>
               <div class="text-xl text-[var(--color-primary-500)] dark:text-white font-bold -mt-1">{{ m.achieved_qty || 0 }}</div>
@@ -349,7 +350,7 @@
       (click)="goToPage(currentPage - 1)"
       [disabled]="currentPage === 1"
       class="px-3 py-1.5 rounded-lg text-sm font-medium transition
-             bg-white dark:bg-[#131438] 
+             bg-white dark:bg-[#272664] 
              disabled:opacity-40 hover:bg-gray-100 dark:hover:bg-[#2a2a2a]">
       ‹ Prev
     </button>
@@ -360,8 +361,8 @@
         (click)="goToPage(p)"
         class="w-8 h-8 rounded-full text-sm font-semibold transition border border-[#4b5563]"
         [ngClass]="p === currentPage
-          ? 'bg-[var(--color-primary-500)] text-white border-[#2d3b50]'
-          : 'bg-white dark:bg-[#131438] hover:bg-gray-100 dark:hover:bg-[#2a2a2a]'">
+          ? 'bg-[#272664] text-white border-[#2d3b50]'
+          : 'bg-white dark:bg-[#2a3785] hover:bg-gray-100 dark:hover:bg-[#2a2a2a]'">
         {{ p }}
       </button>
     </ng-container>
@@ -371,7 +372,7 @@
       (click)="goToPage(currentPage + 1)"
       [disabled]="currentPage === totalPages"
       class="px-3 py-1.5 rounded-lg text-sm font-medium transition
-             bg-white dark:bg-[#131438] border border-gray-300 dark:border-gray-600
+             bg-white dark:bg-[#272664] border border-gray-300 dark:border-gray-600
              disabled:opacity-40 hover:bg-gray-100 dark:hover:bg-[#2a2a2a]">
       Next ›
     </button>
@@ -383,7 +384,7 @@
     <!-- the label says what a press does; no aria-pressed, as the label itself changes -->
     <button type="button" (click)="toggleAutoPage()"
       class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-medium transition
-             bg-white dark:bg-[#131438] border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-[#2a2a2a]">
+             bg-white dark:bg-[#272664] border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-[#2a2a2a]">
       <span class="material-icons text-[18px]" aria-hidden="true">{{ autoPaused ? 'play_arrow' : 'pause' }}</span>
       {{ autoPaused ? 'Resume' : 'Pause' }} page rotation
     </button>

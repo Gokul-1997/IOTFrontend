@@ -83,8 +83,13 @@ body::before {
   inset: 0;
   z-index: -1;
 
-  background-color: #2b3990;
-  background-image: var(--stm-field);
+  background:
+    linear-gradient(
+      rgba(43, 57, 144, 0.8),
+      rgba(43, 57, 144, 0.8)
+    ),
+    url("../public/images/product/004.png");
+
   background-position: center top;
   background-repeat: no-repeat;
   background-size: 100% 100%;
@@ -334,7 +339,7 @@ h4 {
   --color-primary-400: #2B3990;
   --color-primary-500: #182052;
   --bg-card-inner:#193763;
-  --bg-card-inner-inner:#1d365c;
+  --bg-card-inner-inner:#383772;
 
 }
 
@@ -921,7 +926,7 @@ input[type="date"]::after {
     pointer-events: none;
 }
 .dark .apexcharts-grid-borders line, .dark .apexcharts-gridlines-horizontal line{
-  stroke: #373d3f !important;
+  stroke: #323174 !important;
 }
 .dark .table-wrap tr:hover
  {
@@ -2350,7 +2355,7 @@ transition: transform 0.3s ease;
 }
 
 .dark .bg-inner{
-  background: #0e2344;
+  background: #272664;
 }
 .dark .bg-inner-inner, .dark .mexa-oeecard.mexa-oeecard-tint, .dark .mexa-oeecard-tint .mexa-oeering::after {
   background: var(--bg-card-inner-inner);
@@ -2541,3 +2546,12 @@ transition: transform 0.3s ease;
   background-color: #1E293B;
   color: #ffffff;
 }
+
+.apexcharts-radialbar-track path {
+  stroke: #E5E7EB;
+}
+
+.dark .apexcharts-radialbar-track path {
+  stroke: #ffffff;
+}
+

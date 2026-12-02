@@ -284,7 +284,7 @@
             <p class="text-sm font-semibold text-[--mexa-ink]">{{ s.shift_code }}</p>
             <p *ngIf="shiftStatus(s)" class="fx-shift-status">{{ shiftStatus(s) }}</p>
             <ng-container *ngIf="s.target">
-            <div class="h-2.5 rounded-full bg-[--mexa-row-alt] overflow-hidden my-1.5" role="progressbar"
+            <div class="h-2.5 rounded-full bg-[#323174] overflow-hidden my-1.5" role="progressbar"
                  [attr.aria-valuenow]="s.actual" aria-valuemin="0" [attr.aria-valuemax]="s.target"
                  [attr.aria-label]="s.shift_code + ' targeted machines actual against target'">
               <div class="h-full rounded-full" [style.width.%]="targetBar(s.actual, s.target)"

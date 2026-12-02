@@ -863,7 +863,7 @@ a.mexa-pill { text-decoration: none; }
    colours the KPI row and the trend use for them. */
 .mexa-oeecard.mexa-oeecard-tint {
   background: #fff;
-  border: 1px solid color-mix(in srgb, var(--band) 60%, transparent);
+  border: 5px solid color-mix(in srgb, var(--band) 60%, transparent);
   gap: .6rem;
   box-shadow: var(--mexa-card-shadow);
 }
@@ -1465,7 +1465,7 @@ a.mexa-pill { text-decoration: none; }
    card; the ring tracks stayed light grey. */
 .dark .apexcharts-datalabels-group .apexcharts-datalabel-label,
 .dark .apexcharts-datalabels-group .apexcharts-datalabel-value { fill: var(--mexa-ink) !important; }
-.dark .apexcharts-radialbar-track .apexcharts-radialbar-area { stroke: #262a3a !important; }
+.dark .apexcharts-radialbar-track .apexcharts-radialbar-area { stroke: #323174 !important; }
 .circ{
   width: 10px;
   height: 10px;

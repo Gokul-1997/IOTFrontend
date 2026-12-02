@@ -332,11 +332,12 @@ export class FactoryComponent implements OnInit, OnDestroy {
       chart:  { type: 'bar', height: 240, toolbar: { show: false }, fontFamily: 'inherit' },
       plotOptions: { bar: { borderRadius: 6, columnWidth: '45%', distributed: true } },
       // a column too short or narrow for its figure shows it on hover
+       
       dataLabels: columnFigures(v => `${v}`),
       colors: ['#2F2D8F', '#9365B0'],
       xaxis:  { categories: this.shiftCategories },
       yaxis:  { min: 0, title: { text: 'Qty' } },
-      grid:   { borderColor: 'rgba(148,163,184,.25)' },
+      grid:   { borderColor: 'rgba(60,79,122,.25)' },
       tooltip:{ theme: 'light', ...BAR_HOVER }
     };
   });
@@ -435,17 +436,17 @@ export class FactoryComponent implements OnInit, OnDestroy {
     return this.charts.memo(`oeeRadial-${isDark ? 'dark' : 'light'}`, () => {
     return {
       chart: { type: 'radialBar', height: 280, fontFamily: 'inherit' },
-      theme: {
-        mode: isDark ? 'dark' : 'light'
-      },
+      // theme: {
+      //   mode: isDark ? 'dark' : 'light'
+      // },
 
       plotOptions: {
         radialBar: {
           startAngle: -168, endAngle: 168,
           hollow: { size: '50%' },
           track: {
-            background: isDark ? '#E8EDF3' : '#E8EDF3',
-            strokeWidth: '100%'
+            background: isDark ? '#ffffff' : '#ffffff',
+            strokeWidth: '100%',
           },
           dataLabels: {
             name: { fontSize: '1.1rem', offsetY: -6, color: '#1f2430' },

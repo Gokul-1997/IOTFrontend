@@ -29,7 +29,7 @@ export interface ConditionZone { to: number; color: string; }
     .value.none { fill: var(--mexa-ink-3, #5d6679); }
     .needle-turn { transform-box: view-box; transition: transform .4s cubic-bezier(.2, .8, .25, 1); }
     @media (prefers-reduced-motion: reduce) { .needle-turn { transition: none; } }
-    :host-context(.dark) .off { stroke: #2a2f3b; }
+    :host-context(.dark) .off { stroke: #323174; }
   `],
   template: `
     <svg viewBox="0 0 120 84" role="img" [attr.aria-label]="ariaLabel">
