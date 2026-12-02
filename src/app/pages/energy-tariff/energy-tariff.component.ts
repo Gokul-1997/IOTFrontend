@@ -183,8 +183,11 @@ const toRate = (v: any): number | null =>
         <div class="ui-dialog-footer is-split">
           <p class="ui-hint !mt-0">A cost per Unit, an overload limit, or both.</p>
           <div class="flex items-center gap-2">
-            <button type="button" class="ui-btn ui-btn-ghost" (click)="closeTariff()" [disabled]="saving">Cancel</button>
+            <button type="button" class="ui-btn ui-btn-ghost" (click)="closeTariff()" [disabled]="saving">
+            <span class="ui-tab-icon material-icons" aria-hidden="true">close</span>
+            Cancel</button>
             <button type="submit" class="ui-btn ui-btn-primary" [disabled]="saving">
+<span class="ui-tab-icon material-icons" aria-hidden="true">save</span>
               <span *ngIf="saving" class="ui-spinner" aria-hidden="true"></span>
               {{ saving ? 'Saving…' : 'Save tariff' }}
             </button>
@@ -238,8 +241,11 @@ const toRate = (v: any): number | null =>
         <div class="ui-dialog-footer is-split">
           <p class="ui-hint !mt-0" aria-live="polite">{{ changedRates.length ? changedRates.length + ' changed, not saved yet' : 'Nothing changed yet' }}</p>
           <div class="flex items-center gap-2">
-            <button type="button" class="ui-btn ui-btn-ghost" (click)="closeRates()" [disabled]="ratesSaving">Cancel</button>
+            <button type="button" class="ui-btn ui-btn-ghost" (click)="closeRates()" [disabled]="ratesSaving">
+            <span class="ui-tab-icon material-icons" aria-hidden="true">close</span>
+            Cancel</button>
             <button type="submit" class="ui-btn ui-btn-primary" [disabled]="ratesSaving || !changedRates.length">
+            <span class="ui-tab-icon material-icons" aria-hidden="true">save</span>
               <span *ngIf="ratesSaving" class="ui-spinner" aria-hidden="true"></span>
               {{ ratesSaving ? 'Saving…' : 'Save hour rates' }}
             </button>

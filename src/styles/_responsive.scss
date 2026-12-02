@@ -171,7 +171,9 @@ nav{
   .machine_status{
     zoom: .9;
   }
- 
+ nav{
+    zoom: 1.1;
+}
   
 }
 
@@ -196,6 +198,7 @@ nav{
 .menu-default{
   font-size: 12px!important;
 }
+
 }
 
 
@@ -223,6 +226,7 @@ nav{
   .reports-kpis.mexa-kpis {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
+  
 }
 
 

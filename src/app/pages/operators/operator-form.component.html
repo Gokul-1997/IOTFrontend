@@ -131,8 +131,11 @@
       <div class="ui-dialog-footer is-split">
         <p class="ui-hint !mt-0"><span class="ui-req" aria-hidden="true">*</span> Required fields</p>
         <div class="flex items-center gap-2">
-          <button type="button" class="ui-btn small ui-btn-ghost" (click)="close.emit()">Cancel</button>
+          <button type="button" class="ui-btn small ui-btn-ghost" (click)="close.emit()">
+            <span class="ui-tab-icon material-icons" aria-hidden="true">close</span>
+            Cancel</button>
           <button type="button" class="ui-btn small ui-btn-primary" (click)="submit()" [disabled]="saving">
+<span class="ui-tab-icon material-icons" aria-hidden="true">add</span>
             <span *ngIf="saving" class="ui-spinner" aria-hidden="true"></span>
             {{ saving ? 'Saving…' : (data ? 'Save changes' : 'Create operator') }}
           </button>

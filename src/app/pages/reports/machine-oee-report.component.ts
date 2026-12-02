@@ -50,7 +50,7 @@ import { TableState } from '../../shared/table/table-state';
     <!-- Reset: the last seven days, every shift — what the tab opens on -->
     <div class="flex gap-2">
       <button type="button" (click)="reset()"
-        class="btn-clear flex-1 min-w-0 inline-flex items-center justify-center gap-1">
+        class="ui-btn ui-btn-ghost flex-1 min-w-0 inline-flex items-center justify-center gap-1">
         <span class="material-icons text-[18px]" aria-hidden="true">restart_alt</span> Reset
       </button>
     </div>
