@@ -92,14 +92,17 @@ test('Maintenance: tickets, schedules and logs are added in the dialog; removing
   await page.getByRole('button', { name: '+ Create ticket' }).click();
   const tk = dialog(page, 'Create maintenance ticket');
   await tk.getByRole('button', { name: 'Create ticket' }).click();
-  await expect(tk.getByText('Choose the machine.')).toBeVisible();
+  await expect(tk.getByText('Choose the machines.')).toBeVisible();
   await expect(tk.getByText('Enter a title.')).toBeVisible();
-  await tk.getByLabel('Machine').selectOption({ label: 'VMC-7' });
+  // one or more machines (3 Dec 2026): the same ticket on each — e2e/maintenance-many-machines.spec.ts
+  await tk.getByLabel('Machines').click();
+  await page.getByRole('dialog', { name: 'Choose machines' }).getByRole('checkbox', { name: 'VMC-7' }).check();
+  await page.keyboard.press('Escape');
   await tk.getByLabel('Title').fill('Coolant leak');
   await tk.getByLabel('Assign to').selectOption({ label: 'ravi' });
   await tk.getByRole('button', { name: 'Create ticket' }).click();
   await expect(tk).toHaveCount(0);
-  expect(sent['ticket']).toEqual([{ machine_id: 7, title: 'Coolant leak', description: '', issue_type: 'BREAKDOWN', priority: 'MEDIUM', assigned_to: 3 }]);
+  expect(sent['ticket']).toEqual([{ machine_ids: [7], title: 'Coolant leak', description: '', issue_type: 'BREAKDOWN', priority: 'MEDIUM', assigned_to: 3 }]);
 
   // schedule
   await page.getByRole('tab', { name: 'Schedules' }).click();
@@ -200,7 +203,7 @@ test('My Profile: details are read-only and Change password opens the dialog', a
   });
   await page.route('**/api/auth/change-password', (r: any) => { password = r.request().postDataJSON(); return json({ success: true })(r); });
   await page.goto('/profile');
-  await expect(page.getByText('Acme Gears')).toBeVisible();
+  await expect(page.getByText('Acme Gears', { exact: true })).toBeVisible();      // the company picture card names it too
   await expect(page.getByRole('tab')).toHaveCount(0);
   await expect(page.locator('#profEmail')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
@@ -289,12 +292,15 @@ test('Schedule Dashboard: Create Ticket opens the dialog, checks what is missing
   // what is missing, said under each field; nothing sent
   await ct.getByLabel('Next due').fill('');
   await ct.getByRole('button', { name: 'Save schedule' }).click();
-  await expect(ct.getByText('Choose the machine.')).toBeVisible();
+  await expect(ct.getByText('Choose the machines.')).toBeVisible();
   await expect(ct.getByText('Enter a title.')).toBeVisible();
   await expect(ct.getByText('Choose the first due date.')).toBeVisible();
   expect(posted).toHaveLength(0);
 
-  await ct.locator('#scMachine').selectOption({ label: 'VMC - 7' });
+  // a new schedule takes one or more machines (3 Dec 2026): one schedule each
+  await ct.getByLabel('Machines').click();
+  await page.getByRole('dialog', { name: 'Choose machines' }).getByRole('checkbox', { name: 'VMC - 7' }).check();
+  await page.keyboard.press('Escape');
   await ct.getByLabel('Maintenance title').fill('  Way lube refill ');
   await ct.getByLabel('Frequency').selectOption('WEEKLY');
   await ct.getByLabel('Next due').fill('2026-12-01');
@@ -315,7 +321,7 @@ test('Schedule Dashboard: Create Ticket opens the dialog, checks what is missing
   await expect(page.getByText('Schedule saved · 1 ticket raised')).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Maintenance Details' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('heading', { name: 'Maintenance Plan' })).toBeVisible();
-  expect(posted[1]).toMatchObject({ machine_id: 7, title: 'Way lube refill', frequency: 'WEEKLY', next_due_at: '2026-12-01', grace_days: 2 });
+  expect(posted[1]).toMatchObject({ machine_ids: [7], title: 'Way lube refill', frequency: 'WEEKLY', next_due_at: '2026-12-01', grace_days: 2 });
 
   // Escape closes the dialog, as everywhere
   await page.getByRole('button', { name: 'Create Ticket' }).click();

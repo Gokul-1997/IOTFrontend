@@ -92,17 +92,19 @@ test('in a form dialog: the list sits over it, Escape closes the list and not th
   await page.route('**/socket.io/**', (r: any) => r.abort());
   await page.route('**/api/**', json({ status: 'success', success: true, data: [] }));
   await page.route('**/api/master/machines**', json({ success: true, data: MACHINES }));
-  await page.route('**/api/tickets/assignees', json({ success: true, data: [{ id: 3, username: 'ravi' }] }));
   const sent: any[] = [];
-  await page.route(/\/api\/tickets(\?.*)?$/, (r: any) => {
+  /* Maintenance → New schedule: one machine, picked from the searchable list (the ticket form takes
+     several machines since 3 Dec 2026 — e2e/maintenance-many-machines.spec.ts). */
+  await page.route(/\/api\/maintenance\/schedules(\?.*)?$/, (r: any) => {
     if (r.request().method() === 'POST') { sent.push(r.request().postDataJSON()); return json({ success: true, data: { id: 1 } }, 201)(r); }
     return json({ success: true, data: [] })(r);
   });
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.goto('/maintenance');
-  await page.getByRole('button', { name: '+ Create ticket' }).click();
-  const form = page.getByRole('dialog', { name: 'Create maintenance ticket' });
-  const machine = form.getByLabel('Machine');
+  await page.getByRole('tab', { name: 'Schedules' }).click();
+  await page.getByRole('button', { name: '+ New schedule' }).click();
+  const form = page.getByRole('dialog', { name: 'New maintenance schedule' });
+  const machine = form.locator('#sc-machine');
 
   await machine.click();
   await expect(panel(page)).toBeVisible();
@@ -117,9 +119,10 @@ test('in a form dialog: the list sits over it, Escape closes the list and not th
   await machine.click();
   await page.keyboard.type('hmc2');
   await page.keyboard.press('Enter');
-  expect(await chosen(page, '#tk-machine')).toBe('HMC - 2');
-  await form.getByLabel('Title').fill('Coolant leak');
-  await form.getByRole('button', { name: 'Create ticket' }).click();
+  expect(await chosen(page, '#sc-machine')).toBe('HMC - 2');
+  await form.getByLabel('Title').fill('Coolant change');
+  await form.getByLabel('Scheduled for').fill('2026-12-10T09:00');
+  await form.getByRole('button', { name: 'Save schedule' }).click();
   await expect(form).toHaveCount(0);
-  expect(sent).toEqual([expect.objectContaining({ machine_id: 32, title: 'Coolant leak' })]);
+  expect(sent).toEqual([expect.objectContaining({ machine_id: 32, title: 'Coolant change' })]);
 });

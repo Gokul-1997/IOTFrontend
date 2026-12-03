@@ -618,7 +618,7 @@
     <div class="ui-dialog-header">
       <div>
         <h2 id="peScHeading" class="ui-dialog-title">{{ scheduleForm.id ? 'Edit schedule' : 'Create Ticket' }}</h2>
-        <p class="ui-dialog-subtitle">Maintenance on a machine, on a cadence: a ticket is raised on each due date.</p>
+        <p class="ui-dialog-subtitle">Maintenance on a cadence: the next ticket is raised now, and the one after it when that is done or due.</p>
       </div>
       <button type="button" class="ui-close" (click)="closeSchedule()" aria-label="Close without saving">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -632,16 +632,28 @@
       <div class="ui-dialog-body">
         <div *ngIf="scheduleError" class="ui-alert ui-alert-error mb-4" role="alert">{{ scheduleError }}</div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label class="ui-label" for="scMachine">Machine<span class="ui-req" aria-hidden="true">*</span></label>
-            <select appSearchSelect id="scMachine" name="scMachine" class="ui-input" [(ngModel)]="scheduleForm.machine_id" aria-required="true"
-                    [class.is-invalid]="scheduleMissing.machine" [attr.aria-invalid]="scheduleMissing.machine ? true : null"
-                    [attr.aria-describedby]="scheduleMissing.machine ? 'scMachineErr' : null">
-              <option [ngValue]="null" disabled>Select a machine</option>
-              <option *ngFor="let m of machines" [ngValue]="m.id">{{ m.machine_serial_no }}</option>
-            </select>
-            <p *ngIf="scheduleMissing.machine" id="scMachineErr" class="ui-error" role="alert">Choose the machine.</p>
+          <!-- a new schedule: one or more machines, one schedule each; an edit stays on its machine -->
+          <div *ngIf="!scheduleForm.id; else oneMachine">
+            <label class="ui-label" for="scMachines">Machines<span class="ui-req" aria-hidden="true">*</span></label>
+            <app-multi-select inputId="scMachines" name="scMachines" [(ngModel)]="scheduleForm.machine_ids" noun="machine"
+                              placeholder="Select machines" [options]="machineOptions" [required]="true"
+                              [invalid]="scheduleMissing.machine"
+                              [describedBy]="scheduleMissing.machine ? 'scMachineErr' : 'scMachinesHint'"></app-multi-select>
+            <p *ngIf="scheduleMissing.machine" id="scMachineErr" class="ui-error" role="alert">Choose the machines.</p>
+            <p *ngIf="!scheduleMissing.machine" id="scMachinesHint" class="ui-hint">One schedule per machine, each with its own tickets.</p>
           </div>
+          <ng-template #oneMachine>
+            <div>
+              <label class="ui-label" for="scMachine">Machine<span class="ui-req" aria-hidden="true">*</span></label>
+              <select appSearchSelect id="scMachine" name="scMachine" class="ui-input" [(ngModel)]="scheduleForm.machine_id" aria-required="true"
+                      [class.is-invalid]="scheduleMissing.machine" [attr.aria-invalid]="scheduleMissing.machine ? true : null"
+                      [attr.aria-describedby]="scheduleMissing.machine ? 'scMachineErr' : null">
+                <option [ngValue]="null" disabled>Select a machine</option>
+                <option *ngFor="let m of machines" [ngValue]="m.id">{{ m.machine_serial_no }}</option>
+              </select>
+              <p *ngIf="scheduleMissing.machine" id="scMachineErr" class="ui-error" role="alert">Choose the machine.</p>
+            </div>
+          </ng-template>
           <div>
             <label class="ui-label" for="scTitle">Maintenance title<span class="ui-req" aria-hidden="true">*</span></label>
             <input id="scTitle" name="scTitle" type="text" class="ui-input" [(ngModel)]="scheduleForm.title" maxlength="200"

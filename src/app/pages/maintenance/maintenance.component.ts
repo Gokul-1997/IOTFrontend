@@ -17,11 +17,12 @@ import { SEVERITY, severityOf } from '../../shared/severity';
 import { MEXA_TABLE } from '../../shared/table/mexa-table';
 import { BLANK, TableState, codes, words } from '../../shared/table/table-state';
 import { StateComponent } from '../../shared/state/state.component';
+import { MultiOption, MultiSelectComponent } from '../../shared/multi-select/multi-select.component';
 
 @Component({
   selector: 'app-maintenance',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, EnumLabelPipe, SearchSelectDirective, MexaPagerComponent, StateComponent, ...MEXA_TABLE],
+  imports: [CommonModule, FormsModule, RouterLink, EnumLabelPipe, SearchSelectDirective, MexaPagerComponent, StateComponent, MultiSelectComponent, ...MEXA_TABLE],
   templateUrl: './maintenance.component.html',
   styles: [`
     /* a block, not the default inline: the page's blocks inside an inline host
@@ -121,6 +122,8 @@ export class MaintenanceComponent implements OnInit {
   // raw "Machine ID" number input (copy-pasted from Schedules originally),
   // which nobody can actually use without knowing IDs by heart.
   machines: any[] = [];
+  /** The machines as the ticket form's many-machines field offers them. */
+  machineOptions: MultiOption[] = [];
 
   readonly types = ['PREVENTIVE', 'CORRECTIVE', 'PREDICTIVE', 'INSPECTION'];
   readonly statuses = ['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'];
@@ -154,7 +157,11 @@ export class MaintenanceComponent implements OnInit {
       error: () => { /* assignment stays optional; the ticket can be created unassigned */ }
     });
     this.machinesSvc.getAllForDropdown().subscribe({
-      next: (r: any) => { this.machines = r?.data || []; this.cdr.markForCheck(); }
+      next: (r: any) => {
+        this.machines = r?.data || [];
+        this.machineOptions = this.machines.map((m: any) => ({ value: m.id, label: m.machine_serial_no }));
+        this.cdr.markForCheck();
+      }
     });
   }
 
@@ -206,19 +213,21 @@ export class MaintenanceComponent implements OnInit {
   saveTicket() {
     if (this.ticketSaving) return;
     const title = String(this.ticketForm.title || '').trim();
-    this.ticketMissing = { machine: !this.ticketForm.machine_id, title: !title };
+    this.ticketMissing = { machine: !this.ticketForm.machine_ids?.length, title: !title };
     if (this.ticketMissing.machine || this.ticketMissing.title) {
       document.getElementById(this.ticketMissing.machine ? 'tk-machine' : 'tk-title')?.focus();
       return;
     }
+    // one ticket per machine (3 Dec 2026, the user: "in maintenance also I need to select multiple machines")
     const payload = { ...this.ticketForm, title, assigned_to: this.ticketForm.assigned_to || null };
     this.ticketSaving = true;
     this.ticketError = '';
     this.ticketSvc.createTicket(payload).subscribe({
-      next: () => {
+      next: (res: any) => {
+        const made = Array.isArray(res?.data) ? res.data.length : 1;
         this.ticketSaving = false;
         this.showTicketForm = false;
-        this.toast.success('Ticket created');
+        this.toast.success(made === 1 ? 'Ticket created' : `${made} tickets created, one per machine`);
         this.cdr.markForCheck();
         this.loadTickets();
       },
@@ -444,7 +453,7 @@ export class MaintenanceComponent implements OnInit {
 }
 
 function blankTicket() {
-  return { machine_id: '', title: '', description: '', issue_type: 'BREAKDOWN', priority: 'MEDIUM', assigned_to: '' };
+  return { machine_ids: [] as number[], title: '', description: '', issue_type: 'BREAKDOWN', priority: 'MEDIUM', assigned_to: '' };
 }
 
 function blankSchedule() {

@@ -375,7 +375,7 @@
     <div class="ui-dialog-header">
       <div>
         <h2 id="tkTitle" class="ui-dialog-title">Create maintenance ticket</h2>
-        <p class="ui-dialog-subtitle">Something on a machine that needs attention. Assign it now or later.</p>
+        <p class="ui-dialog-subtitle">Something on one or more machines that needs attention. Assign it now or later.</p>
       </div>
       <button type="button" class="ui-close" (click)="closeTicketForm()" aria-label="Close without saving">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -390,14 +390,14 @@
         <div *ngIf="ticketError" class="ui-alert ui-alert-error mb-4" role="alert">{{ ticketError }}</div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label class="ui-label" for="tk-machine">Machine<span class="ui-req" aria-hidden="true">*</span></label>
-            <select appSearchSelect id="tk-machine" name="machine" [(ngModel)]="ticketForm.machine_id" class="ui-input" aria-required="true"
-                    [class.is-invalid]="ticketMissing.machine" [attr.aria-invalid]="ticketMissing.machine ? true : null"
-                   [attr.aria-describedby]="ticketMissing.machine ? 'tkMachineErr' : null">
-              <option [ngValue]="''" disabled>Select machine</option>
-              <option *ngFor="let m of machines" [ngValue]="m.id">{{ m.machine_serial_no }}</option>
-            </select>
-            <p *ngIf="ticketMissing.machine" id="tkMachineErr" class="ui-error" role="alert">Choose the machine.</p>
+            <!-- one or more machines: the same ticket on each (3 Dec 2026) -->
+            <label class="ui-label" for="tk-machine">Machines<span class="ui-req" aria-hidden="true">*</span></label>
+            <app-multi-select inputId="tk-machine" name="machines" [(ngModel)]="ticketForm.machine_ids" noun="machine"
+                              placeholder="Select machines" [options]="machineOptions" [required]="true"
+                              [invalid]="ticketMissing.machine"
+                              [describedBy]="ticketMissing.machine ? 'tkMachineErr' : 'tkMachineHint'"></app-multi-select>
+            <p *ngIf="ticketMissing.machine" id="tkMachineErr" class="ui-error" role="alert">Choose the machines.</p>
+            <p *ngIf="!ticketMissing.machine" id="tkMachineHint" class="ui-hint">One ticket per machine.</p>
           </div>
           <div>
             <label class="ui-label" for="tk-title">Title<span class="ui-req" aria-hidden="true">*</span></label>

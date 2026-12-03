@@ -19,6 +19,7 @@ import { ConfirmService } from '../../shared/confirm/confirm.service';
 import { SearchSelectDirective } from '../../shared/search-select.directive';
 import { MEXA_TABLE } from '../../shared/table/mexa-table';
 import { TableState, codes } from '../../shared/table/table-state';
+import { MultiOption, MultiSelectComponent } from '../../shared/multi-select/multi-select.component';
 
 /** Charts | Maintenance Details (upcoming, by type, the tickets and the plan), under the tiles both share. */
 const TABS: DashTab[] = [
@@ -41,7 +42,7 @@ const TABS: DashTab[] = [
 @Component({
   selector: 'app-periodic-dashboard',
   standalone: true,
-  imports: [DashViewTabsComponent, MexaPagerComponent, AutoApplyDirective, FilterPanelDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent, SearchSelectDirective, ...MEXA_TABLE],
+  imports: [DashViewTabsComponent, MexaPagerComponent, AutoApplyDirective, FilterPanelDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent, SearchSelectDirective, MultiSelectComponent, ...MEXA_TABLE],
   templateUrl: './periodic-dashboard.component.html'
 })
 export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHooks {
@@ -60,6 +61,8 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
 
   /* ── filters ── */
   machines: any[] = [];
+  /** The machines as the Create Ticket dialog's many-machines field offers them. */
+  machineOptions: MultiOption[] = [];
   selectedMachine: number | null = null;
   search = '';
   statusFilter = '';
@@ -175,6 +178,7 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
       .pipe(takeUntil(this.destroy$), catchError(() => of(null)))
       .subscribe(res => {
         this.machines = res?.data?.machines ?? [];
+        this.machineOptions = this.machines.map((m: any) => ({ value: m.id, label: m.machine_serial_no }));
         this.cdr.markForCheck();
       });
 
@@ -369,7 +373,8 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
 
   blankSchedule() {
     return {
-      id: null, machine_id: null, title: '', description: '',
+      // a new schedule: one or more machines (one schedule each); an edit stays on its machine
+      id: null, machine_id: null, machine_ids: [] as number[], title: '', description: '',
       frequency: 'MONTHLY', next_due_at: this.todayStr(),
       grace_days: 0, assigned_user_id: null, is_active: true
     };
@@ -392,7 +397,7 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
     const grace = f.grace_days;
     const graceSet = grace !== null && grace !== undefined && grace !== '';
     return {
-      machine: this.scheduleTried && !f.machine_id,
+      machine: this.scheduleTried && (f.id ? !f.machine_id : !f.machine_ids?.length),
       title:   this.scheduleTried && !String(f.title ?? '').trim(),
       due:     this.scheduleTried && !f.next_due_at,
       grace:   this.scheduleTried && graceSet && !(Number.isInteger(Number(grace)) && Number(grace) >= 0 && Number(grace) <= 365)
@@ -413,16 +418,20 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
     this.savingSchedule = true;
     this.cdr.markForCheck();
 
-    this.svc.saveSchedule({ ...f, title: String(f.title).trim(), grace_days: Number(f.grace_days) || 0 })
+    const { machine_ids, ...fields } = f;
+    const body = f.id ? fields : { ...fields, machine_id: undefined, machine_ids };
+    this.svc.saveSchedule({ ...body, title: String(f.title).trim(), grace_days: Number(f.grace_days) || 0 })
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: res => {
           this.savingSchedule = false;
           this.scheduleOpen = false;
           this.scheduleForm = this.blankSchedule();
-          // a first occurrence already due is raised as the schedule is saved
+          // each schedule's next ticket is raised as it is saved
           const raised = Number(res?.data?.raised) || 0;
-          this.toast.success(raised ? `Schedule saved · ${raised} ticket${raised === 1 ? '' : 's'} raised` : 'Schedule saved');
+          const count = Number(res?.data?.count) || 1;
+          const saved = count === 1 ? 'Schedule saved' : `${count} schedules saved`;
+          this.toast.success(raised ? `${saved} · ${raised} ticket${raised === 1 ? '' : 's'} raised` : saved);
           // what it made is on Maintenance Details — Upcoming, the tickets and the plan — so that is where it goes
           this.plansFor = null;
           this.views.stale();
@@ -439,7 +448,7 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
   async deleteSchedule(s: any): Promise<void> {
     const yes = await this.confirm.ask({
       title: `Stop scheduling "${s.title}"?`,
-      message: 'No new tickets are raised for it. Tickets it already raised are kept.',
+      message: 'No new tickets are raised for it. Its next ticket goes if nobody has started it; the others are kept.',
       confirmText: 'Stop scheduling'
     });
     if (!yes) return;
