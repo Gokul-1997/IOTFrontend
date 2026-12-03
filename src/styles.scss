@@ -2128,7 +2128,12 @@ transition: transform 0.3s ease;
 
 .apexcharts-tooltip {
   background: var(--mexa-surface, #ffffff) !important;
-  color: var(--mexa-ink, #1e293b) !important;
+  color:#fff !important;
+  border: 1px solid var(--mexa-rule, #e2e8f0) !important;
+}
+.dark .apexcharts-tooltip {
+  background: var(--mexa-surface, #ffffff) !important;
+  color:#fff !important;
   border: 1px solid var(--mexa-rule, #e2e8f0) !important;
 }
 
@@ -2569,3 +2574,34 @@ transition: transform 0.3s ease;
   stroke: #ffffff;
 }
 
+.apexcharts-tooltip-active {
+  .apexcharts-tooltip-text{
+  color: #ffffff!important;
+}
+}
+
+.shift-donut-chart {
+  .apexcharts-tooltip {
+    color: #fff !important;
+  }
+
+  .apexcharts-tooltip-text,
+  .apexcharts-tooltip-text-y-value,
+  .apexcharts-tooltip-text-y-label {
+    color: #fff !important;
+  }
+}
+
+.dark {
+  .shift-donut-chart {
+    .apexcharts-tooltip {
+      color: #fff !important;
+    }
+
+    .apexcharts-tooltip-text,
+    .apexcharts-tooltip-text-y-value,
+    .apexcharts-tooltip-text-y-label {
+      color: #fff !important;
+    }
+  }
+}

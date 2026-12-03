@@ -217,7 +217,7 @@
 
     <section class="mexa-card">
       <h2 class="mexa-card-title">Energy by Shift</h2>
-      <div class="mexa-donutrow" *ngIf="data.by_shift.length && shiftTotal > 0; else noShift">
+      <div class="mexa-donutrow shift-donut-chart" *ngIf="data.by_shift.length && shiftTotal > 0; else noShift">
         <apx-chart
           [series]="shiftDonutSeries" [chart]="shiftDonut.chart" [labels]="shiftDonut.labels"
           [colors]="shiftDonut.colors" [dataLabels]="shiftDonut.dataLabels"

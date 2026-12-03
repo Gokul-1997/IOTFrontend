@@ -398,7 +398,7 @@ export class EnergyDashboardComponent implements OnInit, OnDestroy, DashViewHook
   get shiftDonut(): any {
     return this.charts.memo('shiftDonut', () => {
     return {
-      chart: { type: 'donut', height: 200, fontFamily: 'inherit' },
+      chart: { type: 'donut', height: 200, fontFamily: 'inherit', class: 'shift-donut-chart' },
       labels: (this.data?.by_shift || []).map((s: any) => s.shift_name),
       colors: this.palette,
       plotOptions: {
@@ -414,7 +414,7 @@ export class EnergyDashboardComponent implements OnInit, OnDestroy, DashViewHook
       dataLabels: { enabled: false },
       // the key list beside the donut already names every shift
       legend: { show: false },
-      tooltip: { theme: 'light', y: { formatter: (v: number) => `${this.num(v)} Units` } },
+      tooltip: { y: { formatter: (v: number) => `${this.num(v)} Units` } },
       noData: { text: 'Nothing recorded by shift' }
     };
   }, JSON.stringify(this.data?.by_shift ?? []));
