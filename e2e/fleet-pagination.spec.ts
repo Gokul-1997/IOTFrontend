@@ -14,7 +14,9 @@ test('a large fleet uses bounded pages, server totals and recovers a failed page
   });
   const requests: URL[] = [];
   let failPageTwo = true;
-  await page.route('**/api/dashboard?*', route => {
+  let releaseOfflinePage!: () => void;
+  const offlinePageReady = new Promise<void>(resolve => { releaseOfflinePage = resolve; });
+  await page.route('**/api/dashboard?*', async route => {
     const url = new URL(route.request().url()); requests.push(url);
     const current = Number(url.searchParams.get('page'));
     const size = Number(url.searchParams.get('per_page'));
@@ -24,6 +26,7 @@ test('a large fleet uses bounded pages, server totals and recovers a failed page
     expect(url.searchParams.get('paged')).toBe('1');
     expect(size).toBe(6);
     if (current === 2 && failPageTwo) { failPageTwo = false; return route.fulfill({ status: 503, json: { message: 'temporary failure' } }); }
+    if (offline) await offlinePageReady;
     return route.fulfill({ json: {
       status: 'success', shift: { shift_code: 'DAY', shiftElapsedMinutes: 60, plannedMinutes: 480 },
       summary: { total: 10000, running: 7000, idle: 2000, alarm: 50, offline: 1000 },
@@ -52,10 +55,15 @@ test('a large fleet uses bounded pages, server totals and recovers a failed page
   expect(requests.at(-1)?.searchParams.get('page')).toBe('1');
 
   const offlineFilter = page.getByRole('button', { name: /Offline : 1000/ });
-  await offlineFilter.click();
-  await expect.poll(() => requests.at(-1)?.searchParams.get('status')).toBe('offline');
-  expect(requests.at(-1)?.searchParams.get('page')).toBe('1');
-  await expect(offlineFilter).toHaveAttribute('aria-pressed', 'true');
+  try {
+    await offlineFilter.click();
+    await expect.poll(() => requests.at(-1)?.searchParams.get('status')).toBe('offline');
+    expect(requests.at(-1)?.searchParams.get('page')).toBe('1');
+    await expect(offlineFilter).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.machine-grid > .green-full')).toHaveCount(0);
+  } finally {
+    releaseOfflinePage();
+  }
   await expect(page.getByText('CNC-9001', { exact: true })).toBeVisible();
   await expect(page.locator('.machine-grid > .gray-full')).toHaveCount(6);
   await expect(page.getByText('CNC-1', { exact: true })).toHaveCount(0);
@@ -69,4 +77,52 @@ test('a large fleet uses bounded pages, server totals and recovers a failed page
   await expect.poll(() => requests.at(-1)?.searchParams.get('status')).toBe('all');
   await expect(offlineFilter).toHaveAttribute('aria-pressed', 'false');
   await expect(page.getByText('CNC-1', { exact: true })).toBeVisible();
+});
+
+test('a paginated Idle view removes a machine as soon as live telemetry says it is Running', async ({ page }) => {
+  const localOrigin = localFixtureOrigin();
+  await seedAuth(page, { roles: ['COMPANY_ADMIN'] });
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.pathname.startsWith('/api/')) return route.fulfill({ json: { status: 'success', data: [] } });
+    return url.origin === localOrigin ? route.continue() : route.abort();
+  });
+
+  let sendMachineUpdate: ((status: 'RUNNING' | 'IDLE') => void) | undefined;
+  await page.routeWebSocket(/\/socket\.io\//, socket => {
+    socket.onMessage(message => {
+      if (typeof message !== 'string') return;
+      if (message.startsWith('40')) socket.send('40{"sid":"test-dashboard"}');
+      if (message.startsWith('42["subscribeMachines",') && JSON.parse(message.slice(2))[1].includes(9)) {
+        sendMachineUpdate = status => socket.send(`42${JSON.stringify(['machineUpdate', {
+          machine_id: 9, machine_status: status, alarm: false, received_at: Math.floor(Date.now() / 1000)
+        }])}`);
+      }
+    });
+    socket.send('0{"sid":"test-transport","upgrades":[],"pingInterval":25000,"pingTimeout":20000,"maxPayload":1000000}');
+  });
+
+  const idlePage = {
+    status: 'success',
+    summary: { total: 11, running: 1, idle: 5, alarm: 0, offline: 5 },
+    pagination: { page: 1, per_page: 6, total: 5, total_pages: 1 },
+    machines: [6, 7, 8, 9, 10].map(id => ({
+      machine_id: id, machine_serial_no: `VMC-${id}`, status: 'IDLE', alarm: false
+    }))
+  };
+  await page.route('**/api/dashboard?*', route => route.fulfill({ json: idlePage }));
+  await page.goto('/dashboard?status=idle');
+  const machine = page.getByRole('link', { name: /^Open VMC-9,/ });
+  await expect(machine).toHaveAccessibleName('Open VMC-9, idle');
+  await expect(page.locator('.machine-grid > div')).toHaveCount(5);
+  await expect.poll(() => typeof sendMachineUpdate).toBe('function');
+
+  sendMachineUpdate!('RUNNING');
+  await expect(machine).toHaveCount(0);
+  await expect(page.locator('.machine-grid > div')).toHaveCount(4);
+  await expect(page.getByRole('button', { name: /^Idle :/ })).toHaveAttribute('aria-pressed', 'true');
+
+  sendMachineUpdate!('IDLE');
+  await expect(machine).toHaveAccessibleName('Open VMC-9, idle');
+  await expect(page.locator('.machine-grid > div')).toHaveCount(5);
 });

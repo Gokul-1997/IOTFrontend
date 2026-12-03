@@ -478,8 +478,7 @@ duration = 8;
      PAGINATION & FILTER
   ════════════════════════════════════════ */
 
-  /* ── Live counts — always derived from machines array (same source as filter)
-        so button counts ALWAYS match what the filter actually shows         ── */
+  /* Server totals cover the whole fleet. Legacy responses include every machine. */
   get runningCount(): number {
     if (this.pagination) return Number(this.summary.running || 0);
     return this.machines.filter(m => m.status === 'RUNNING').length;
@@ -501,7 +500,8 @@ duration = 8;
   }
 
   get filteredMachines(): any[] {
-    if (this.pagination) return this.machines;
+    // Socket updates and the staleness sweep can change a card after the
+    // server selected the page. Check the same status the card renders.
     switch (this.statusFilter) {
       case 'running': return this.machines.filter(m => m.status === 'RUNNING');
       case 'idle':    return this.machines.filter(m => m.status === 'IDLE');
@@ -517,9 +517,10 @@ duration = 8;
   }
 
   get pagedMachines(): any[] {
-    if (this.pagination) return this.machines;
+    const matching = this.filteredMachines;
+    if (this.pagination) return matching;
     const start = (this.currentPage - 1) * this.pageSize;
-    return this.filteredMachines.slice(start, start + this.pageSize);
+    return matching.slice(start, start + this.pageSize);
   }
 
   get pageNumbers(): number[] {

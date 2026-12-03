@@ -26,6 +26,7 @@
       <div *ngIf="auth.hasWidget('dashboard', 'status')" class="flex flex-wrap gap-2 justify-center">
         <button
           (click)="setFilter('all')"
+          [attr.aria-pressed]="statusFilter === 'all'"
           class="flex border_status pr-2 items-center transition rounded-md px-2 py-0"
           [ngClass]="statusFilter === 'all' ? 'bg-blue-700 ring-2 ring-white ' : 'bg-blue-700 hover:bg-blue-800'">
           Total : <span class="font-medium ml-1">{{ pagination ? summary.total : machines.length }}</span>
@@ -34,6 +35,7 @@
           <!-- Running filter button -->
           <button
             (click)="setFilter('running')"
+            [attr.aria-pressed]="statusFilter === 'running'"
             class="flex border_status px-2 py-0 rounded-md transition-all"
             [ngClass]="statusFilter === 'running' ? 'bg-green-400 ring-2 ring-white' : 'bg-green-700 hover:bg-green-800'">
             Running : <span class="font-medium ml-1">{{ runningCount }}</span>
@@ -41,6 +43,7 @@
           <!-- Idle filter button -->
           <button
             (click)="setFilter('idle')"
+            [attr.aria-pressed]="statusFilter === 'idle'"
             class="flex border_status px-2 py-0 rounded-md transition-all"
             [ngClass]="statusFilter === 'idle' ? 'bg-[#F5A623] ring-2 ring-white' : 'bg-[#F5A623] hover:bg-yellow-800'">
             Idle : <span class="font-medium ml-1">{{ idleCount }}</span>
@@ -48,6 +51,7 @@
           <!-- Alarm filter button -->
           <button
             (click)="setFilter('alarm')"
+            [attr.aria-pressed]="statusFilter === 'alarm'"
             class="flex border_status px-2 py-0 rounded-md transition-all"
             [ngClass]="statusFilter === 'alarm' ? 'bg-red-600 ring-2 ring-white' : 'bg-[#dc2626] hover:bg-red-700'">
             Alarm : <span class="font-medium ml-1">{{ alarmCount }}</span>
