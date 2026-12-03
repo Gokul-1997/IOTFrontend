@@ -56,7 +56,14 @@
         <!-- Name -->
         <ng-container matColumnDef="operator_name">
           <th mat-header-cell *matHeaderCellDef mexaCol="name" class="thead-custm">Name</th>
-          <td mat-cell *matCellDef="let r" class="strong">{{ r.operator_name }}</td>
+          <td mat-cell *matCellDef="let r" class="strong">
+            <!-- the operator's photo, or their initials (3 Dec 2026) -->
+            <span class="op-person">
+              <img *ngIf="r.photo_url; else initialsOf" [appStoredImage]="r.photo_url" [imageFallback]="noPerson" alt="" class="op-avatar" />
+              <ng-template #initialsOf><span class="op-avatar op-initials" aria-hidden="true">{{ initials(r.operator_name) }}</span></ng-template>
+              <span>{{ r.operator_name }}</span>
+            </span>
+          </td>
         </ng-container>
 
         <!-- Shift -->

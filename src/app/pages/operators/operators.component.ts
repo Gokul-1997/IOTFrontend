@@ -19,6 +19,7 @@ import { OperatorService } from './operator.service';
 import { OperatorFormComponent } from './operator-form.component';
 import { ToastService } from '../../core/services/toast.service';
 import { AuthService } from '../../core/services/auth.service';
+import { NO_PERSON, StoredImageDirective } from '../../shared/stored-image.directive';
 
 @Component({
   standalone: true,
@@ -30,13 +31,18 @@ import { AuthService } from '../../core/services/auth.service';
     MatTableModule, MatPaginatorModule, ...MEXA_TABLE,
     MatButtonModule, MatIconModule, MatSlideToggleModule,
     MatInputModule, MatTooltipModule, MatProgressSpinnerModule,
-    OperatorFormComponent
+    OperatorFormComponent, StoredImageDirective
   ]
 })
 export class OperatorsComponent implements OnInit, OnDestroy {
 
   rows: any[] = [];
   displayedColumns = ['index', 'operator_code', 'operator_name', 'shift', 'current_machine', 'machines', 'actions'];
+  readonly noPerson = NO_PERSON;
+  /** "Saran Kumar" → "SK": in the photo's place for an operator with none. */
+  initials(name: string): string {
+    return String(name || '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
+  }
   /** The Current machine filter's choices: every machine of the company, then "Not assigned". */
   machineChoices: ColumnOption[] = [];
 

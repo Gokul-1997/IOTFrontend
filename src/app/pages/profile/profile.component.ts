@@ -3,6 +3,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
+import { PictureService, pictureProblem } from '../../core/services/picture.service';
+import { NO_PERSON, StoredImageDirective } from '../../shared/stored-image.directive';
 
 /**
  * Every authenticated user's own account page.
@@ -12,7 +14,7 @@ import { ToastService } from '../../core/services/toast.service';
 @Component({
   selector: 'app-profile',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, StoredImageDirective],
   templateUrl: './profile.component.html',
   styles: [`
     .prof-dl { display: grid; gap: 1rem 1.5rem; grid-template-columns: repeat(2, minmax(12rem, 1fr)); margin: 0; font-size: .9rem; }
@@ -21,6 +23,17 @@ import { ToastService } from '../../core/services/toast.service';
     .prof-help { margin: 1.5rem 0 0; color: var(--mexa-ink-3); font-size: .85rem; line-height: 1.5; }
     .prof-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; margin-top: 1rem; }
     .prof-retry { margin-top: .75rem; }
+    .prof-picture { display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap; }
+    .prof-picture-frame { flex: none; width: 5.5rem; height: 5.5rem; border-radius: 50%; overflow: hidden; display: grid; place-items: center;
+      background: var(--mexa-navy, #2b3990); color: #fff; font-size: 2rem; font-weight: 700; border: 1px solid var(--mexa-rule, #cbd5e1); }
+    .prof-picture-frame img { width: 100%; height: 100%; object-fit: cover; }
+    .prof-picture-body { display: grid; gap: .4rem; min-width: 12rem; flex: 1; }
+    .prof-picture-body h2 { margin: 0; font-size: 1rem; font-weight: 700; color: var(--mexa-ink); }
+    .prof-picture-body p { margin: 0; color: var(--mexa-ink-3); font-size: .85rem; }
+    .prof-pick { position: relative; cursor: pointer; }
+    .prof-pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+    .prof-pick:focus-within { outline: 2px solid var(--mexa-blue, #2563eb); outline-offset: 2px; }
+    .prof-pick.is-disabled { opacity: .6; pointer-events: none; }
   `]
 })
 export class ProfileComponent implements OnInit {
@@ -35,7 +48,59 @@ export class ProfileComponent implements OnInit {
   changingPw = false;
   pwErr = '';
 
-  constructor(private auth: AuthService, private toast: ToastService, private cdr: ChangeDetectorRef) {}
+  /* ── the company's picture (3 Dec 2026, the user: "profile picture of the customer company") ── */
+  companyLogo = '';
+  savingPicture = false;
+  pictureError = '';
+  readonly noPerson = NO_PERSON;
+
+  constructor(private auth: AuthService, private toast: ToastService, private cdr: ChangeDetectorRef,
+              private pictures: PictureService) {}
+
+  /** A company admin sets the company's picture; everyone of the company sees it in the header. */
+  get canSetPicture(): boolean { return !this.auth.isSntSuper() && !!this.auth.getCompanyId() && this.auth.isCompanyAdmin(); }
+
+  onPictureSelect(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || this.savingPicture) return;
+    this.pictureError = pictureProblem(file);
+    if (this.pictureError) { this.cdr.markForCheck(); return; }
+    this.savingPicture = true;
+    this.cdr.markForCheck();
+    this.pictures.upload('company', file).subscribe({
+      next: res => this.savePicture(res.fileUrl, 'Company picture updated'),
+      error: (err: any) => this.pictureFailed(err, 'The picture could not be uploaded. Try again.')
+    });
+  }
+
+  removePicture(): void {
+    if (this.savingPicture) return;
+    this.pictureError = '';
+    this.savingPicture = true;
+    this.cdr.markForCheck();
+    this.savePicture(null, 'Company picture removed');
+  }
+
+  private savePicture(url: string | null, done: string): void {
+    this.pictures.setCompanyPicture(url).subscribe({
+      next: res => {
+        this.savingPicture = false;
+        this.companyLogo = res?.data?.logo_url || '';
+        this.auth.patchUser({ company_logo_url: this.companyLogo || null });     // the header follows at once
+        this.toast.success(done);
+        this.cdr.markForCheck();
+      },
+      error: (err: any) => this.pictureFailed(err, 'The picture could not be saved. Try again.')
+    });
+  }
+
+  private pictureFailed(err: any, fallback: string): void {
+    this.savingPicture = false;
+    this.pictureError = err?.error?.message || fallback;
+    this.cdr.markForCheck();
+  }
 
   ngOnInit(): void { this.load(); }
 
@@ -46,6 +111,7 @@ export class ProfileComponent implements OnInit {
     this.auth.getMyProfile().subscribe({
       next: (res: any) => {
         this.profile = res.data;
+        this.companyLogo = res.data?.company_logo_url || '';
         this.loading = false;
         this.cdr.markForCheck();
       },

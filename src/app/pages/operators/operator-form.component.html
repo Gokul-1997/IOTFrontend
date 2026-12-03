@@ -22,6 +22,31 @@
         <section class="ui-section" aria-labelledby="opSecWho">
           <h3 id="opSecWho" class="ui-section-title">Operator details</h3>
 
+          <!-- the operator's photo: chosen, uploaded at once, saved on the operator with Save -->
+          <div class="op-photo mt-4">
+            <span class="op-photo-frame" aria-hidden="true">
+              <img *ngIf="photo; else noPhoto" [appStoredImage]="photo" [imageFallback]="noPerson" alt="" />
+              <ng-template #noPhoto><span class="op-photo-initials">{{ initials }}</span></ng-template>
+              <span *ngIf="uploading" class="op-photo-busy"><span class="ui-spinner"></span></span>
+            </span>
+            <div class="op-photo-actions">
+              <span class="ui-label" id="opPhotoLabel">Photo <span class="text-gray-400 font-normal">(optional)</span></span>
+              <div class="flex flex-wrap gap-2">
+                <label class="ui-btn ui-btn-ghost ui-btn-xs op-photo-pick" [class.is-disabled]="uploading || saving">
+                  <input type="file" accept="image/jpeg,image/png,image/webp" (change)="onPhotoSelect($event)"
+                         [disabled]="uploading || saving" aria-labelledby="opPhotoLabel" aria-describedby="opPhotoHint" />
+                  <span class="material-icons" aria-hidden="true">photo_camera</span>
+                  {{ uploading ? 'Uploading…' : photo ? 'Replace photo' : 'Add photo' }}
+                </label>
+                <button *ngIf="photo && !uploading" type="button" class="ui-btn ui-btn-ghost ui-btn-xs" (click)="removePhoto()" [disabled]="saving">
+                  Remove
+                </button>
+              </div>
+              <p id="opPhotoHint" class="ui-hint">JPG, PNG or WebP, up to 5 MB.</p>
+              <p *ngIf="photoError" class="ui-error" role="alert">{{ photoError }}</p>
+            </div>
+          </div>
+
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
             <div>
               <label class="ui-label" for="opCode">
@@ -134,7 +159,7 @@
           <button type="button" class="ui-btn small ui-btn-ghost" (click)="close.emit()">
             <span class="ui-tab-icon material-icons" aria-hidden="true">close</span>
             Cancel</button>
-          <button type="button" class="ui-btn small ui-btn-primary" (click)="submit()" [disabled]="saving">
+          <button type="button" class="ui-btn small ui-btn-primary" (click)="submit()" [disabled]="saving || uploading">
 <span class="ui-tab-icon material-icons" aria-hidden="true">add</span>
             <span *ngIf="saving" class="ui-spinner" aria-hidden="true"></span>
             {{ saving ? 'Saving…' : (data ? 'Save changes' : 'Create operator') }}

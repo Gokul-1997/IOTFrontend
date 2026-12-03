@@ -8,7 +8,8 @@ const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const CACHE_BYTES = 10 * 1024 * 1024;
 const CACHE_ENTRIES = 24;
 const RECHECK_MS = 60_000;
-const FILE_PATH = /^\/api\/files\/companies\/([1-9]\d*)\/images\/machines\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.(?:jpg|png|webp)$/;
+// machine photos, operator photos and the company's picture (3 Dec 2026): each kind in its own folder
+const FILE_PATH = /^\/api\/files\/companies\/([1-9]\d*)\/images\/(?:machines|operators|company)\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.(?:jpg|png|webp)$/;
 
 type Entry = {
   url: string;

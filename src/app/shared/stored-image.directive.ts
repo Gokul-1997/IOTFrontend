@@ -14,6 +14,11 @@ const NO_PHOTO_SVG =
   '<text x="100" y="126" fill="#94a3b8" stroke="none" font-family="system-ui,sans-serif" font-size="15" font-weight="600" text-anchor="middle">No photo</text></svg>';
 export const NO_PHOTO = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(NO_PHOTO_SVG);
 
+/** A person's or company's picture that did not load: a quiet silhouette, never a machine. */
+export const NO_PERSON = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#cbd5e1"/>' +
+  '<circle cx="32" cy="25" r="11" fill="#94a3b8"/><path d="M12 58c2-12 10-18 20-18s18 6 20 18z" fill="#94a3b8"/></svg>');
+
 /** Keeps Bearer tokens out of image URLs and uses one loader for all views. */
 @Directive({ selector: 'img[appStoredImage]', standalone: true })
 export class StoredImageDirective implements OnChanges, OnDestroy {

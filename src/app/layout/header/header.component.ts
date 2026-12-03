@@ -6,11 +6,12 @@ import { NAV_MENUS, NavItem, pathMatches } from '../nav-menu';
 import { AuthService } from '../../core/services/auth.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { NotificationBellComponent } from '../../shared/notification-bell/notification-bell.component';
+import { NO_PERSON, StoredImageDirective } from '../../shared/stored-image.directive';
 
 @Component({
   standalone: true,
   selector: 'app-header',
-  imports: [CommonModule, RouterModule, NotificationBellComponent],
+  imports: [CommonModule, RouterModule, NotificationBellComponent, StoredImageDirective],
   templateUrl: './header.component.html',
 })
 export class HeaderComponent implements OnInit, OnDestroy {
@@ -24,6 +25,10 @@ export class HeaderComponent implements OnInit, OnDestroy {
   userRole = '';
   companyName = '';
   planName = '';
+  /** The company's picture in the account button (3 Dec 2026, the user: "profile picture of the customer company"). */
+  companyLogo = '';
+  readonly noPerson = NO_PERSON;
+  private accountSub?: Subscription;
 
   isSntSuper = false;
 
@@ -71,6 +76,12 @@ export class HeaderComponent implements OnInit, OnDestroy {
                      : user.roles?.[0] || 'User';
     this.planName    = user.plan?.plan_name || '';
     this.companyName = user.company_name || '';
+    this.companyLogo = user.company_logo_url || '';
+    // set on My Profile, or brought by a refresh: the button follows at once
+    this.accountSub = this.auth.accountChanged$.subscribe(() => {
+      this.companyLogo = this.auth.getUser()?.company_logo_url || '';
+      this.touch();
+    });
 
     // SNT_SUPER: show Companies as the admin landing
     if (this.isSntSuper) {
@@ -96,7 +107,7 @@ export class HeaderComponent implements OnInit, OnDestroy {
     });
   }
 
-  ngOnDestroy() { this.grantsSub?.unsubscribe(); this.routeSub?.unsubscribe(); }
+  ngOnDestroy() { this.grantsSub?.unsubscribe(); this.routeSub?.unsubscribe(); this.accountSub?.unsubscribe(); }
 
   buildMenus() {
     // SNT_SUPER only sees Admin pages — no dashboard/reports/master

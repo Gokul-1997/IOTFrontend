@@ -105,6 +105,31 @@
   </div>
 </section>
 
+<!-- The company's picture, set by its company admin; everyone of the company sees it in the header (3 Dec 2026). -->
+<section *ngIf="!loading && !errorMsg && profile && canSetPicture"
+         class="mexa-card w-full md:w-1/2 mx-auto p-8 mt-4" aria-labelledby="profPictureTitle">
+  <div class="prof-picture">
+    <span class="prof-picture-frame" aria-hidden="true">
+      <img *ngIf="companyLogo; else companyLetter" [appStoredImage]="companyLogo" [imageFallback]="noPerson" alt="" />
+      <ng-template #companyLetter>{{ (profile.company_name || '?').charAt(0).toUpperCase() }}</ng-template>
+    </span>
+    <div class="prof-picture-body">
+      <h2 id="profPictureTitle">Company picture</h2>
+      <p id="profPictureHint">Shown in the top bar for everyone in {{ profile.company_name || 'your company' }}. JPG, PNG or WebP, up to 5 MB.</p>
+      <div class="flex flex-wrap gap-2 mt-1">
+        <label class="ui-btn ui-btn-ghost ui-btn-xs prof-pick" [class.is-disabled]="savingPicture">
+          <input type="file" accept="image/jpeg,image/png,image/webp" (change)="onPictureSelect($event)"
+                 [disabled]="savingPicture" aria-labelledby="profPictureTitle" aria-describedby="profPictureHint" />
+          <span class="ui-tab-icon material-icons" aria-hidden="true">add_photo_alternate</span>
+          {{ savingPicture ? 'Saving…' : companyLogo ? 'Replace picture' : 'Add picture' }}
+        </label>
+        <button *ngIf="companyLogo && !savingPicture" type="button" class="ui-btn ui-btn-ghost ui-btn-xs" (click)="removePicture()">Remove</button>
+      </div>
+      <p *ngIf="pictureError" class="ui-error" role="alert">{{ pictureError }}</p>
+    </div>
+  </div>
+</section>
+
 <!-- ── loading ── -->
 <div *ngIf="loading" class="mexa-card mexa-empty" aria-busy="true" role="status">
   <span class="ui-spinner" aria-hidden="true"></span> Loading profile…

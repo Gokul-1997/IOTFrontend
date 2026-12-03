@@ -80,8 +80,10 @@
         <button (click)="toggleUserMenu()" type="button" aria-haspopup="true" [attr.aria-expanded]="showUserMenu"
           aria-controls="account-menu" [attr.aria-label]="'Account menu for ' + userName" #acctBtn
           class="flex items-center gap-2 px-2 py-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition">
-          <span class="h-9 w-9 rounded-full bg-[#2b3990] flex items-center justify-center text-white font-semibold text-sm" aria-hidden="true">
-            {{ userName.charAt(0).toUpperCase() }}
+          <!-- the company's picture when it has one, else the first letter -->
+          <span class="h-9 w-9 rounded-full bg-[#2b3990] flex items-center justify-center text-white font-semibold text-sm overflow-hidden shrink-0" aria-hidden="true">
+            <img *ngIf="companyLogo; else letter" [appStoredImage]="companyLogo" [imageFallback]="noPerson" alt="" class="h-full w-full object-cover hdr-company-picture" />
+            <ng-template #letter>{{ userName.charAt(0).toUpperCase() }}</ng-template>
           </span>
           <span class="text-left">
             <span class="block text-sm font-medium dark:text-white leading-none">{{ userName }}</span>

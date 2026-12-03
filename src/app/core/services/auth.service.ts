@@ -34,6 +34,18 @@ export class AuthService implements OnDestroy {
    *  previous person's socket and its machine updates. */
   readonly sessionChanged$ = new Subject<'signed-in' | 'signed-out'>();
 
+  /** Fires when what the header shows of the account changes without a new
+   *  session — the company's picture, set on My Profile or brought by a refresh. */
+  readonly accountChanged$ = new Subject<void>();
+
+  /** Change shown account details (the company's picture) in the stored user. */
+  patchUser(fields: Record<string, unknown>): void {
+    const user = this.getUser();
+    if (!user || !Object.keys(user).length) return;
+    localStorage.setItem('user', JSON.stringify({ ...user, ...fields }));
+    this.accountChanged$.next();
+  }
+
   /** Whose session this tab is showing; see the storage listener below. */
   private shownUserId: number | null = this.getUser()?.id ?? null;
   private shownContext = this.contextKey(this.getUser());
@@ -144,10 +156,12 @@ export class AuthService implements OnDestroy {
     for (const field of ['permissions', 'company_permissions', 'roles']) {
       if (Array.isArray(res?.[field])) user[field] = res[field];
     }
-    for (const field of ['company_id', 'plant_id', 'user_type', 'is_snt_super', 'auth_revision', 'company_name', 'plan']) {
+    for (const field of ['company_id', 'plant_id', 'user_type', 'is_snt_super', 'auth_revision', 'company_name', 'company_logo_url', 'plan']) {
       if (Object.prototype.hasOwnProperty.call(res ?? {}, field)) user[field] = res[field];
     }
+    const pictureBefore = this.getUser()?.company_logo_url ?? null;
     localStorage.setItem('user', JSON.stringify(user));
+    if ((user.company_logo_url ?? null) !== pictureBefore) this.accountChanged$.next();
     const contextChanged = contextBefore !== this.contextKey(user);
     this.shownContext = this.contextKey(user);
     this.shownGrants = this.grantsKey(user);
