@@ -123,7 +123,8 @@ test.describe('operator photos on the dashboards', () => {
   const card = (m: object) => ({ status: 'IDLE', alarm: false, run_minutes: 60, idle_minutes: 120, run_time: '01:00:00', idle_time: '02:00:00',
     produced_qty: 0, achieved_qty: 0, target_qty: 60, utilization: 0, part_name: null, part_number: null, ...m });
 
-  test('the Live Dashboard card: the photo beside the name, initials when there is none, nothing without an operator', async ({ page }) => {
+  /* 4 Dec 2026, the user: "Live Dashboard: remove the profile image; only the single machine view needs it". */
+  test('the Live Dashboard card: the operator\u2019s name only — no photo, no initials', async ({ page }) => {
     await seedAuth(page, { roles: ['COMPANY_ADMIN'] });
     const sent = await api(page);
     await page.route(/\/api\/dashboard(\?.*)?$/, (r: any) => r.fulfill(json({ status: 'success',
@@ -136,20 +137,22 @@ test.describe('operator photos on the dashboards', () => {
     await page.goto('/dashboard');
 
     const panel = (name: string) => page.locator('b', { hasText: name }).locator('xpath=..');
-    await expect(panel('Saran').locator('img')).toHaveAttribute('src', /^blob:/);
-    expect(sent['files']).toContain(PHOTO);
-    await expect(panel('Mano ramadass')).toContainText('MR');
-    await expect(panel('Mano ramadass').locator('img')).toHaveCount(0);
-    await expect(page.locator('b', { hasText: /^\s*--\s*$/ }).first().locator('xpath=..').locator('img, span')).toHaveCount(0);
+    await expect(panel('Saran')).toHaveText('Saran');
+    await expect(panel('Saran').locator('img, span')).toHaveCount(0);
+    await expect(panel('Mano ramadass').locator('img, span')).toHaveCount(0);
+    expect(sent['files']).not.toContain(PHOTO);                      // not even fetched
   });
 
-  test('the machine’s own page: the operator’s photo where a stock picture was; initials when there is none', async ({ page }) => {
+  test('the machine’s own page: the operator’s photo where a stock picture was — a click shows it in full; initials when there is none', async ({ page }) => {
     await seedAuth(page, { roles: ['COMPANY_ADMIN'] });
     await api(page);
     const live = (id: number, operator: object) => (r: any) => r.fulfill(json({ status: 'success', data: {
       machine: { id, machine_serial_no: `VMC-${id}`, image: null }, operator, job: { part_name: '--', target_qty: 0 }, oee: {},
       shift: { shift_code: 'S1' }, quality: {}, power: {}, production: { run_time: '01:00:00', idle_time: '02:00:00' },
       live: { machine_status: 'IDLE', mode: 'MEM', spindle_load: 0, feed_rate: 0, parts_count: 0, alarm: false, active_alarms: [] } } }));
+    // the page's panels (timeline, spindle, cycle time) say they could not load, as on a slow server
+    await page.route(/\/api\/dashboard\/live\/\d+\/(timeline|spindle|cycle-time)/, (r: any) =>
+      r.fulfill({ status: 503, contentType: 'application/json', body: '{"status":"error"}' }));
     await page.route(/\/api\/dashboard\/live\/30(\?.*)?$/, live(30, { operator_name: 'Saran', employee_id: '2106', photo_url: PHOTO }));
     await page.route(/\/api\/dashboard\/live\/31(\?.*)?$/, live(31, { operator_name: 'Mano ramadass', employee_id: '2086', photo_url: null }));
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -157,11 +160,30 @@ test.describe('operator photos on the dashboards', () => {
     await expect(page.locator('img.live-operator-photo')).toHaveAttribute('src', /^blob:/);
     expect(await page.locator('img[src*="owner.png"]').count()).toBe(0);
 
+    // a click on the photo shows it in full: the dialog every page uses, named for the operator; Escape closes it
+    const open = page.getByRole('button', { name: 'View the photo of Saran' });
+    await open.click();
+    const view = page.getByRole('dialog', { name: 'Saran' });
+    await expect(view).toBeVisible();
+    await expect(view).toContainText('ID 2106');
+    const big = view.getByRole('img', { name: 'Photo of Saran' });
+    await expect(big).toHaveAttribute('src', /^blob:/);
+    expect((await big.boundingBox())!.width).toBeGreaterThan(200);
+    await page.keyboard.press('Escape');
+    await expect(view).toHaveCount(0);
+    await expect(open).toBeFocused();
+    // and a click outside it closes it too
+    await open.click();
+    await expect(page.getByRole('dialog', { name: 'Saran' })).toBeVisible();
+    await page.mouse.click(30, 700);                                  // on the dimmed page, beside the dialog
+    await expect(page.getByRole('dialog', { name: 'Saran' })).toHaveCount(0);
+
     const asked: string[] = [];
     page.on('request', (q: any) => { if (/\/api\/dashboard\/live\/31/.test(q.url())) asked.push(q.url()); });
     await page.goto('/dashboard/live/31');
     await expect(page.getByText('Mano ramadass')).toBeVisible();
     await expect(page.getByText('MR', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /View the photo of/ })).toHaveCount(0);      // initials do not open anything
     expect(asked.length).toBeGreaterThan(0);
   });
 

@@ -59,10 +59,22 @@ export class LiveComponent implements OnInit, OnDestroy {
   /* ── API-owned state ── */
   machine:    any = {};
   operator:   any = {};
-  /* the operator's photo, or initials (4 Dec 2026) */
+  /* the operator's photo, or initials (4 Dec 2026); a click on the photo shows it in full */
   readonly noPerson = NO_PERSON;
   readonly initialsOf = initialsOf;
   readonly isPerson = isPerson;
+  photoOpen = false;
+
+  openOperatorPhoto(): void {
+    if (!this.operator?.photo_url) return;
+    this.photoOpen = true;
+    this.cdr.markForCheck();
+  }
+
+  closeOperatorPhoto(): void {
+    this.photoOpen = false;
+    this.cdr.markForCheck();
+  }
   job:        any = {};
   oee:        any = {};
   shift:      any = {};
@@ -222,6 +234,7 @@ export class LiveComponent implements OnInit, OnDestroy {
     this.machineId = id;
     this.socketService.setMachineScope('detail', [id]);
     this.machine = {}; this.operator = {}; this.job = {}; this.oee = {};
+    this.photoOpen = false;
     this.shift = {}; this.quality = {}; this.power = {}; this.production = {};
     this.runTime = '00:00:00'; this.idleTime = '00:00:00'; this.utilization = 0;
     this.liveStatus = 'UNKNOWN'; this.liveMode = ''; this.liveAlarm = false; this.activeAlarms = [];
