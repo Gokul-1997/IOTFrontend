@@ -113,13 +113,19 @@
     {{ liveStatus }}
   </span>
 
-  <!-- Machine Image -->
+  <!-- Machine Image — a click shows the photo in full (3 Dec 2026); the "No photo" mark opens nothing -->
   <div class="w-full md:w-auto md:flex-[0_1_45%] min-w-0 flex items-center justify-center">
-    <img
-      [appStoredImage]="machine?.image"
-      [alt]="'Machine ' + (machine?.machine_serial_no || '')"
-      class="rounded-lg w-full object-contain machine_img_det"
-    >
+    <button *ngIf="machine?.image; else noMachinePhoto" type="button" class="photo-open is-block rounded-lg"
+            (click)="viewMachinePhoto()" [attr.aria-label]="'View the photo of ' + (machineName || 'this machine')" title="View photo">
+      <img [appStoredImage]="machine.image" alt="" class="rounded-lg w-full object-contain machine_img_det live-machine-photo">
+    </button>
+    <ng-template #noMachinePhoto>
+      <img
+        [appStoredImage]="machine?.image"
+        [alt]="'Machine ' + machineName"
+        class="rounded-lg w-full object-contain machine_img_det"
+      >
+    </ng-template>
   </div>
 
   <!-- Details -->
@@ -151,13 +157,13 @@
             </div>
           </div>
 
-          <!-- the operator's photo (4 Dec 2026: a stock picture stood here) — a click shows it in full;
+          <!-- the operator's photo (3 Dec 2026: a stock picture stood here) — a click shows it in full;
                initials when the operator has none, a plain silhouette when no operator is on the machine -->
-          <button *ngIf="operator?.photo_url; else noOperatorPhoto" type="button" (click)="openOperatorPhoto()"
-                  class="live-operator-photo-btn shrink-0 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+          <button *ngIf="operator?.photo_url; else noOperatorPhoto" type="button" (click)="viewOperatorPhoto()"
+                  class="photo-open is-round live-operator-photo-btn"
                   [attr.aria-label]="'View the photo of ' + operator.operator_name" title="View photo">
             <img [appStoredImage]="operator.photo_url" [imageFallback]="noPerson" alt=""
-                 class="h-12 w-12 rounded-full object-cover live-operator-photo cursor-zoom-in">
+                 class="h-12 w-12 rounded-full object-cover live-operator-photo">
           </button>
           <ng-template #noOperatorPhoto>
             <span *ngIf="isPerson(operator?.operator_name); else noOperator" aria-hidden="true"
@@ -469,26 +475,4 @@
 
   </div>
 
-</div>
-
-<!-- the operator's photo in full (4 Dec 2026, the user: "click that picture to show it in full view") -->
-<div *ngIf="photoOpen && operator?.photo_url" class="ui-overlay" (click)="closeOperatorPhoto()">
-  <div class="ui-dialog ui-dialog-sm live-photo-view" role="dialog" aria-modal="true" aria-labelledby="livePhotoTitle"
-       (click)="$event.stopPropagation()">
-    <div class="ui-dialog-header">
-      <div>
-        <h2 id="livePhotoTitle" class="ui-dialog-title">{{ operator.operator_name }}</h2>
-        <p *ngIf="operator.employee_id && operator.employee_id !== '--'" class="ui-dialog-subtitle">ID {{ operator.employee_id }}</p>
-      </div>
-      <button type="button" class="ui-close" (click)="closeOperatorPhoto()" aria-label="Close the photo">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5" aria-hidden="true">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
-        </svg>
-      </button>
-    </div>
-    <div class="ui-dialog-body">
-      <img [appStoredImage]="operator.photo_url" [imageFallback]="noPerson" [alt]="'Photo of ' + operator.operator_name"
-           class="block w-full max-h-[70vh] object-contain rounded-lg">
-    </div>
-  </div>
 </div>

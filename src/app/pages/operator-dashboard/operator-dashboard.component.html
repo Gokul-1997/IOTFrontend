@@ -276,7 +276,7 @@
             <td class="num">{{ (data.operators.page - 1) * data.operators.limit + i + 1 }}</td>
             <td class="num">{{ r.operator_code }}</td>
             <td class="strong">
-              <!-- the operator's photo, or initials, beside the name (4 Dec 2026) -->
+              <!-- the operator's photo, or initials, beside the name (3 Dec 2026) -->
               <span class="inline-flex items-center gap-2 align-middle">
                 <img *ngIf="r.photo_url; else perfInitials" [appStoredImage]="r.photo_url" [imageFallback]="noPerson" alt=""
                      class="h-7 w-7 rounded-full object-cover shrink-0" />

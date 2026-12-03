@@ -4,7 +4,7 @@ const now = Date.parse('2026-11-24T04:00:00Z');
 function make() {
   const socket = { setMachineScope: vi.fn(), clearMachineScope: vi.fn() };
   const c = new LiveComponent({} as any, {} as any, socket as any,
-    { run: (fn: () => void) => fn() } as any, { markForCheck: vi.fn() } as any, {} as any);
+    { run: (fn: () => void) => fn() } as any, { markForCheck: vi.fn() } as any, {} as any, { open: vi.fn() } as any);
   (c as any).showMachine(19);
   return c;
 }

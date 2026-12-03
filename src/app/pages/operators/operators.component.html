@@ -57,9 +57,12 @@
         <ng-container matColumnDef="operator_name">
           <th mat-header-cell *matHeaderCellDef mexaCol="name" class="thead-custm">Name</th>
           <td mat-cell *matCellDef="let r" class="strong">
-            <!-- the operator's photo, or their initials (3 Dec 2026) -->
+            <!-- the operator's photo, or their initials (3 Dec 2026); a click on the photo shows it in full -->
             <span class="op-person">
-              <img *ngIf="r.photo_url; else initialsOf" [appStoredImage]="r.photo_url" [imageFallback]="noPerson" alt="" class="op-avatar" />
+              <button *ngIf="r.photo_url; else initialsOf" type="button" class="photo-open is-round" (click)="viewPhoto(r)"
+                      [attr.aria-label]="'View the photo of ' + r.operator_name" title="View photo">
+                <img [appStoredImage]="r.photo_url" [imageFallback]="noPerson" alt="" class="op-avatar" />
+              </button>
               <ng-template #initialsOf><span class="op-avatar op-initials" aria-hidden="true">{{ initials(r.operator_name) }}</span></ng-template>
               <span>{{ r.operator_name }}</span>
             </span>

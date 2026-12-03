@@ -118,12 +118,12 @@ test.describe('the company picture', () => {
   });
 });
 
-/* 4 Dec 2026, the user: "operator photo added but the dashboard shows the name, not the photo". */
+/* 3 Dec 2026, the user: "operator photo added but the dashboard shows the name, not the photo". */
 test.describe('operator photos on the dashboards', () => {
   const card = (m: object) => ({ status: 'IDLE', alarm: false, run_minutes: 60, idle_minutes: 120, run_time: '01:00:00', idle_time: '02:00:00',
     produced_qty: 0, achieved_qty: 0, target_qty: 60, utilization: 0, part_name: null, part_number: null, ...m });
 
-  /* 4 Dec 2026, the user: "Live Dashboard: remove the profile image; only the single machine view needs it". */
+  /* 3 Dec 2026, the user: "Live Dashboard: remove the profile image; only the single machine view needs it". */
   test('the Live Dashboard card: the operator\u2019s name only — no photo, no initials', async ({ page }) => {
     await seedAuth(page, { roles: ['COMPANY_ADMIN'] });
     const sent = await api(page);

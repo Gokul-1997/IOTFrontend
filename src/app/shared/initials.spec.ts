@@ -1,6 +1,6 @@
 import { initialsOf, isPerson } from './initials';
 
-/* A person's initials in their photo's place (4 Dec 2026). */
+/* A person's initials in their photo's place (3 Dec 2026). */
 test('two initials from a name, one from a single word; nothing to go on is "?"', () => {
   expect(initialsOf('Saran Kumar')).toBe('SK');
   expect(initialsOf('  mano   ramadass  das ')).toBe('MR');

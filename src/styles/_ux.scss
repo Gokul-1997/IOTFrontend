@@ -208,6 +208,20 @@ a.nav-btn { text-decoration: none; }
 .dark .ux-icon-btn.is-danger { color: #f87171; }
 @media (pointer: coarse) { .ux-icon-btn { width: 40px; height: 40px; } }
 
+/* A photo that opens in full (shared/photo-viewer, 3 Dec 2026): the thumbnail
+   itself is the button. Its aria-label says whose photo; the zoom cursor says
+   what a click does. is-round for a person's photo, is-block for a photo that
+   fills its panel (the machine's own page). */
+.photo-open {
+  display: inline-flex; flex: none; padding: 0; margin: 0; border: 0; background: none;
+  color: inherit; line-height: 0; border-radius: 8px; cursor: zoom-in;
+}
+.photo-open.is-round { border-radius: 50%; }
+.photo-open.is-block { display: flex; justify-content: center; width: 100%; }
+.photo-open img { transition: filter .15s; }
+.photo-open:hover img { filter: brightness(1.08); }
+@media (prefers-reduced-motion: reduce) { .photo-open img { transition: none; } }
+
 .q-tile-icon { font-size: 22px; line-height: 1; }
 
 /* A visible focus ring for anything a keyboard can reach that has none of

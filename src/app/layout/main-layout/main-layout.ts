@@ -2,13 +2,14 @@ import { Component } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { HeaderComponent } from '../header/header.component';
 import { ConfirmDialogComponent } from '../../shared/confirm/confirm-dialog.component';
+import { PhotoViewerComponent } from '../../shared/photo-viewer/photo-viewer.component';
 import { AssistantWidgetComponent } from '../../shared/assistant/assistant-widget.component';
 import { AuthService } from '../../core/services/auth.service';
 
 @Component({
   selector: 'app-main-layout',
   standalone: true,
-  imports: [RouterOutlet, HeaderComponent, ConfirmDialogComponent, AssistantWidgetComponent],
+  imports: [RouterOutlet, HeaderComponent, ConfirmDialogComponent, PhotoViewerComponent, AssistantWidgetComponent],
   templateUrl: './main-layout.html',
 })
 export class MainLayoutComponent {

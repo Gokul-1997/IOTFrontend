@@ -72,7 +72,11 @@
         <ng-container matColumnDef="image_url">
           <th mat-header-cell *matHeaderCellDef class="thead-custm col-md">Image</th>
           <td mat-cell *matCellDef="let r" class="col-md">
-            <img *ngIf="r.image_url" [appStoredImage]="r.image_url" [alt]="r.machine_serial_no || 'Machine'" class="machine-thumb" />
+            <!-- a click shows the photo in full (3 Dec 2026) -->
+            <button *ngIf="r.image_url" type="button" class="photo-open" (click)="viewPhoto(r)"
+                    [attr.aria-label]="'View the photo of ' + (r.machine_serial_no || 'this machine')" title="View photo">
+              <img [appStoredImage]="r.image_url" alt="" class="machine-thumb" />
+            </button>
             <span *ngIf="!r.image_url" class="no-image">—</span>
           </td>
         </ng-container>

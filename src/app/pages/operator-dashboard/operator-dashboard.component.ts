@@ -61,7 +61,7 @@ type Tab = Exclude<Board, 'oee'>;
 })
 export class OperatorDashboardComponent implements OnInit, OnDestroy, DashViewHooks {
 
-  /* the operator's photo beside each name, or initials (4 Dec 2026) */
+  /* the operator's photo beside each name, or initials (3 Dec 2026) */
   readonly noPerson = NO_PERSON;
   readonly initialsOf = initialsOf;
 

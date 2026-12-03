@@ -1,5 +1,6 @@
 import { NO_PERSON, StoredImageDirective } from '../../../shared/stored-image.directive';
 import { initialsOf, isPerson } from '../../../shared/initials';
+import { PhotoViewerService } from '../../../shared/photo-viewer/photo-viewer.service';
 import {
   Component,
   OnInit,
@@ -59,21 +60,25 @@ export class LiveComponent implements OnInit, OnDestroy {
   /* ── API-owned state ── */
   machine:    any = {};
   operator:   any = {};
-  /* the operator's photo, or initials (4 Dec 2026); a click on the photo shows it in full */
+  /* the operator's photo, or initials (3 Dec 2026); a click on the operator's or the machine's
+     photo shows it in full, in the one photo viewer every page uses */
   readonly noPerson = NO_PERSON;
   readonly initialsOf = initialsOf;
   readonly isPerson = isPerson;
-  photoOpen = false;
 
-  openOperatorPhoto(): void {
-    if (!this.operator?.photo_url) return;
-    this.photoOpen = true;
-    this.cdr.markForCheck();
+  /** The machine's number as the page shows it (the API sends it as `name`). */
+  get machineName(): string {
+    return String(this.machine?.machine_serial_no || this.machine?.name || '');
   }
 
-  closeOperatorPhoto(): void {
-    this.photoOpen = false;
-    this.cdr.markForCheck();
+  viewOperatorPhoto(): void {
+    const id = String(this.operator?.employee_id ?? '').trim();
+    this.photos.open({ kind: 'person', src: this.operator?.photo_url, title: this.operator?.operator_name,
+                       subtitle: id && id !== '--' ? `ID ${id}` : null });
+  }
+
+  viewMachinePhoto(): void {
+    this.photos.open({ kind: 'machine', src: this.machine?.image, title: this.machineName });
   }
   job:        any = {};
   oee:        any = {};
@@ -154,7 +159,8 @@ export class LiveComponent implements OnInit, OnDestroy {
     private socketService:    SocketService,
     private zone:             NgZone,
     private cdr:              ChangeDetectorRef,
-    public  auth:             AuthService
+    public  auth:             AuthService,
+    private photos:           PhotoViewerService
   ) {}
 
   /* ════════════════════════════════════════
@@ -234,7 +240,6 @@ export class LiveComponent implements OnInit, OnDestroy {
     this.machineId = id;
     this.socketService.setMachineScope('detail', [id]);
     this.machine = {}; this.operator = {}; this.job = {}; this.oee = {};
-    this.photoOpen = false;
     this.shift = {}; this.quality = {}; this.power = {}; this.production = {};
     this.runTime = '00:00:00'; this.idleTime = '00:00:00'; this.utilization = 0;
     this.liveStatus = 'UNKNOWN'; this.liveMode = ''; this.liveAlarm = false; this.activeAlarms = [];

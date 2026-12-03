@@ -21,6 +21,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { AuthService } from '../../core/services/auth.service';
 import { NO_PERSON, StoredImageDirective } from '../../shared/stored-image.directive';
 import { initialsOf } from '../../shared/initials';
+import { PhotoViewerService } from '../../shared/photo-viewer/photo-viewer.service';
 
 @Component({
   standalone: true,
@@ -66,8 +67,15 @@ export class OperatorsComponent implements OnInit, OnDestroy {
     private service: OperatorService,
     private toast:   ToastService,
     private cdr:     ChangeDetectorRef,
-    public auth:     AuthService
+    public auth:     AuthService,
+    private photos:  PhotoViewerService
   ) {}
+
+  /** The operator's photo in full, from the small one in the list (3 Dec 2026). */
+  viewPhoto(o: any): void {
+    this.photos.open({ kind: 'person', src: o?.photo_url, title: o?.operator_name,
+                       subtitle: o?.operator_code ? `ID ${o.operator_code}` : null });
+  }
 
   ngOnInit() {
     this.searchSubject.pipe(

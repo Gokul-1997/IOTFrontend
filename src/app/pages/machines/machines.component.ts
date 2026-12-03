@@ -1,4 +1,5 @@
 import { StoredImageDirective } from '../../shared/stored-image.directive';
+import { PhotoViewerService } from '../../shared/photo-viewer/photo-viewer.service';
 import {
   ChangeDetectorRef,
   Component,
@@ -111,8 +112,14 @@ export class MachinesComponent implements OnInit, OnDestroy {
     private cdr:     ChangeDetectorRef,
     private toast:   ToastService,
     public  auth:    AuthService,
-    private route:   ActivatedRoute
+    private route:   ActivatedRoute,
+    private photos:  PhotoViewerService
   ) {}
+
+  /** The machine's photo in full, from its thumbnail (3 Dec 2026). */
+  viewPhoto(m: any): void {
+    this.photos.open({ kind: 'machine', src: m?.image_url, title: m?.machine_serial_no, subtitle: m?.model });
+  }
 
   ngOnInit() {
     // opened for one machine (Program Transfer → "Change on the Machines page"): the list starts filtered to it
