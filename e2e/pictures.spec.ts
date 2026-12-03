@@ -59,6 +59,8 @@ test.describe('operator photos', () => {
     await expect(form.locator('.op-photo-initials')).toHaveText('SK');
 
     await form.locator('input[type=file]').setInputFiles({ name: 'saran.png', mimeType: 'image/png', buffer: PNG });
+    // framed in the circle and made small first (e2e/photo-crop.spec.ts checks what is uploaded)
+    await page.getByRole('dialog', { name: /^Adjust the operator.s photo$/ }).getByRole('button', { name: 'Use photo' }).click();
     await expect(form.locator('.op-photo-frame img')).toHaveAttribute('src', /^blob:/);
     await expect(form.getByText('Replace photo')).toBeVisible();
     expect(sent['uploads']).toEqual(['operators']);
@@ -77,7 +79,7 @@ test.describe('operator photos', () => {
     await page.getByRole('button', { name: 'Add Operator' }).click();
     const form = page.getByRole('dialog', { name: 'Create Operator' });
     await form.locator('input[type=file]').setInputFiles({ name: 'notes.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
-    await expect(form.getByRole('alert')).toHaveText('Choose a JPG, PNG or WebP image up to 5 MB.');
+    await expect(form.getByRole('alert')).toHaveText('Choose a JPG, PNG or WebP picture.');
     expect(sent['uploads']).toEqual([]);
   });
 });
@@ -94,6 +96,7 @@ test.describe('the company picture', () => {
     const card = page.getByRole('region', { name: 'Company picture' });
     await expect(card).toContainText('Shown in the top bar for everyone in Ponni Engineering.');
     await card.locator('input[type=file]').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: PNG });
+    await page.getByRole('dialog', { name: 'Adjust the company picture' }).getByRole('button', { name: 'Use picture' }).click();
     await expect(page.getByText('Company picture updated')).toBeVisible();
     expect(sent['uploads']).toEqual(['company']);
     expect(sent['picture']).toEqual([{ logo_url: LOGO }]);

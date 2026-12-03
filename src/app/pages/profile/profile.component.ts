@@ -1,9 +1,11 @@
-import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
-import { PictureService, pictureProblem } from '../../core/services/picture.service';
+import { PictureService } from '../../core/services/picture.service';
+import { PhotoCropService, croppedNote } from '../../shared/photo-crop/photo-crop.service';
+import { photoInputProblem } from '../../shared/photo-crop/photo-crop.specs';
 import { NO_PERSON, StoredImageDirective } from '../../shared/stored-image.directive';
 
 /**
@@ -52,25 +54,39 @@ export class ProfileComponent implements OnInit {
   companyLogo = '';
   savingPicture = false;
   pictureError = '';
+  /** what was saved, after it was framed and made small */
+  pictureNote = '';
   readonly noPerson = NO_PERSON;
+  private readonly crop = inject(PhotoCropService);
+  private gone = false;
 
   constructor(private auth: AuthService, private toast: ToastService, private cdr: ChangeDetectorRef,
-              private pictures: PictureService) {}
+              private pictures: PictureService) {
+    inject(DestroyRef).onDestroy(() => { this.gone = true; });
+  }
 
   /** A company admin sets the company's picture; everyone of the company sees it in the header. */
   get canSetPicture(): boolean { return !this.auth.isSntSuper() && !!this.auth.getCompanyId() && this.auth.isCompanyAdmin(); }
 
-  onPictureSelect(event: Event): void {
+  /**
+   * A picture is chosen, then framed in the circle and made small
+   * (PhotoCropService, 3 Dec 2026), then uploaded and set at once. Cancel in
+   * the framing keeps the current picture.
+   */
+  async onPictureSelect(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = '';
     if (!file || this.savingPicture) return;
-    this.pictureError = pictureProblem(file);
+    this.pictureError = photoInputProblem(file);
+    this.pictureNote = '';
     if (this.pictureError) { this.cdr.markForCheck(); return; }
+    const picture = await this.crop.open(file, 'company');
+    if (!picture || this.gone) return;
     this.savingPicture = true;
     this.cdr.markForCheck();
-    this.pictures.upload('company', file).subscribe({
-      next: res => this.savePicture(res.fileUrl, 'Company picture updated'),
+    this.pictures.upload('company', picture.file).subscribe({
+      next: res => this.savePicture(res.fileUrl, 'Company picture updated', croppedNote(picture)),
       error: (err: any) => this.pictureFailed(err, 'The picture could not be uploaded. Try again.')
     });
   }
@@ -78,15 +94,17 @@ export class ProfileComponent implements OnInit {
   removePicture(): void {
     if (this.savingPicture) return;
     this.pictureError = '';
+    this.pictureNote = '';
     this.savingPicture = true;
     this.cdr.markForCheck();
     this.savePicture(null, 'Company picture removed');
   }
 
-  private savePicture(url: string | null, done: string): void {
+  private savePicture(url: string | null, done: string, note = ''): void {
     this.pictures.setCompanyPicture(url).subscribe({
       next: res => {
         this.savingPicture = false;
+        this.pictureNote = note;
         this.companyLogo = res?.data?.logo_url || '';
         this.auth.patchUser({ company_logo_url: this.companyLogo || null });     // the header follows at once
         this.toast.success(done);

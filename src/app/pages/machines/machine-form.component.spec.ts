@@ -5,12 +5,16 @@ import { MachinesService } from './machines.service';
 import { ToastService } from '../../core/services/toast.service';
 import { AuthService } from '../../core/services/auth.service';
 import { StoredImageService } from '../../core/services/stored-image.service';
+import { PhotoCropService } from '../../shared/photo-crop/photo-crop.service';
 
 let fixture: ComponentFixture<MachineFormComponent>, form: MachineFormComponent;
-let upload: Subject<{ fileUrl: string }>, service: any, revoked: ReturnType<typeof vi.fn>;
+let upload: Subject<{ fileUrl: string }>, service: any, revoked: ReturnType<typeof vi.fn>, crop: any;
 const existing = 'https://old-bucket.s3.example/machine.jpg';
+/** what the framing hands back: the chosen photo framed (4 : 3) and made small */
+const framed = new File(['webp'], 'machine-photo.webp', { type: 'image/webp' });
 beforeEach(async () => {
   upload = new Subject();
+  crop = { open: vi.fn(async (file: File) => ({ file: framed, width: 1600, height: 1200, originalBytes: file.size })) };
   service = {
     getLines: vi.fn().mockReturnValue(of({ data: [{ id: 3, plant_id: 2 }] })),
     getPlants: vi.fn().mockReturnValue(of({ data: [{ id: 2, name: 'Plant' }] })),
@@ -22,7 +26,8 @@ beforeEach(async () => {
   await TestBed.configureTestingModule({ imports: [MachineFormComponent], providers: [
     { provide: MachinesService, useValue: service }, { provide: ToastService, useValue: { error: vi.fn() } },
     { provide: AuthService, useValue: { getUser: () => ({ plant_id: 2 }) } },
-    { provide: StoredImageService, useValue: { protectedUrl: () => null } }
+    { provide: StoredImageService, useValue: { protectedUrl: () => null } },
+    { provide: PhotoCropService, useValue: crop }
   ] }).compileComponents();
   fixture = TestBed.createComponent(MachineFormComponent);
   form = fixture.componentInstance;
@@ -31,22 +36,44 @@ beforeEach(async () => {
 });
 afterEach(() => { fixture.destroy(); });
 function select(file: File) {
-  form.onFileSelect({ target: { files: [file], value: 'photo' } } as unknown as Event);
+  return form.onFileSelect({ target: { files: [file], value: 'photo' } } as unknown as Event);
 }
+const sized = (file: File, size: number) => Object.defineProperty(file, 'size', { value: size });
 
-test('unsupported and oversized images never upload or replace the saved photo', () => {
-  select(new File(['<svg/>'], 'machine.svg', { type: 'image/svg+xml' }));
-  expect(form.uploadError).toContain('JPG, PNG or WebP');
-  select(new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'machine.png', { type: 'image/png' }));
+test('unsupported and oversized images never reach the framing, upload or replace the saved photo', async () => {
+  await select(new File(['<svg/>'], 'machine.svg', { type: 'image/svg+xml' }));
+  expect(form.uploadError).toBe('Choose a JPG, PNG or WebP picture.');
+  await select(sized(new File(['x'], 'machine.png', { type: 'image/png' }), 30 * 1024 * 1024 + 1));
+  expect(form.uploadError).toContain('Choose a picture up to 30 MB.');
+  expect(crop.open).not.toHaveBeenCalled();
   expect(service.uploadImage).not.toHaveBeenCalled();
   expect(form.form.value.image_url).toBe(existing);
   expect(form.previewUrl).toBe(existing);
 });
 
-test('upload sends machine plant and blocks machine saving until the image is safely stored', () => {
+/* 3 Dec 2026: a phone photo of up to 30 MB is framed and made small before it is uploaded */
+test('a 12 MB phone photo is framed first; the framed photo is what is uploaded and shown', async () => {
+  const photo = sized(new File(['jpeg'], 'IMG_2041.jpg', { type: 'image/jpeg' }), 12 * 1024 * 1024);
+  await select(photo);
+  expect(crop.open).toHaveBeenCalledWith(photo, 'machine');
+  expect(service.uploadImage).toHaveBeenCalledWith(framed, 2);
+  expect(URL.createObjectURL).toHaveBeenCalledWith(framed);
+  upload.next({ fileUrl: '/api/files/companies/4/images/machines/80e8bcb4-c6f7-4f2e-a3aa-3d0a4f4a4cc1.webp' }); upload.complete();
+  expect(form.photoNote).toBe('1600 × 1200 px · 4 bytes (your file: 12.0 MB)');
+});
+
+test('Cancel in the framing keeps the saved photo and uploads nothing', async () => {
+  crop.open.mockResolvedValueOnce(null);
+  await select(new File(['image'], 'machine.jpg', { type: 'image/jpeg' }));
+  expect(service.uploadImage).not.toHaveBeenCalled();
+  expect(form.previewUrl).toBe(existing);
+  expect(form.uploading).toBe(false);
+});
+
+test('upload sends machine plant and blocks machine saving until the image is safely stored', async () => {
   const photo = new File(['image'], 'machine.webp', { type: 'image/webp' });
-  select(photo);
-  expect(service.uploadImage).toHaveBeenCalledWith(photo, 2);
+  await select(photo);
+  expect(service.uploadImage).toHaveBeenCalledWith(framed, 2);
   expect(form.previewUrl).toBe('blob:preview');
   form.save(); expect(service.update).not.toHaveBeenCalled();
   const reference = '/api/files/companies/4/images/machines/80e8bcb4-c6f7-4f2e-a3aa-3d0a4f4a4cc1.webp';
@@ -58,8 +85,8 @@ test('upload sends machine plant and blocks machine saving until the image is sa
   form.save(); expect(service.update).toHaveBeenCalledWith(9, expect.objectContaining({ image_url: reference }));
 });
 
-test('an upload error restores the actual saved image and allows retry', () => {
-  select(new File(['image'], 'machine.jpg', { type: 'image/jpeg' }));
+test('an upload error restores the actual saved image and allows retry', async () => {
+  await select(new File(['image'], 'machine.jpg', { type: 'image/jpeg' }));
   upload.error({ error: { message: 'Storage unavailable' } });
   expect(form.previewUrl).toBe(existing);
   expect(form.form.value.image_url).toBe(existing);
@@ -68,15 +95,16 @@ test('an upload error restores the actual saved image and allows retry', () => {
   expect(revoked).toHaveBeenCalledWith('blob:preview');
 });
 
-test('a company-wide user chooses a plant before the backend gets a photo', () => {
+test('a company-wide user chooses a plant before the backend gets a photo', async () => {
   form.form.patchValue({ plant_id: null });
-  select(new File(['image'], 'machine.jpg', { type: 'image/jpeg' }));
+  await select(new File(['image'], 'machine.jpg', { type: 'image/jpeg' }));
+  expect(crop.open).not.toHaveBeenCalled();                              // said before any framing
   expect(service.uploadImage).not.toHaveBeenCalled();
   expect(form.uploadError).toContain('Choose the machine plant');
 });
 
-test('a selected plant changed during upload cannot attach the first plant photo', () => {
-  select(new File(['image'], 'machine.jpg', { type: 'image/jpeg' }));
+test('a selected plant changed during upload cannot attach the first plant photo', async () => {
+  await select(new File(['image'], 'machine.jpg', { type: 'image/jpeg' }));
   form.form.patchValue({ plant_id: 8 });
   upload.next({ fileUrl: '/api/files/companies/4/images/machines/80e8bcb4-c6f7-4f2e-a3aa-3d0a4f4a4cc1.jpg' });
   expect(form.form.value.image_url).toBe(existing);
@@ -85,8 +113,8 @@ test('a selected plant changed during upload cannot attach the first plant photo
   expect(form.uploading).toBe(false);
 });
 
-test('moving a new photo to another plant resets that photo with an actionable retry message', () => {
-  select(new File(['image'], 'machine.jpg', { type: 'image/jpeg' }));
+test('moving a new photo to another plant resets that photo with an actionable retry message', async () => {
+  await select(new File(['image'], 'machine.jpg', { type: 'image/jpeg' }));
   upload.next({ fileUrl: '/api/files/companies/4/images/machines/80e8bcb4-c6f7-4f2e-a3aa-3d0a4f4a4cc1.jpg' });
   form.form.patchValue({ plant_id: 8 }); form.onPlantChange();
   expect(form.form.value.image_url).toBe(existing);
@@ -108,8 +136,8 @@ test('the corner icon removes the photo; it goes on Save, and the machine then h
   expect(service.update).toHaveBeenLastCalledWith(9, expect.objectContaining({ image_url: '' }));   // stored as no photo
 });
 
-test('a photo cannot be removed while one is uploading', () => {
-  select(new File(['image'], 'machine.jpg', { type: 'image/jpeg' }));
+test('a photo cannot be removed while one is uploading', async () => {
+  await select(new File(['image'], 'machine.jpg', { type: 'image/jpeg' }));
   expect(form.uploading).toBe(true);                                     // the icon is hidden while uploading
   form.removeImage();
   expect(form.form.value.image_url).toBe(existing);

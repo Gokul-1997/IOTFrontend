@@ -1,4 +1,4 @@
-import { Component, Input, Output, EventEmitter, OnInit, ChangeDetectorRef } from '@angular/core';
+import { Component, Input, Output, EventEmitter, OnInit, ChangeDetectorRef, DestroyRef, inject } from '@angular/core';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators, AbstractControl, ValidationErrors } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { forkJoin } from 'rxjs';
@@ -8,7 +8,9 @@ import { DialogFormBase } from '../../shared/dialog-form.base';
 import { ToastService } from '../../core/services/toast.service';
 import { MatIconModule } from '@angular/material/icon';
 import { NO_PERSON, StoredImageDirective } from '../../shared/stored-image.directive';
-import { PictureService, pictureProblem } from '../../core/services/picture.service';
+import { PictureService } from '../../core/services/picture.service';
+import { PhotoCropService, croppedNote } from '../../shared/photo-crop/photo-crop.service';
+import { photoInputProblem } from '../../shared/photo-crop/photo-crop.specs';
 import { initialsOf } from '../../shared/initials';
 
 function optionalBirthDate(control: AbstractControl): ValidationErrors | null {
@@ -53,7 +55,11 @@ export class OperatorFormComponent extends DialogFormBase implements OnInit {
      the software"): uploaded at once, saved on the operator with Save. */
   uploading = false;
   photoError = '';
+  /** what was uploaded, after it was framed and made small: "800 × 800 px · 61 KB (your file: 4.2 MB)" */
+  photoNote = '';
   readonly noPerson = NO_PERSON;
+  private readonly crop = inject(PhotoCropService);
+  private gone = false;
   readonly today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
 
   constructor(
@@ -62,7 +68,10 @@ export class OperatorFormComponent extends DialogFormBase implements OnInit {
     private toast: ToastService,
     private cdr: ChangeDetectorRef,
     private pictures: PictureService
-  ) { super(); }
+  ) {
+    super();
+    inject(DestroyRef).onDestroy(() => { this.gone = true; });
+  }
 
   dismiss() { this.close.emit(); }
 
@@ -113,20 +122,30 @@ export class OperatorFormComponent extends DialogFormBase implements OnInit {
   /** The name's initials, in the photo's place until there is one. */
   get initials(): string { return initialsOf(this.form?.get('operator_name')?.value); }
 
-  onPhotoSelect(event: Event): void {
+  /**
+   * A photo is chosen, then framed in the circle and made small (PhotoCropService,
+   * 3 Dec 2026: "crop like WhatsApp; compress a high-resolution photo"), then
+   * uploaded at once; it is saved on the operator with Save. Cancel in the
+   * framing leaves the photo as it was.
+   */
+  async onPhotoSelect(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = '';                                   // the same file can be chosen again
     if (!file || this.uploading || this.saving) return;
-    this.photoError = pictureProblem(file);
+    this.photoError = photoInputProblem(file);
     if (this.photoError) { this.cdr.markForCheck(); return; }
+    const photo = await this.crop.open(file, 'operator');
+    if (!photo || this.gone) return;
     this.uploading = true;
+    this.photoNote = '';
     this.cdr.markForCheck();
-    this.pictures.upload('operators', file).subscribe({
+    this.pictures.upload('operators', photo.file).subscribe({
       next: res => {
         this.uploading = false;
         this.form.patchValue({ photo_url: res.fileUrl });
         this.form.get('photo_url')?.markAsDirty();
+        this.photoNote = croppedNote(photo);
         this.cdr.markForCheck();
       },
       error: (err: any) => {
@@ -140,6 +159,7 @@ export class OperatorFormComponent extends DialogFormBase implements OnInit {
   removePhoto(): void {
     if (this.uploading || this.saving) return;
     this.photoError = '';
+    this.photoNote = '';
     this.form.patchValue({ photo_url: '' });
     this.form.get('photo_url')?.markAsDirty();
   }

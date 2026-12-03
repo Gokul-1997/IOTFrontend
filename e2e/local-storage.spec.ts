@@ -53,11 +53,13 @@ test('machine photo uploads locally, remains private, previews correctly and pre
   await dialog.locator('#mfSerial').fill('PHOTO-CNC');
   await dialog.locator('#mfLine').selectOption({ label: 'Line 3' });
   await dialog.locator('input[type=file]').setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: png });
+  // framed (4 : 3) and made small first; what is uploaded is checked in e2e/photo-crop.spec.ts
+  await page.getByRole('dialog', { name: 'Adjust the machine photo' }).getByRole('button', { name: 'Use photo' }).click();
   await expect.poll(() => uploaded).toBe(true);
   await expect(dialog.getByRole('button', { name: 'Uploading…' })).toBeDisabled();
   expect(machineWrites).toHaveLength(0);
   expect(multipart).toContain('name="plant_id"');
-  expect(multipart).toContain('name="file"; filename="photo.png"');
+  expect(multipart).toContain('name="file"; filename="machine-photo.webp"');
   pending.release();
   await expect(dialog.getByRole('button', { name: 'Create Machine', exact: true })).toBeEnabled();
   const preview = dialog.locator('img');

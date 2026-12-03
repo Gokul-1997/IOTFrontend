@@ -115,7 +115,7 @@
     </span>
     <div class="prof-picture-body">
       <h2 id="profPictureTitle">Company picture</h2>
-      <p id="profPictureHint">Shown in the top bar for everyone in {{ profile.company_name || 'your company' }}. JPG, PNG or WebP, up to 5 MB.</p>
+      <p id="profPictureHint">Shown in the top bar for everyone in {{ profile.company_name || 'your company' }}. JPG, PNG or WebP; you frame it next, and it is saved small.</p>
       <div class="flex flex-wrap gap-2 mt-1">
         <label class="ui-btn ui-btn-ghost ui-btn-xs prof-pick" [class.is-disabled]="savingPicture">
           <input type="file" accept="image/jpeg,image/png,image/webp" (change)="onPictureSelect($event)"
@@ -125,6 +125,7 @@
         </label>
         <button *ngIf="companyLogo && !savingPicture" type="button" class="ui-btn ui-btn-ghost ui-btn-xs" (click)="removePicture()">Remove</button>
       </div>
+      <p *ngIf="pictureNote && !pictureError" class="ui-hint" role="status">Saved: {{ pictureNote }}.</p>
       <p *ngIf="pictureError" class="ui-error" role="alert">{{ pictureError }}</p>
     </div>
   </div>

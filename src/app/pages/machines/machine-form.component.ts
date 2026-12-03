@@ -28,6 +28,8 @@ import {
 import { MachinesService } from './machines.service';
 import { CONTROLLER_TYPES } from './controller-types';
 import { ToastService } from '../../core/services/toast.service';
+import { PhotoCropService, croppedNote } from '../../shared/photo-crop/photo-crop.service';
+import { photoInputProblem } from '../../shared/photo-crop/photo-crop.specs';
 
 /** Axis travel and spindle speed are stored as whole numbers. Empty is fine:
  *  a 3-axis machine has no 4th axis. */
@@ -79,7 +81,11 @@ export class MachineFormComponent implements OnInit, AfterViewInit {
 
   uploading = false;
   uploadError = '';
+  /** what was uploaded, after it was framed and made small: "1600 × 1200 px · 184 KB (your file: 6.2 MB)" */
+  photoNote = '';
   previewUrl: string | null = null;
+  private readonly crop = inject(PhotoCropService);
+  private gone = false;
   lines: any[] = [];
   filteredLines: any[] = [];
   plants: any[] = [];
@@ -111,7 +117,7 @@ export class MachineFormComponent implements OnInit, AfterViewInit {
   ) {}
 
   ngOnInit() {
-    this.destroyRef.onDestroy(() => { if (this.objectUrl) URL.revokeObjectURL(this.objectUrl); });
+    this.destroyRef.onDestroy(() => { this.gone = true; if (this.objectUrl) URL.revokeObjectURL(this.objectUrl); });
 
     this.form = this.fb.group({
       machine_serial_no: ['', Validators.required],
@@ -243,27 +249,35 @@ export class MachineFormComponent implements OnInit, AfterViewInit {
   // IMAGE UPLOAD
   ////////////////////////////////////////////
 
-  onFileSelect(event: Event) {
+  /**
+   * A photo is chosen, then framed (4 : 3) and made small in PhotoCropService
+   * (3 Dec 2026, the user: "crop like WhatsApp; compress a high-resolution
+   * photo so pages load fast"), then uploaded at once. The form shows the
+   * framed photo while it uploads; Cancel in the framing keeps the old one.
+   */
+  async onFileSelect(event: Event) {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = '';
     if (!file || this.uploading || this.saving) return;
-    this.uploadError = '';
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024 || !file.size) {
-      this.uploadError = 'Choose a JPG, PNG or WebP image up to 5 MB.';
-      return;
-    }
+    this.uploadError = photoInputProblem(file);
+    if (this.uploadError) { this.cdr.markForCheck(); return; }
     const plantId = Number(this.form.value.plant_id);
     if (!Number.isSafeInteger(plantId) || plantId <= 0) {
       this.uploadError = 'Choose the machine plant before uploading a photo.';
+      this.cdr.markForCheck();
       return;
     }
+    const photo = await this.crop.open(file, 'machine');
+    if (!photo || this.gone) return;
     const previousImage = this.form.get('image_url')?.value || null;
     this.releasePreview();
-    this.previewUrl = this.objectUrl = URL.createObjectURL(file);
+    this.previewUrl = this.objectUrl = URL.createObjectURL(photo.file);
     this.uploading = true;
+    this.photoNote = '';
+    this.cdr.markForCheck();
 
-    this.service.uploadImage(file, plantId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.service.uploadImage(photo.file, plantId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res: any) => {
         if (Number(this.form.value.plant_id) !== plantId) {
           this.releasePreview();
@@ -279,6 +293,7 @@ export class MachineFormComponent implements OnInit, AfterViewInit {
         this.releasePreview();
         this.previewUrl = res.fileUrl;
         this.uploading = false;
+        this.photoNote = croppedNote(photo);
         this.cdr.markForCheck();
       },
       error: err => {
@@ -302,6 +317,7 @@ export class MachineFormComponent implements OnInit, AfterViewInit {
     this.releasePreview();
     this.previewUrl = null;
     this.uploadError = '';
+    this.photoNote = '';
     this.uploadedPlantId = null;
     this.form.patchValue({ image_url: '' });
     this.form.get('image_url')?.markAsDirty();

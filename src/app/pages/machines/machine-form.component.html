@@ -72,7 +72,9 @@
               </button>
               </div>
               <p id="mfImageHint" class="ui-hint">
-                {{ uploading ? 'Uploading…' : (form.value.plant_id ? 'JPG, PNG or WebP, up to 5 MB. Optional.' : 'Choose a plant, then add a photo.') }}
+                {{ uploading ? 'Uploading…'
+                   : photoNote ? 'Ready: ' + photoNote + '. Save to keep it.'
+                   : (form.value.plant_id ? 'JPG, PNG or WebP. Optional. You frame it next; it is saved small.' : 'Choose a plant, then add a photo.') }}
               </p>
               <p *ngIf="uploadError" class="ui-error" role="alert">{{ uploadError }}</p>
               

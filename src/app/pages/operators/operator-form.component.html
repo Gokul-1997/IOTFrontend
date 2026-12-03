@@ -22,7 +22,7 @@
         <section class="ui-section" aria-labelledby="opSecWho">
           <h3 id="opSecWho" class="ui-section-title">Operator details</h3>
 
-          <!-- the operator's photo: chosen, uploaded at once, saved on the operator with Save -->
+          <!-- the operator's photo: chosen, framed in the circle and made small, uploaded at once, saved on the operator with Save -->
           <div class="op-photo mt-4">
             <span class="op-photo-frame" aria-hidden="true">
               <img *ngIf="photo; else noPhoto" [appStoredImage]="photo" [imageFallback]="noPerson" alt="" />
@@ -42,7 +42,9 @@
                   Remove
                 </button>
               </div>
-              <p id="opPhotoHint" class="ui-hint">JPG, PNG or WebP, up to 5 MB.</p>
+              <p id="opPhotoHint" class="ui-hint">
+                {{ photoNote ? 'Ready: ' + photoNote + '. Save to keep it.' : 'JPG, PNG or WebP. You frame it next; it is saved small.' }}
+              </p>
               <p *ngIf="photoError" class="ui-error" role="alert">{{ photoError }}</p>
             </div>
           </div>

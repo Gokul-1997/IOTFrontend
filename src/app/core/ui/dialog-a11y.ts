@@ -90,7 +90,9 @@ export function startDialogA11y(doc: Document = document): () => void {
     if ((e.target as Element | null)?.closest?.(OWN_KEYS)) return;
     if (e.key === 'Escape') {
       const c = closeControlOf(top);
-      if (c) { e.preventDefault(); c.click(); }
+      // the top dialog alone: a form under it (a photo being adjusted, a confirmation)
+      // stays open, though its component listens for Escape on the document too
+      if (c) { e.preventDefault(); e.stopPropagation(); c.click(); }
       return;
     }
     if (e.key !== 'Tab') return;
