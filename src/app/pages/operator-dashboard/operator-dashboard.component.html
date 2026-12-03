@@ -276,7 +276,15 @@
             <td class="num">{{ (data.operators.page - 1) * data.operators.limit + i + 1 }}</td>
             <td class="num">{{ r.operator_code }}</td>
             <td class="strong">
-              {{ r.operator_name }}
+              <!-- the operator's photo, or initials, beside the name (4 Dec 2026) -->
+              <span class="inline-flex items-center gap-2 align-middle">
+                <img *ngIf="r.photo_url; else perfInitials" [appStoredImage]="r.photo_url" [imageFallback]="noPerson" alt=""
+                     class="h-7 w-7 rounded-full object-cover shrink-0" />
+                <ng-template #perfInitials>
+                  <span aria-hidden="true" class="h-7 w-7 rounded-full shrink-0 inline-grid place-items-center text-[10px] font-bold bg-slate-200 text-slate-700 dark:bg-[#2e3c62] dark:text-slate-100">{{ initialsOf(r.operator_name) }}</span>
+                </ng-template>
+                <span>{{ r.operator_name }}</span>
+              </span>
               <!-- the shared-machine caveat, stated on the row it applies to -->
               <span *ngIf="r.shared_machines > 0" class="mexa-rank-sub">{{ r.shared_machines }} machine(s) shared</span>
             </td>

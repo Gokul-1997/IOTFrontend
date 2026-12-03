@@ -151,11 +151,14 @@
             </div>
           </div>
 
-          <img
-            src="/images/user/owner.png"
-            alt=""
-            class="h-12 w-12 rounded-full shrink-0"
-          >
+          <!-- the operator's photo (4 Dec 2026: a stock picture stood here); initials when there is none -->
+          <img *ngIf="operator?.photo_url || !isPerson(operator?.operator_name); else operatorInitials"
+               [appStoredImage]="operator?.photo_url || noPerson" [imageFallback]="noPerson" alt=""
+               class="h-12 w-12 rounded-full shrink-0 object-cover live-operator-photo">
+          <ng-template #operatorInitials>
+            <span aria-hidden="true"
+                  class="h-12 w-12 rounded-full shrink-0 inline-grid place-items-center text-sm font-bold bg-slate-200 text-slate-700 dark:bg-[#2e3c62] dark:text-slate-100">{{ initialsOf(operator?.operator_name) }}</span>
+          </ng-template>
         </div>
       </div>
     </div>

@@ -1,4 +1,5 @@
-import { StoredImageDirective } from '../../shared/stored-image.directive';
+import { NO_PERSON, StoredImageDirective } from '../../shared/stored-image.directive';
+import { initialsOf, isPerson } from '../../shared/initials';
 import {
   Component,
   OnInit,
@@ -55,6 +56,10 @@ const AUTO_PAGE_MS          = 10_000;
 export class DashboardComponent implements OnInit, OnDestroy {
 
   title = 'Industrial Machine Monitoring Dashboard';
+  /* the operator's photo on each card, or initials (4 Dec 2026) */
+  readonly noPerson = NO_PERSON;
+  readonly initialsOf = initialsOf;
+  readonly isPerson = isPerson;
 duration = 8;
 
   /* ── public state ── */

@@ -117,3 +117,69 @@ test.describe('the company picture', () => {
     await expect(page.getByRole('region', { name: 'Company picture' })).toHaveCount(0);
   });
 });
+
+/* 4 Dec 2026, the user: "operator photo added but the dashboard shows the name, not the photo". */
+test.describe('operator photos on the dashboards', () => {
+  const card = (m: object) => ({ status: 'IDLE', alarm: false, run_minutes: 60, idle_minutes: 120, run_time: '01:00:00', idle_time: '02:00:00',
+    produced_qty: 0, achieved_qty: 0, target_qty: 60, utilization: 0, part_name: null, part_number: null, ...m });
+
+  test('the Live Dashboard card: the photo beside the name, initials when there is none, nothing without an operator', async ({ page }) => {
+    await seedAuth(page, { roles: ['COMPANY_ADMIN'] });
+    const sent = await api(page);
+    await page.route(/\/api\/dashboard(\?.*)?$/, (r: any) => r.fulfill(json({ status: 'success',
+      shift: { shift_code: 'S1', shiftElapsedMinutes: 60, plannedMinutes: 480 }, summary: { total: 3, running: 0, idle: 3 },
+      pagination: { page: 1, per_page: 8, total: 3, total_pages: 1 },
+      machines: [card({ machine_id: 1, machine_serial_no: 'VMC-1', operator_name: 'Saran', operator_photo_url: PHOTO }),
+                 card({ machine_id: 2, machine_serial_no: 'VMC-2', operator_name: 'Mano ramadass', operator_photo_url: null }),
+                 card({ machine_id: 3, machine_serial_no: 'VMC-3', operator_name: '--', operator_photo_url: null })] })));
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/dashboard');
+
+    const panel = (name: string) => page.locator('b', { hasText: name }).locator('xpath=..');
+    await expect(panel('Saran').locator('img')).toHaveAttribute('src', /^blob:/);
+    expect(sent['files']).toContain(PHOTO);
+    await expect(panel('Mano ramadass')).toContainText('MR');
+    await expect(panel('Mano ramadass').locator('img')).toHaveCount(0);
+    await expect(page.locator('b', { hasText: /^\s*--\s*$/ }).first().locator('xpath=..').locator('img, span')).toHaveCount(0);
+  });
+
+  test('the machine’s own page: the operator’s photo where a stock picture was; initials when there is none', async ({ page }) => {
+    await seedAuth(page, { roles: ['COMPANY_ADMIN'] });
+    await api(page);
+    const live = (id: number, operator: object) => (r: any) => r.fulfill(json({ status: 'success', data: {
+      machine: { id, machine_serial_no: `VMC-${id}`, image: null }, operator, job: { part_name: '--', target_qty: 0 }, oee: {},
+      shift: { shift_code: 'S1' }, quality: {}, power: {}, production: { run_time: '01:00:00', idle_time: '02:00:00' },
+      live: { machine_status: 'IDLE', mode: 'MEM', spindle_load: 0, feed_rate: 0, parts_count: 0, alarm: false, active_alarms: [] } } }));
+    await page.route(/\/api\/dashboard\/live\/30(\?.*)?$/, live(30, { operator_name: 'Saran', employee_id: '2106', photo_url: PHOTO }));
+    await page.route(/\/api\/dashboard\/live\/31(\?.*)?$/, live(31, { operator_name: 'Mano ramadass', employee_id: '2086', photo_url: null }));
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/dashboard/live/30');
+    await expect(page.locator('img.live-operator-photo')).toHaveAttribute('src', /^blob:/);
+    expect(await page.locator('img[src*="owner.png"]').count()).toBe(0);
+
+    const asked: string[] = [];
+    page.on('request', (q: any) => { if (/\/api\/dashboard\/live\/31/.test(q.url())) asked.push(q.url()); });
+    await page.goto('/dashboard/live/31');
+    await expect(page.getByText('Mano ramadass')).toBeVisible();
+    await expect(page.getByText('MR', { exact: true })).toBeVisible();
+    expect(asked.length).toBeGreaterThan(0);
+  });
+
+  test('Operator Performance: the photo beside each name', async ({ page }) => {
+    await seedAuth(page, { roles: ['COMPANY_ADMIN'] });
+    await api(page);
+    const row = (o: object) => ({ operator_id: 1, operator_code: '2106', operator_name: 'Saran', photo_url: PHOTO, shift_name: 'DAY',
+      machine_names: 'VMC-1', score: 80, run_seconds: 3600, estimated_production: 10, downtime_seconds: 0, utilization_pct: 90,
+      produced: 10, good: 10, rejected: 0, quality_rate_pct: 100, alarm_count: 0, oee_pct: 75, band: 'GOOD', ...o });
+    await page.route('**/api/dashboard/operators?*', (r: any) => r.fulfill(json({ status: 'success', data: {
+      kpis: { estimated_production: 10, missing_cycle_machines: 0 }, top: [], bottom: [], operator_list: [],
+      operators: { data: [row({}), row({ operator_id: 2, operator_code: '2099', operator_name: 'Sakthivel', photo_url: null })],
+                   total: 2, page: 1, limit: 10, totalPages: 1 } } })));
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/operator-performance?view=details');
+    const rowOf = (name: string) => page.getByRole('row', { name: new RegExp(name) });
+    await expect(rowOf('Saran').locator('img')).toHaveAttribute('src', /^blob:/);
+    await expect(rowOf('Sakthivel')).toContainText('S');
+    await expect(rowOf('Sakthivel').locator('img')).toHaveCount(0);
+  });
+});

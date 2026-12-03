@@ -1,4 +1,6 @@
 import { Component, OnInit, OnDestroy, ChangeDetectorRef } from '@angular/core';
+import { NO_PERSON, StoredImageDirective } from '../../shared/stored-image.directive';
+import { initialsOf } from '../../shared/initials';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
@@ -54,10 +56,14 @@ type Tab = Exclude<Board, 'oee'>;
 @Component({
   selector: 'app-operator-dashboard',
   standalone: true,
-  imports: [DashViewTabsComponent, MexaPagerComponent, MetricHelpComponent, UiTabsDirective, AutoApplyDirective, FilterPanelDirective, ReportDateDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent, SearchSelectDirective, ...MEXA_TABLE],
+  imports: [DashViewTabsComponent, MexaPagerComponent, MetricHelpComponent, UiTabsDirective, AutoApplyDirective, FilterPanelDirective, ReportDateDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent, SearchSelectDirective, StoredImageDirective, ...MEXA_TABLE],
   templateUrl: './operator-dashboard.component.html'
 })
 export class OperatorDashboardComponent implements OnInit, OnDestroy, DashViewHooks {
+
+  /* the operator's photo beside each name, or initials (4 Dec 2026) */
+  readonly noPerson = NO_PERSON;
+  readonly initialsOf = initialsOf;
 
   /* ── Charts | Operator Performance Details ──
      The page's tabs (not to be confused with `tab` below: the ranking

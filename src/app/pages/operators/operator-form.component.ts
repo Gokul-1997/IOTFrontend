@@ -9,6 +9,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { MatIconModule } from '@angular/material/icon';
 import { NO_PERSON, StoredImageDirective } from '../../shared/stored-image.directive';
 import { PictureService, pictureProblem } from '../../core/services/picture.service';
+import { initialsOf } from '../../shared/initials';
 
 function optionalBirthDate(control: AbstractControl): ValidationErrors | null {
   if (!control.value) return null;
@@ -110,10 +111,7 @@ export class OperatorFormComponent extends DialogFormBase implements OnInit {
   get photo(): string { return this.form?.get('photo_url')?.value || ''; }
 
   /** The name's initials, in the photo's place until there is one. */
-  get initials(): string {
-    const name = String(this.form?.get('operator_name')?.value || '').trim();
-    return name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
-  }
+  get initials(): string { return initialsOf(this.form?.get('operator_name')?.value); }
 
   onPhotoSelect(event: Event): void {
     const input = event.target as HTMLInputElement;

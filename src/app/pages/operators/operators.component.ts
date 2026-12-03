@@ -20,6 +20,7 @@ import { OperatorFormComponent } from './operator-form.component';
 import { ToastService } from '../../core/services/toast.service';
 import { AuthService } from '../../core/services/auth.service';
 import { NO_PERSON, StoredImageDirective } from '../../shared/stored-image.directive';
+import { initialsOf } from '../../shared/initials';
 
 @Component({
   standalone: true,
@@ -40,9 +41,7 @@ export class OperatorsComponent implements OnInit, OnDestroy {
   displayedColumns = ['index', 'operator_code', 'operator_name', 'shift', 'current_machine', 'machines', 'actions'];
   readonly noPerson = NO_PERSON;
   /** "Saran Kumar" → "SK": in the photo's place for an operator with none. */
-  initials(name: string): string {
-    return String(name || '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
-  }
+  readonly initials = initialsOf;
   /** The Current machine filter's choices: every machine of the company, then "Not assigned". */
   machineChoices: ColumnOption[] = [];
 

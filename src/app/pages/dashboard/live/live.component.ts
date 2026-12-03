@@ -1,4 +1,5 @@
-import { StoredImageDirective } from '../../../shared/stored-image.directive';
+import { NO_PERSON, StoredImageDirective } from '../../../shared/stored-image.directive';
+import { initialsOf, isPerson } from '../../../shared/initials';
 import {
   Component,
   OnInit,
@@ -58,6 +59,10 @@ export class LiveComponent implements OnInit, OnDestroy {
   /* ── API-owned state ── */
   machine:    any = {};
   operator:   any = {};
+  /* the operator's photo, or initials (4 Dec 2026) */
+  readonly noPerson = NO_PERSON;
+  readonly initialsOf = initialsOf;
+  readonly isPerson = isPerson;
   job:        any = {};
   oee:        any = {};
   shift:      any = {};

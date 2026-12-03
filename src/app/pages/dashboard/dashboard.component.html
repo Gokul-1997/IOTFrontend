@@ -197,7 +197,14 @@
           <div class="min-w-0">
             <span class="text-gray-700 dark:text-[#939393] ">Operator</span><br>
             
-            <div class="flex min-w-0 items-center">
+            <!-- the operator's photo, or initials, beside the name (4 Dec 2026) -->
+            <div class="flex min-w-0 items-center gap-1.5">
+  <img *ngIf="m.operator_photo_url; else opInitials" [appStoredImage]="m.operator_photo_url" [imageFallback]="noPerson" alt=""
+       class="h-7 w-7 rounded-full object-cover shrink-0 border border-white/50" />
+  <ng-template #opInitials>
+    <span *ngIf="isPerson(m.operator_name)" aria-hidden="true"
+          class="h-7 w-7 rounded-full shrink-0 inline-grid place-items-center text-[10px] font-bold bg-slate-200 text-slate-700 dark:bg-[#2e3c62] dark:text-slate-100">{{ initialsOf(m.operator_name) }}</span>
+  </ng-template>
   <b
     class="min-w-0 max-w-[150px] truncate"
     [title]="m.operator_name || '--'"
