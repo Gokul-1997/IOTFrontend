@@ -254,13 +254,13 @@ nav{
   zoom: 1.2;
 }
 .mexa-kpi{
-  zoom: 1.2;
+  // zoom: 1.2;
 }
 .mexa-card{
-  zoom:1.2;
+  // zoom:1.2;
 }
 .mexa-note{
-  zoom:1.2;
+  // zoom:1.2;
 }
 .mexa-card-head{
   flex-direction: column;
@@ -299,6 +299,10 @@ nav{
 //   .mobile-gauge {
 //     max-width: 70%!important;
 //   }
+
+.prof-dl {
+    grid-template-columns: 1fr!important;
+}
 }
 
 

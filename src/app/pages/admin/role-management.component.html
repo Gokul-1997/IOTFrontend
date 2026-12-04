@@ -192,7 +192,7 @@
     <!-- Scrollable body -->
     <div *ngIf="permissionModules.length > 0" class="ui-dialog-body">
 
-  <div *ngFor="let group of permissionGroups" class="mb-6">
+  <div *ngFor="let group of permissionGroups" class="mb-6 overflow-hidden">
 
 
 <!-- Group Header -->
@@ -228,7 +228,7 @@
 <!-- Permission Table -->
 <div
   class="border-x border-b border-gray-200 dark:border-gray-700
-         rounded-b-lg overflow-hidden">
+         rounded-b-lg overflow-hidden overflow-x-auto">
 
   <!-- Table Header -->
   <div

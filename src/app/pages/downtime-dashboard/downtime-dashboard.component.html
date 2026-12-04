@@ -217,7 +217,7 @@
 
     <section class="mexa-card">
       <h2 class="mexa-card-title">Downtime by Shift</h2>
-      <div class="mexa-donutrow" *ngIf="shiftDonutSeries.length; else noShift">
+      <div class="mexa-donutrow shift-donut-chart" *ngIf="shiftDonutSeries.length; else noShift">
         <apx-chart
           [series]="shiftDonutSeries" [chart]="shiftDonut.chart" [labels]="shiftDonut.labels"
           [colors]="shiftDonut.colors" [dataLabels]="shiftDonut.dataLabels"
@@ -268,7 +268,7 @@
 
     <section class="mexa-card">
       <h2 class="mexa-card-title">Machine Status Summary</h2>
-      <div class="mexa-donutrow" *ngIf="statusTotal > 0; else noStatus">
+      <div class="mexa-donutrow shift-donut-chart" *ngIf="statusTotal > 0; else noStatus">
         <apx-chart class="mt-4"
           [series]="statusSeries" [chart]="statusDonut.chart" [labels]="statusDonut.labels"
           [colors]="statusDonut.colors" [dataLabels]="statusDonut.dataLabels"
