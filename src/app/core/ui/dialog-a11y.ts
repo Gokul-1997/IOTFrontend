@@ -84,6 +84,9 @@ export function startDialogA11y(doc: Document = document): () => void {
   };
 
   const onKey = (e: KeyboardEvent) => {
+    // a dialog opened within this frame is not on the list yet (the observer waits for the
+    // next frame): catch up first, so Escape closes the dialog on top, not the one under it
+    if (e.key === 'Escape' || e.key === 'Tab') sweep();
     const top = open[open.length - 1]?.el;
     if (!top || !top.isConnected) return;
     // a list open over the dialog handles its own Escape and Tab

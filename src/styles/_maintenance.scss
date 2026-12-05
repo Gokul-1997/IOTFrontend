@@ -135,3 +135,13 @@ app-maintenance-dashboard {
     .mt-fan-reading { font-size: .85rem; }
   }
 }
+
+/* The Machine Health Score's breakdown dialog (machine-health-card, 5 Dec 2026). It is drawn on
+   <body>, outside the page, so its rules are here; tokens only, so dark mode follows. */
+.mhb-filter { margin-bottom: .6rem; max-width: 100%; overflow-x: auto; }
+.mhb-none { margin: .75rem 0; color: var(--mexa-ink-3); font-size: .85rem; }
+.mhb-basis { margin-top: .9rem; padding: .7rem .8rem; border-radius: .7rem; background: var(--mexa-row-alt); font-size: .76rem; line-height: 1.55; color: var(--mexa-ink-2); }
+.mhb-basis h3 { margin: 0 0 .25rem; font-size: .78rem; font-weight: 700; color: var(--mexa-ink); }
+.mhb-basis p { margin: 0; }
+.mhb-basis p + p { margin-top: .3rem; }
+

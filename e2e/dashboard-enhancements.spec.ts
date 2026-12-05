@@ -50,7 +50,7 @@ test('maintenance shows the machine condition score and no cycle chart on deskto
   await page.goto('/maintenance-dashboard');
   const card = page.locator('section[aria-labelledby="mtHealth"]');
   await expect(card).toContainText('75');
-  await expect(card).toContainText('Good: 70');
+  await expect(card.getByRole('button', { name: 'What is Machine Health Score?' })).toBeVisible();   // Good 70–100 % is behind the (i)
   await expect(page.getByRole('heading', { name: /Cycle Time/ })).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(card).toBeVisible();

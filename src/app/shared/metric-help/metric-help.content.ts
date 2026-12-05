@@ -385,6 +385,19 @@ export function metricHelp(topic: string, basis: HelpBasis = 'period'): MetricHe
         example: 'A cut at 1,200 mm/min moves the tool 1.2 metres in a minute.',
         why: 'The controller does not send the programmed feed or the feed override %, so the screen cannot say whether the operator slowed the feed down.'
       };
+    /* Keep in step with Backend/src/dashboard/condition-health.js */
+    case 'machine_health':
+      return {
+        title: 'Machine Health Score',
+        what: 'One number for the machine\'s condition at its latest reading, from the checks its controller reports: spindle and servo loads and temperatures, encoder temperatures, insulation resistance, fans and batteries. It describes the condition now; it does not predict a breakdown.',
+        formula: [
+          'Each check: Healthy 100 · Normal 50 · Critical 0',
+          'Score = the average of the checks reported',
+          'Any Critical check keeps the score below 70; an active machine alarm makes it 0'
+        ],
+        example: '14 checks Healthy and 1 Normal: (14 × 100 + 50) ÷ 15 = 97 %.',
+        why: 'Good is 70–100 %, Bad is below 70 %. A check the machine does not report is left out, never counted as healthy. "View all checks" shows which ones pull the score down.'
+      };
     default:
       return { title: topic, what: '' };
   }
