@@ -1634,6 +1634,7 @@ html.dark [class~="bg-blue-600"][class~="text-white"] { color: #fff; }
 
 .mp-section-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
@@ -1653,15 +1654,30 @@ html.dark [class~="bg-blue-600"][class~="text-white"] { color: #fff; }
   font-size: 0.78rem;
 }
 
-.mp-section-icon {
-  display: grid;
-  width: 38px;
-  height: 38px;
-  place-items: center;
-  color: #4f7fd9;
+/* when the meter last read its totals; amber once it has gone quiet */
+.mp-totals-at {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
   background: #edf3ff;
-  border-radius: 10px;
+  color: #1c3d6f;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+
+  .material-icons { font-size: 15px; color: #4f7fd9; }
+
+  &.is-stale { background: #fff4df; color: #8a4b06; }
+  &.is-stale .material-icons { color: #b45309; }
 }
+.dark .mp-totals-at { background: #14243d; color: #c9d8f5; }
+.dark .mp-totals-at .material-icons { color: #8fb8f5; }
+.dark .mp-totals-at.is-stale { background: #362a10; color: #f7c667; }
+.dark .mp-totals-at.is-stale .material-icons { color: #f7c667; }
 
 .mp-totals {
   display: grid;

@@ -217,6 +217,48 @@ test.describe('energy meter — Energy screen', () => {
 
 /* The machine page is the machine: status, production, spindle. The meter's
    phases and totals live on the Energy screen only (6 Oct 2026). */
+/* 5 Dec 2026, the user: "Meter totals — the right side, what is this? nothing is designed there".
+   An empty box stood there: its icon, "database", is not in the app's icon font. It now says when the
+   meter read these totals, and a total the meter does not send says so instead of "-- h". */
+test.describe('meter totals', () => {
+  const totals = (page: any) => page.locator('.mp-totals-section');
+
+  test('say when the meter read them; a quiet meter is shown in amber', async ({ authedPage: page }, info) => {
+    await openEnergy(page, u => meterFor(u));
+    await expect(totals(page).locator('.mp-totals-at')).toContainText(/Read at \d{1,2}:\d{2}:\d{2} (am|pm)/);
+    await expect(totals(page).locator('.mp-totals-at')).not.toHaveClass(/is-stale/);
+    await expect(totals(page).locator('.mp-section-icon')).toHaveCount(0);
+    await totals(page).screenshot({ path: info.outputPath('totals-live.png') });
+
+    const quiet = Date.now() - 4 * 86400e3;
+    await openEnergy(page, u => {
+      const body = meterFor(u);
+      body.data.latest = { ...body.data.latest, at: quiet, stale: true, run_hours: null, aux_interrupts: null };
+      body.data.summary = { readings: 0 };
+      body.data.points = [];
+      return body;
+    });
+    const chip = totals(page).locator('.mp-totals-at');
+    await expect(chip).toContainText(/Last read \d{1,2} \w{3}, \d{1,2}:\d{2} (am|pm)/);
+    await expect(chip).toHaveClass(/is-stale/);
+    // what the meter does not send says so, with no unit after it
+    await expect(totals(page).locator('dd.mp-total-none')).toHaveText(['Not reported', 'Not reported']);
+    await expect(totals(page)).not.toContainText('--');
+    await expect(totals(page).locator('.mp-total-runtime')).toContainText('Meter run timeNot reported');
+    await totals(page).screenshot({ path: info.outputPath('totals-quiet.png') });
+
+    // dark, and a phone: the time goes under the title rather than squeezing it
+    await page.evaluate(() => document.documentElement.classList.add('dark'));
+    await totals(page).screenshot({ path: info.outputPath('totals-dark.png') });
+    await page.setViewportSize({ width: 390, height: 844 });
+    const title = (await totals(page).getByRole('heading', { name: 'Meter totals' }).boundingBox())!;
+    const box = (await chip.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+    expect(title.width).toBeGreaterThan(80);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  });
+});
+
 test('the machine page has no energy meter, and does not ask for one', async ({ authedPage: page }) => {
   const meterCalls: string[] = [];
   await seedAuth(page, { roles: ['COMPANY_ADMIN'] });
