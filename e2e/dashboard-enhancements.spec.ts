@@ -58,7 +58,7 @@ test('maintenance shows the machine condition score and no cycle chart on deskto
   await card.screenshot({ path: test.info().outputPath('machine-health.png') });
 });
 
-test('production live contains the hourly cycle chart with gaps for hours without output', async ({ authedPage: page }) => {
+test('production live: parts and cycle time by hour against the standard, an hour without output a gap', async ({ authedPage: page }) => {
   await base(page);
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -69,16 +69,31 @@ test('production live contains the hourly cycle chart with gaps for hours withou
   await page.route('**/api/dashboard/live/81', r => r.fulfill({ json: ok({
     machine: { id: 81, machine_serial_no: machines[0].machine_serial_no }, live: { machine_status: 'RUNNING' }, kpis: {}, production: {}, oee: {}
   }) }));
+  // 9 am and 11 am made parts; 10 am sent no row at all (7 Dec 2026: the card shows parts, not only a line)
   await page.route('**/api/dashboard/live/81/cycle-time*', r => r.fulfill({ json: ok({ points: [
-    { hour_start: '2026-11-24T03:00:00Z', cycle_seconds: 120 },
-    { hour_start: '2026-11-24T04:00:00Z', cycle_seconds: null },
-    { hour_start: '2026-11-24T05:00:00Z', cycle_seconds: 180 }
-  ] }) }));
+    { hour_start: '2026-11-24T03:30:00Z', produced: 20, run_seconds: 2400, cycle_seconds: 120 },
+    { hour_start: '2026-11-24T05:30:00Z', produced: 10, run_seconds: 1800, cycle_seconds: 180 }
+  ], standard: { seconds: 130, part_name: 'Gear Housing', part_number: 'GH-2207' } }) }));
   await page.goto('/dashboard/live/81');
-  await expect(page.getByRole('heading', { name: 'Cycle Time (Sec)' })).toBeVisible();
-  await expect(page.locator('app-cycle-time-panel')).toContainText('Latest hourly average: 180 Sec');
-  await page.locator('app-cycle-time-panel').scrollIntoViewIfNeeded();
-  await expect(page.locator('app-cycle-time-panel .apexcharts-canvas')).toBeVisible();
+  const panel = page.locator('app-cycle-time-panel');
+  await expect(panel.getByRole('heading', { name: 'Cycle Time', exact: true })).toBeVisible();
+  const stats = panel.getByTestId('cycle-stats');
+  await expect(stats.locator('.ct-parts dd')).toHaveText(/^30\s*parts$/);
+  await expect(stats.locator('.ct-parts')).toContainText('in 2 hours with output');
+  await expect(stats.locator('.ct-avg dd')).toHaveText('140 s');                    // 4,200 s ÷ 30 parts
+  await expect(stats.locator('.ct-avg')).toContainText('10 s slower than standard');
+  await expect(stats.locator('.ct-std dd')).toHaveText('130 s');
+  await expect(stats.locator('.ct-std')).toContainText('Gear Housing · GH-2207');
+  await expect(stats.locator('.ct-last dd')).toHaveText('180 s');
+  await expect(stats.locator('.ct-last')).toContainText('10 parts at 11 am');
+  await panel.scrollIntoViewIfNeeded();
+  await expect(panel.locator('.apexcharts-canvas')).toBeVisible();
+  await expect(panel.locator('.apexcharts-bar-area')).toHaveCount(3);              // 9, 10 and 11 am
+  // each bar carries its count (ApexCharts draws a mixed chart's labels in the line group); the empty hour none
+  await expect(panel.locator('.apexcharts-datalabel').filter({ hasText: /\S/ })).toHaveText(['20', '10']);
+  await expect(panel.locator('.apexcharts-yaxis-annotations')).toContainText('Standard 130 s');
+  await expect(panel.getByRole('img', { name: /9 am: 20 parts, 120 s per part; 11 am: 10 parts, 180 s per part/ })).toBeVisible();
+  await panel.screenshot({ path: test.info().outputPath('cycle-time.png') });
   expect(errors).toEqual([]);
 });
 

@@ -24,7 +24,7 @@
     <label *ngFor="let s of shifts" class="ms-shift">
       <input type="checkbox" [checked]="selectedShifts.includes(s.id)"
         (change)="toggleShift(s.id, $any($event.target).checked)" />
-      <span>{{ s.shift_name }} <small>({{ s.start_time }} – {{ s.end_time }})</small></span>
+      <span>{{ s.shift_name || s.shift_code }} <small>({{ s.start_time }} – {{ s.end_time }})</small></span>
     </label>
     <p *ngIf="!shifts.length" class="ui-hint">No shifts yet. Add them under Master → Shifts.</p>
     <button type="button" class="ui-btn ui-btn-primary ms-save" (click)="save()">{{ saving ? 'Saving…' : 'Save configuration' }}</button>

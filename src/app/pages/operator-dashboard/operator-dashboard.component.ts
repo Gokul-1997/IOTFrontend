@@ -124,7 +124,8 @@ export class OperatorDashboardComponent implements OnInit, OnDestroy, DashViewHo
   ], { mode: 'server', sort: { key: 'score', dir: 'desc' }, onChange: () => this.tableChanged() });
 
   private get shiftOptions() {
-    return this.shifts.map((s: any) => ({ value: s.shift_name, label: s.shift_name }));
+    // by name, else code — as the API names it (7 Dec 2026)
+    return this.shifts.map((s: any) => ({ value: s.shift_name || s.shift_code, label: s.shift_name || s.shift_code }));
   }
 
   /** The table's columns, in the mock's order. `key` is what the server sorts by. */

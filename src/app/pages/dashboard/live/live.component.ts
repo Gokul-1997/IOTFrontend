@@ -40,6 +40,15 @@ import { CycleTimePanelComponent } from './cycle-time-panel.component';
 ───────────────────────────────────────── */
 
 const POLL_MS = 30_000;
+const clock = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
+
+/** The last downtime reason booked on the machine this shift, as the API sends it (7 Dec 2026). */
+interface LastDowntime {
+  reason: { code: string | null; name: string; category: string | null } | null;
+  started_at: string; ended_at: string | null; source: 'controller' | 'manual'; entered_by: string | null;
+}
+/** The chip beside a stopped machine's status. */
+export interface StopReason { name: string; when: string; current: boolean; detail: string; }
 
 
 @Component({
@@ -105,9 +114,43 @@ export class LiveComponent implements OnInit, OnDestroy {
   private controllerDowntimeValue: number | null = null;
   private controllerDowntimeAt = 0;
   private controllerReasonNames = new Map<number, string>();
+  private controllerReasonKinds = new Map<number, string>();
+  /** The last downtime reason booked this shift, from the API. */
+  lastDowntime: LastDowntime | null = null;
   get controllerDowntimeReason(): string | null {
     const signal = this.controllerDowntimeSignal;
     return signal === null ? null : this.controllerReasonNames.get(signal) || null;
+  }
+
+  /**
+   * Why a stopped machine is stopped, in the small chip beside its status
+   * (7 Dec 2026, the user: show the last downtime reason near "Idle"): the
+   * reason its controller reports now, else the last one booked this shift —
+   * entered on the controller or on the Downtime page. Nothing while it runs.
+   */
+  get stopReason(): StopReason | null {
+    if (this.liveStatus === 'RUNNING' || this.liveStatus === 'UNKNOWN') return null;
+    const last = this.lastDowntime;
+    const lastName = last?.reason?.name?.trim() || '';
+    const at = (iso: string | null) => (iso && Number.isFinite(Date.parse(iso)) ? clock.format(new Date(iso)) : '');
+    const kind = (c: string | null | undefined) => (c ? c.charAt(0) + c.slice(1).toLowerCase() + ' · ' : '');
+
+    const live = this.controllerDowntimeReason;
+    if (live) {
+      const signal = this.controllerDowntimeSignal;
+      // the event the same reason has been running in, for its start
+      const since = last && !last.ended_at && lastName === live ? at(last.started_at) : '';
+      return { name: live, when: since ? `since ${since}` : 'now', current: true,
+               detail: `${kind(this.controllerReasonKinds.get(signal!))}from the machine, code ${signal}` };
+    }
+    if (!last || !lastName) return null;
+    const by = last.source === 'controller' ? `from the machine${last.reason?.code ? ', code ' + last.reason.code : ''}`
+      : last.entered_by ? `entered by ${last.entered_by}` : 'entered on the Downtime page';
+    if (!last.ended_at) {
+      return { name: lastName, when: `since ${at(last.started_at)}`, current: true, detail: `${kind(last.reason?.category)}${by}` };
+    }
+    const span = `${at(last.started_at)} – ${at(last.ended_at)}`;
+    return { name: lastName, when: span, current: false, detail: `${kind(last.reason?.category)}${by} · ${span}` };
   }
   /** Raw controller signal only; a reason requires the PLC's configured mapping. */
   get controllerDowntimeSignal(): number | null {
@@ -244,7 +287,7 @@ export class LiveComponent implements OnInit, OnDestroy {
     this.runTime = '00:00:00'; this.idleTime = '00:00:00'; this.utilization = 0;
     this.liveStatus = 'UNKNOWN'; this.liveMode = ''; this.liveAlarm = false; this.activeAlarms = [];
     this.controllerDowntimeValue = null; this.controllerDowntimeAt = 0;
-    this.controllerReasonNames.clear();
+    this.controllerReasonNames.clear(); this.controllerReasonKinds.clear(); this.lastDowntime = null;
     this.lastSocketMs = 0; this.liveSpindleLoad = 0; this.liveFeed = 0; this.liveAt = 0; this.livePartCount = 0;
     this.utilSeries = [0]; this.oeeSeries = [0]; this.timePieSeries = [0, 0];
     this.refreshError = '';
@@ -266,7 +309,10 @@ export class LiveComponent implements OnInit, OnDestroy {
     const reason = d.live?.controller_downtime_reason;
     if (reason && Number.isSafeInteger(Number(reason.code)) && Number(reason.code) > 0 && typeof reason.name === 'string' && reason.name.trim()) {
       this.controllerReasonNames.set(Number(reason.code), reason.name.trim());
+      if (typeof reason.category === 'string' && reason.category) this.controllerReasonKinds.set(Number(reason.code), reason.category);
     }
+    // an API from before 7 Dec 2026 sends none
+    this.lastDowntime = d.last_downtime && typeof d.last_downtime === 'object' ? d.last_downtime : null;
 
     this.machine    = d.machine    || this.machine;
     this.operator   = d.operator  || this.operator;

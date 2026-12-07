@@ -9,6 +9,10 @@ import { visibleRefresh } from '../../../shared/visible-refresh';
 type State = 'RUNNING' | 'IDLE' | 'ALARM' | 'OFF';
 interface Seg { state: State; from: number; to: number; }
 interface Brk { name: string; from: number; to: number; }
+/** A downtime reason booked on the machine: from its controller, or entered by a person. */
+interface Why { from: number; to: number; open: boolean; code: string | null; name: string | null;
+                category: string | null; source: 'controller' | 'manual'; by: string | null; }
+interface WhyTotal { code: string | null; name: string | null; category: string | null; ms: number; count: number; }
 
 const POLL_MS = 60_000;
 const COLOR: Record<State, string> = { RUNNING: '#22c55e', IDLE: '#f5a623', ALARM: '#e03131', OFF: '#94a3b8' };
@@ -24,6 +28,11 @@ const clock = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-dig
  *
  * The colours are the machine list's: an Alarm period is the red card, Off
  * is the grey one.
+ *
+ * Under the bar, the downtime reasons booked this shift (7 Dec 2026: a reason
+ * entered on the controller reached the banner and the Downtime page, never
+ * this bar): each one named where it fits, in full on hover. Below, the time
+ * on each reason and the idle time nobody gave a reason for.
  */
 @Component({
   selector: 'app-shift-timeline',
@@ -57,6 +66,17 @@ const clock = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-dig
     :host-context(.dark) .tl-now { background: #e8ebf2; }
     :host-context(.dark) .tl-seg.is-focus { box-shadow: inset 0 0 0 2px #fff; }
     :host-context(.dark) .tl-bar:focus-visible { box-shadow: 0 0 0 3px #9fb3ff; }
+    .tl-lane { position: relative; height: 22px; margin-top: 4px; border-radius: 6px; background: rgba(148,163,184,.12); }
+    .tl-why { position: absolute; top: 0; bottom: 0; min-width: 3px; border-radius: 4px; container-type: inline-size;
+              background: #2b3a8f; color: #fff; box-shadow: inset 0 0 0 1px rgba(255,255,255,.35); }
+    .tl-why.is-none { background: repeating-linear-gradient(135deg, #94a3b8 0 4px, #cbd5e1 4px 8px); color: #1f2937; }
+    .tl-why-label { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+                    padding: 0 6px; font-size: 11px; font-weight: 600; line-height: 22px; }
+    @container (max-width: 44px) { .tl-why-label { display: none; } }
+    .tl-swatch-why { background: #2b3a8f; }
+    .tl-gap { color: #92400e; }
+    :host-context(.dark) .tl-why, :host-context(.dark) .tl-swatch-why { background: #8ea0ff; color: #0f1530; }
+    :host-context(.dark) .tl-gap { color: #f7c667; }
   `],
   template: `
   <section class="bg-white bg-inner rounded-xl p-4 shadow-xl mt-2 shift_timeline" aria-labelledby="tlTitle">
@@ -68,7 +88,7 @@ const clock = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-dig
     <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 mb-1">
       <h3 id="tlTitle" class="text-base font-semibold">
         Shift Timeline<span *ngIf="d.shift" class="font-normal text-gray-600 dark:text-gray-400">
-          · {{ d.shift.code }} ({{ t(d.shift.start) }} – {{ t(d.shift.end) }})</span>
+          · {{ d.shift.name || d.shift.code }} ({{ t(d.shift.start) }} – {{ t(d.shift.end) }})</span>
       </h3>
       
       <p *ngIf="d.totals" class="text-xs text-gray-700 dark:text-gray-300">
@@ -96,12 +116,22 @@ const clock = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-dig
           <div *ngIf="nowPct < 100" class="tl-now" [style.left.%]="nowPct"></div>
         </div>
 
+        <!-- the downtime reasons booked this shift, on the same scale; read out in the summary below -->
+        <div *ngIf="d.reasons?.length" #lane class="tl-lane" aria-hidden="true" data-testid="timeline-reasons"
+             (mousemove)="onLane($event)" (click)="onLane($event)" (mouseleave)="clearHover()">
+          <div *ngFor="let r of d.reasons; trackBy: byWhy" class="tl-why" [class.is-none]="!r.name"
+               [style.left.%]="pct(r.from)" [style.width.%]="pct(r.to) - pct(r.from)">
+            <span class="tl-why-label">{{ r.name || 'No reason' }}</span>
+          </div>
+        </div>
+
         <div *ngIf="tip" class="tl-tip" [style.left.px]="tip.x" aria-hidden="true">
           <div class="flex items-center gap-2">
             <strong class="text-lg leading-none">{{ tip.len }}</strong>
             <span class="text-sm font-semibold">{{ tip.title }}</span>
           </div>
           <div class="text-xs text-gray-600 dark:text-gray-300 mt-0.5">{{ tip.when }}</div>
+          <div *ngIf="tip.why" class="text-xs font-semibold mt-0.5">{{ tip.why }}</div>
           <div *ngIf="tip.note" class="text-xs font-semibold mt-0.5">{{ tip.note }}</div>
         </div>
       </div>
@@ -112,7 +142,7 @@ const clock = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-dig
 
       <!-- spoken when the keyboard steps to a period -->
       <p class="sr-only" aria-live="polite">{{ spoken }}</p>
-    <div class="text-center flex gap-8 pt-4 justify-center items-center mt-4">
+    <div class="text-center flex flex-wrap gap-x-8 gap-y-2 pt-4 justify-center items-center mt-4">
       <div class="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 mt-0 text-sm text-gray-700 dark:text-gray-300">
         <span *ngFor="let s of states" class="inline-flex items-center gap-1.5">
           <i class="tl-swatch" [style.background]="color(s)" aria-hidden="true"></i>
@@ -120,6 +150,9 @@ const clock = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-dig
         </span>
         <span class="inline-flex items-center gap-1.5">
           <i class="tl-swatch tl-swatch-break" aria-hidden="true"></i> Break
+        </span>
+        <span *ngIf="d.reasons?.length" class="inline-flex items-center gap-1.5">
+          <i class="tl-swatch tl-swatch-why" aria-hidden="true"></i> Downtime reason
         </span>
       </div>
 
@@ -129,10 +162,27 @@ const clock = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-dig
       </p>
       <p *ngIf="!d.breaks.length" class="text-xs text-center text-gray-600 dark:text-gray-400">
         <ng-container *ngIf="d.breaks_configured; else notSetUp">
-          No break times entered for {{ d.shift.code }}<ng-container *ngIf="canEditShifts"> —
+          No break times entered for {{ d.shift.name || d.shift.code }}<ng-container *ngIf="canEditShifts"> —
             <a routerLink="/shifts" class="underline font-semibold">add them under Shifts</a></ng-container>.
         </ng-container>
         <ng-template #notSetUp>Break times will show here once they are set up.</ng-template>
+      </p>
+
+      <!-- why it stopped: the time on each reason, and the idle time nobody gave one for -->
+      <p *ngIf="reasonTotals && (reasonTotals.length || idleNoReason >= 60000)"
+         class="basis-full text-xs text-center text-gray-700 dark:text-gray-300" data-testid="timeline-reason-summary">
+        <ng-container *ngIf="reasonTotals.length; else noReasons">
+          Reasons:
+          <span *ngFor="let r of reasonTotals; let last = last"><strong>{{ r.name || r.code }}</strong>
+            {{ short(r.ms) }}<ng-container *ngIf="r.count > 1"> ({{ r.count }} stops)</ng-container>{{ last ? '' : ' · ' }}</span>
+        </ng-container>
+        <ng-template #noReasons>No downtime reason entered this shift</ng-template>
+        <ng-container *ngIf="idleNoReason >= 60000">
+          <span class="mx-2 text-gray-300 dark:text-gray-600" aria-hidden="true">|</span>
+          <span class="tl-gap font-semibold">Idle with no reason: {{ short(idleNoReason) }}</span>
+          <ng-container *ngIf="canRecordReasons"> —
+            <a routerLink="/downtime" class="underline font-semibold">Record reasons</a></ng-container>
+        </ng-container>
       </p>
       </div>
     </ng-container>
@@ -143,11 +193,14 @@ const clock = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-dig
 export class ShiftTimelineComponent implements OnInit, OnDestroy {
   @Input({ required: true }) machineId!: number;
   @ViewChild('bar') bar?: ElementRef<HTMLElement>;
+  @ViewChild('lane') lane?: ElementRef<HTMLElement>;
 
-  data: { shift: any; now: number; segments: Seg[]; breaks: Brk[]; breaks_configured: boolean; totals: any } | null = null;
+  /** `reasons` and the reason totals come from the API since 7 Dec 2026; an older one sends neither. */
+  data: { shift: any; now: number; segments: Seg[]; breaks: Brk[]; breaks_configured: boolean; reasons?: Why[];
+          totals: any } | null = null;
   loading = true;
   error = '';
-  tip: { x: number; len: string; title: string; when: string; note: string } | null = null;
+  tip: { x: number; len: string; title: string; when: string; why: string; note: string } | null = null;
   focusIdx = -1;
   spoken = '';
   axis: { pct: number; label: string; always: boolean }[] = [];
@@ -157,6 +210,8 @@ export class ShiftTimelineComponent implements OnInit, OnDestroy {
   constructor(private svc: DashboardService, private auth: AuthService, private cdr: ChangeDetectorRef) {}
 
   get canEditShifts(): boolean { return this.auth.hasPermission('page:shifts'); }
+  /** Reasons are entered on the Downtime page. */
+  get canRecordReasons(): boolean { return this.auth.hasPermission('page:downtime'); }
 
   ngOnInit(): void {
     this.sub = visibleRefresh(() => this.svc.getTimeline(this.machineId).pipe(catchError(err => {
@@ -209,6 +264,22 @@ export class ShiftTimelineComponent implements OnInit, OnDestroy {
     this.showTip(i, at, x, rect.width);
   }
 
+  /** Hover or tap on the reasons under the bar: the reason, how long, who or what entered it. */
+  onLane(ev: MouseEvent): void {
+    const el = this.lane?.nativeElement;
+    if (!el || !this.data?.shift) return;
+    const rect = el.getBoundingClientRect();
+    const x = Math.min(Math.max(ev.clientX - rect.left, 0), rect.width);
+    const s = this.data.shift;
+    const at = s.start + (x / rect.width) * (s.end - s.start);
+    const r = this.whyAt(at);
+    if (!r) { this.tip = null; this.focusIdx = -1; this.cdr.markForCheck(); return; }
+    this.tip = { x: this.clampX(x, rect.width), len: this.short(r.to - r.from), title: r.name || 'No reason given',
+                 when: `${this.t(r.from)} – ${r.open ? 'now' : this.t(r.to)}`, why: this.whySource(r), note: '' };
+    this.focusIdx = -1;
+    this.cdr.markForCheck();
+  }
+
   clearHover(): void { this.tip = null; this.focusIdx = -1; this.cdr.markForCheck(); }
 
   /* ── keyboard: step through the periods ── */
@@ -236,16 +307,20 @@ export class ShiftTimelineComponent implements OnInit, OnDestroy {
       // the part of the shift still to come
       if (!brk) { this.tip = null; this.focusIdx = -1; this.cdr.markForCheck(); return; }
       this.tip = { x: this.clampX(x, width), len: this.short(brk.to - brk.from), title: brk.name,
-                   when: `${this.t(brk.from)} – ${this.t(brk.to)}`, note: 'Planned break' };
+                   when: `${this.t(brk.from)} – ${this.t(brk.to)}`, why: '', note: 'Planned break' };
       this.focusIdx = -1;
     } else {
       const seg = d.segments[i];
+      // a stopped period names its reason; a running one never borrows the one beside it
+      const why = seg.state === 'RUNNING' ? null : this.whyAt(at);
       this.tip = { x: this.clampX(x, width), len: this.short(seg.to - seg.from), title: this.word(seg.state),
                    when: `${this.t(seg.from)} – ${this.t(seg.to)}`,
+                   why: why ? `Reason: ${why.name || 'not given'}` : '',
                    note: brk ? `During ${brk.name} (${this.t(brk.from)} – ${this.t(brk.to)})` : '' };
       this.focusIdx = fromKeyboard ? i : -1;
       if (fromKeyboard) {
-        this.spoken = `${this.tip.title}, ${this.dur(seg.to - seg.from)}, ${this.tip.when}.${this.tip.note ? ' ' + this.tip.note + '.' : ''} Period ${i + 1} of ${d.segments.length}.`;
+        const extra = [this.tip.why, this.tip.note].filter(Boolean).map(s => ` ${s}.`).join('');
+        this.spoken = `${this.tip.title}, ${this.dur(seg.to - seg.from)}, ${this.tip.when}.${extra} Period ${i + 1} of ${d.segments.length}.`;
       }
     }
     this.cdr.markForCheck();
@@ -267,10 +342,27 @@ export class ShiftTimelineComponent implements OnInit, OnDestroy {
     return -1;
   }
 
+  /** The reason booked at a moment, the latest one if two overlap. */
+  private whyAt(at: number): Why | null {
+    const list = this.data?.reasons || [];
+    for (let k = list.length - 1; k >= 0; k--) if (at >= list[k].from && at < list[k].to) return list[k];
+    return null;
+  }
+
+  /** "Unplanned · from the machine, code 31" / "Quality · entered by Murugan S". */
+  whySource(r: Why): string {
+    const kind = r.category ? r.category.charAt(0) + r.category.slice(1).toLowerCase() : '';
+    const from = r.source === 'controller' ? `from the machine${r.code ? ', code ' + r.code : ''}`
+      : r.by ? `entered by ${r.by}` : 'entered on the Downtime page';
+    const text = kind ? `${kind} · ${from}` : from.charAt(0).toUpperCase() + from.slice(1);
+    return r.open ? `${text} · still stopped` : text;
+  }
+
   /* ── words ── */
   color(s: State): string { return COLOR[s]; }
   word(s: State): string { return WORD[s]; }
   bySeg = (_: number, s: Seg) => s.from;
+  byWhy = (_: number, r: Why) => `${r.from}|${r.name}`;
   t(ms: number): string { return clock.format(new Date(ms)); }
 
   /** "7h 15m 20s", as the totals read. */
@@ -285,6 +377,14 @@ export class ShiftTimelineComponent implements OnInit, OnDestroy {
     if (m < 1) return `${Math.max(1, Math.round(ms / 1000))}s`;
     return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
   }
+
+  /** Time on each reason, longest first; null from an API that does not send it. */
+  get reasonTotals(): WhyTotal[] | null {
+    const r = this.data?.totals?.reasons;
+    return Array.isArray(r) ? r : null;
+  }
+  /** Idle time outside every reason and break (ms); 0 from an API that does not send it. */
+  get idleNoReason(): number { return Number(this.data?.totals?.idle_without_reason) || 0; }
 
   get summary(): string {
     const tt = this.data?.totals;

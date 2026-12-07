@@ -146,7 +146,9 @@ test.describe('shift timeline', () => {
   test('draws the periods and breaks, with totals by state', async ({ authedPage: page }) => {
     await open(page, {});
     const card = page.getByRole('region', { name: /Shift Timeline/ });
-    await expect(card).toContainText('Shift 1 (8:00 am – 8:00 pm)');
+    // the shift by its name, never its code (7 Dec 2026)
+    await expect(card).toContainText('Morning (8:00 am – 8:00 pm)');
+    await expect(card).not.toContainText('Shift 1');
     await expect(card).toContainText('Elapsed : 4h 0m 0s');
     await expect(card).toContainText('Break : 15m 0s');
     await expect(card.locator('.tl-seg')).toHaveCount(4);
@@ -186,7 +188,7 @@ test.describe('shift timeline', () => {
     await open(page, {}, timeline({ breaks: [], totals: { ...timeline().data.totals, breaks: 0 } }));
     const card = page.getByRole('region', { name: /Shift Timeline/ });
     await expect(card).toContainText('Break : none set');
-    await expect(card).toContainText('No break times entered for Shift 1');
+    await expect(card).toContainText('No break times entered for Morning');
   });
 
   test('before the break table exists, the timeline still works', async ({ authedPage: page }) => {
@@ -194,6 +196,80 @@ test.describe('shift timeline', () => {
     const card = page.getByRole('region', { name: /Shift Timeline/ });
     await expect(card.locator('.tl-seg')).toHaveCount(4);
     await expect(card).toContainText('Break times will show here once they are set up.');
+  });
+
+  /* The downtime reasons booked this shift (7 Dec 2026): a reason entered on
+     the controller reached the banner and the Downtime page, never this bar. */
+  const withReasons = () => timeline({
+    reasons: [
+      { from: T('10:00'), to: T('10:40'), open: false, code: '31', name: 'Quality check', category: 'QUALITY', source: 'controller', by: null },
+      { from: T('11:00'), to: T('12:00'), open: true, code: 'TC', name: 'Tool change', category: 'PLANNED', source: 'manual', by: 'Ravi' }
+    ],
+    totals: { ...timeline().data.totals,
+      reasons: [{ code: 'TC', name: 'Tool change', category: 'PLANNED', ms: 60 * 60e3, count: 1 },
+                { code: '31', name: 'Quality check', category: 'QUALITY', ms: 40 * 60e3, count: 2 }],
+      idle_without_reason: 20 * 60e3 }
+  });
+
+  test('downtime reasons sit under the bar, named, with the time on each and the idle time nobody explained', async ({ authedPage: page }) => {
+    await open(page, {}, withReasons());
+    const card = page.getByRole('region', { name: /Shift Timeline/ });
+    const lane = card.getByTestId('timeline-reasons');
+    await expect(lane.locator('.tl-why')).toHaveCount(2);
+    await expect(lane).toContainText('Quality check');
+    await expect(lane).toContainText('Tool change');
+    const summary = card.getByTestId('timeline-reason-summary');
+    await expect(summary).toContainText('Reasons: Tool change 1h 00m · Quality check 40m (2 stops)');
+    await expect(summary).toContainText('Idle with no reason: 20m');
+    await expect(summary.getByRole('link', { name: 'Record reasons' })).toHaveAttribute('href', '/downtime');
+    await expect(card).toContainText('Downtime reason');               // its key, beside the states'
+  });
+
+  test('hovering a reason says what it was, how long, and who or what entered it', async ({ authedPage: page }) => {
+    await open(page, {}, withReasons());
+    const lane = page.getByTestId('timeline-reasons');
+    const box = (await lane.boundingBox())!;
+    // 10:20: (10:20 − 08:00) / 12 h of the width
+    await page.mouse.move(box.x + box.width * (140 / 720), box.y + box.height / 2);
+    const tip = page.locator('.tl-tip');
+    await expect(tip).toContainText('Quality check');
+    await expect(tip).toContainText('40m');
+    await expect(tip).toContainText('10:00 am – 10:40 am');
+    await expect(tip).toContainText('Quality · from the machine, code 31');
+    // the one still open runs to now, and says who entered it
+    await page.mouse.move(box.x + box.width * (210 / 720), box.y + box.height / 2);
+    await expect(tip).toContainText('Tool change');
+    await expect(tip).toContainText('11:00 am – now');
+    await expect(tip).toContainText('Planned · entered by Ravi · still stopped');
+  });
+
+  test('a stopped period names the reason it was booked under', async ({ authedPage: page }) => {
+    await open(page, {}, withReasons());
+    const bar = page.locator('.tl-bar');
+    const box = (await bar.boundingBox())!;
+    await page.mouse.move(box.x + box.width * (140 / 720), box.y + box.height / 2);
+    await expect(page.locator('.tl-tip')).toContainText('Idle');
+    await expect(page.locator('.tl-tip')).toContainText('Reason: Quality check');
+    // a running period never borrows one
+    await page.mouse.move(box.x + box.width * (60 / 720), box.y + box.height / 2);
+    await expect(page.locator('.tl-tip')).toContainText('Running');
+    await expect(page.locator('.tl-tip')).not.toContainText('Reason');
+  });
+
+  test('no reasons entered while the machine sat idle: says so, and where to enter them', async ({ authedPage: page }) => {
+    await open(page, {}, timeline({ reasons: [], totals: { ...timeline().data.totals, reasons: [], idle_without_reason: 45 * 60e3 } }));
+    const card = page.getByRole('region', { name: /Shift Timeline/ });
+    await expect(card.getByTestId('timeline-reasons')).toHaveCount(0);
+    await expect(card.getByTestId('timeline-reason-summary')).toContainText('No downtime reason entered this shift');
+    await expect(card.getByTestId('timeline-reason-summary')).toContainText('Idle with no reason: 45m');
+  });
+
+  test('an API from before the reasons came shows the timeline as it was', async ({ authedPage: page }) => {
+    await open(page, {});
+    const card = page.getByRole('region', { name: /Shift Timeline/ });
+    await expect(card.locator('.tl-seg')).toHaveCount(4);
+    await expect(card.getByTestId('timeline-reasons')).toHaveCount(0);
+    await expect(card.getByTestId('timeline-reason-summary')).toHaveCount(0);
   });
 
   test('no shift running', async ({ authedPage: page }) => {

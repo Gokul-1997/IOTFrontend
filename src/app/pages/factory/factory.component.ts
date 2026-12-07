@@ -219,7 +219,7 @@ export class FactoryComponent implements OnInit, OnDestroy {
     this.data = d;
     this.updatedAt = updatedLabel(d.updated_at);
 
-    this.shiftCategories = (d.shiftwise || []).map((s: any) => s.shift_code);
+    this.shiftCategories = (d.shiftwise || []).map((s: any) => s.shift_name || s.shift_code);
     this.shiftSeries = [{
       name: 'Produced',
       data: (d.shiftwise || []).map((s: any) => s.target ? s.actual : s.produced)

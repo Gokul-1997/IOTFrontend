@@ -57,7 +57,8 @@ export class ShiftFormComponent extends DialogFormBase implements OnInit {
   ngOnInit() {
     this.form = this.fb.group({
       shift_code:    ['', Validators.required],
-      shift_name:    [''],
+      // every screen names a shift by this, so it is needed (7 Dec 2026)
+      shift_name:    ['', [Validators.required, Validators.pattern(/\S/), Validators.maxLength(50)]],
       start_time:    ['', Validators.required],
       end_time:      ['', Validators.required],
       break_minutes: [0, [Validators.required, Validators.min(0)]],

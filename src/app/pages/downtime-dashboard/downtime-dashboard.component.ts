@@ -72,7 +72,7 @@ export class DowntimeDashboardComponent implements OnInit, OnDestroy, DashViewHo
   ]);
   readonly eventTable = new TableState<any>([
     { key: 'started' }, { key: 'ended' }, { key: 'duration' }, { key: 'machine' },
-    { key: 'shift', filter: 'list', options: () => [...this.shifts.map((s: any) => ({ value: s.shift_name, label: s.shift_name })),
+    { key: 'shift', filter: 'list', options: () => [...this.shifts.map((s: any) => ({ value: s.shift_name || s.shift_code, label: s.shift_name || s.shift_code })),
       { value: 'Unassigned', label: 'Unassigned' }] },
     { key: 'reason', filter: 'list', options: () => (this.data?.by_reason || []).map((r: any) => ({ value: r.reason, label: r.reason })) },
     { key: 'category', filter: 'list', options: codes(['UNPLANNED', 'PLANNED', 'QUALITY', 'CHANGEOVER', 'UNKNOWN']) },

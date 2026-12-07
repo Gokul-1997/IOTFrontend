@@ -162,7 +162,8 @@ export class Quality implements OnInit, OnDestroy {
   /** "VMC - 2 - F · Shift A · 15 Oct 2026": which counts the dialog changes. */
   get qualityContext(): string {
     const machine = this.dashboardData?.machine?.machine_serial_no;
-    const shift = this.shifts.find(s => s.id == this.selectedShift)?.shift_name;
+    const picked = this.shifts.find(s => s.id == this.selectedShift);
+    const shift = picked?.shift_name || picked?.shift_code;
     const [y, m, d] = String(this.selectedDate || '').split('-').map(Number);
     const day = y && m && d ? new Date(y, m - 1, d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
     return [machine, shift, day].filter(Boolean).join(' · ');

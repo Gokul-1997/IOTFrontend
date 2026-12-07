@@ -33,9 +33,18 @@
           </div>
 
           <div>
-            <label class="ui-label" for="shiftName">Shift name</label>
-            <input id="shiftName" class="ui-input" formControlName="shift_name"
-                   placeholder="e.g. Morning Shift" autocomplete="off" />
+            <label class="ui-label" for="shiftName">
+              Shift name<span class="ui-req" aria-hidden="true">*</span>
+            </label>
+            <input id="shiftName" class="ui-input" formControlName="shift_name" maxlength="50"
+                   placeholder="e.g. Morning Shift" autocomplete="off" aria-required="true"
+                   [class.is-invalid]="invalid('shift_name')"
+                   [attr.aria-invalid]="invalid('shift_name')"
+                   [attr.aria-describedby]="invalid('shift_name') ? 'shiftNameErr' : 'shiftNameHint'" />
+            <p *ngIf="!invalid('shift_name')" id="shiftNameHint" class="ui-hint">Shown on every page and report.</p>
+            <p *ngIf="invalid('shift_name')" id="shiftNameErr" class="ui-error" role="alert">
+              {{ form.get('shift_name')?.hasError('maxlength') ? 'Use at most 50 characters.' : 'Shift name is required.' }}
+            </p>
           </div>
         </div>
 

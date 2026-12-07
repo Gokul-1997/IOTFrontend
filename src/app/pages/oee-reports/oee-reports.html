@@ -26,7 +26,7 @@
     <label class="label_custom" for="orShift">Shift</label>
     <select id="orShift" name="orShift" [(ngModel)]="selectedShift" [disabled]="loadingMeta" class="filter-select">
       <option [ngValue]="null">All Shifts</option>
-      <option *ngFor="let s of shifts" [ngValue]="s.id">{{ s.shift_code }}</option>
+      <option *ngFor="let s of shifts" [ngValue]="s.id">{{ shiftName(s) }}</option>
     </select>
   </div>
 

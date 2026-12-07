@@ -18,7 +18,7 @@
     <label class="ui-label" for="os-shift">Shift</label>
     <select id="os-shift" class="ui-input" formControlName="shift_id">
       <option value="">Select shift</option>
-      <option *ngFor="let s of shifts" [value]="s.id">{{ s.shift_name }} ({{ s.start_time }} – {{ s.end_time }})</option>
+      <option *ngFor="let s of shifts" [value]="s.id">{{ s.shift_name || s.shift_code }} ({{ s.start_time }} – {{ s.end_time }})</option>
     </select>
   </div>
 

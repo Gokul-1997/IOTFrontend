@@ -50,7 +50,7 @@
             class="filter-select" aria-label="Shift" >
 
             <option *ngFor="let s of shifts" [ngValue]="s.id">
-              {{ s.shift_name }}
+              {{ s.shift_name || s.shift_code }}
             </option>
 
           </select>

@@ -202,9 +202,9 @@ test.describe('Reports: the filters apply themselves', () => {
     await expect(page.locator('app-oee-reports .mexa-pager')).toContainText('Showing 1–1 of 1');
     await expect(page.locator('app-oee-reports mat-paginator')).toHaveCount(0);
 
-    // Shift sorts by shift
+    // Shift sorts by what it shows, the shift's name (7 Dec 2026)
     await page.getByRole('button', { name: /^Shift/ }).click();
-    await expect.poll(() => calls.at(-1)?.searchParams.get('sort_by')).toBe('shift_code');
+    await expect.poll(() => calls.at(-1)?.searchParams.get('sort_by')).toBe('shift_label');
 
     // Reset: today and everything, loaded at once
     await page.locator('#orMachine').selectOption({ label: 'CNC-02' });
