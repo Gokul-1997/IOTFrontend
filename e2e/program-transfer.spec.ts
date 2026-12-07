@@ -95,8 +95,10 @@ test('only a machine to choose: no company, no plant, no FTP or FANUC settings; 
   await page.goto('/programs');
   await expect(page.getByRole('heading', { name: 'Program Transfer' })).toBeVisible();
   await expect(page.getByLabel('Machine', { exact: true })).toHaveValue(/.+/);
+  // on the page itself: the top bar's account button is named by its role ("Company Admin")
+  const programsPage = page.locator('app-programs');
   for (const gone of [/plant/i, /company/i, /protocol/i, /ftp/i, /focas/i, /queue/i]) {
-    await expect(page.getByLabel(gone)).toHaveCount(0);
+    await expect(programsPage.getByLabel(gone)).toHaveCount(0);
   }
   await expect(page.getByText('Gateway online')).toBeVisible();
   await expect(filesTable(page).locator('tbody tr')).toHaveCount(2);

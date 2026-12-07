@@ -203,12 +203,15 @@ test('My Profile: details are read-only and Change password opens the dialog', a
   });
   await page.route('**/api/auth/change-password', (r: any) => { password = r.request().postDataJSON(); return json({ success: true })(r); });
   await page.goto('/profile');
-  await expect(page.getByText('Acme Gears', { exact: true })).toBeVisible();      // the company picture card names it too
+  const details = page.getByRole('region', { name: 'Account details' });
+  await expect(details.getByText('Acme Gears', { exact: true })).toBeVisible();
   await expect(page.getByRole('tab')).toHaveCount(0);
   await expect(page.locator('#profEmail')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
-  await expect(page.getByText('To update your profile details, contact your Company Admin or Super Admin.')).toBeVisible();
-  await expect(page.getByText('test@example.com')).toBeVisible();
+  await expect(details.getByText('Read only')).toBeVisible();
+  // the test user is a company admin: S&T looks after that account's details
+  await expect(details.getByText('S&T manages company admin accounts. Ask S&T to change your username or email.')).toBeVisible();
+  await expect(details.getByText('test@example.com')).toBeVisible();
   expect(patched).toBeNull();
 
   await page.getByRole('button', { name: 'Change password' }).click();
@@ -217,7 +220,9 @@ test('My Profile: details are read-only and Change password opens the dialog', a
   await pw.getByLabel(/^New password/).fill('new-pass-12');
   await pw.getByLabel('Confirm new password').fill('new-pass-13');
   await pw.getByRole('button', { name: 'Change password' }).click();
-  await expect(pw.getByRole('alert')).toHaveText('New password and confirmation do not match.');
+  await expect(pw.getByRole('alert')).toHaveText('The two new passwords do not match.');
+  await expect(pw.getByLabel('Confirm new password')).toBeFocused();
+  expect(password).toBeNull();
   await pw.getByLabel('Confirm new password').fill('new-pass-12');
   await pw.getByRole('button', { name: 'Change password' }).click();
   await expect(pw).toHaveCount(0);

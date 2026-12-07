@@ -1295,15 +1295,6 @@ html.dark [class~="bg-blue-600"][class~="text-white"] { color: #fff; }
   }
 }
 
-.txt-card {
-  background: var(--mexa-card);
-  border: 1px solid #e1e1e1;
-  border-radius: 18px;
-  padding: .8rem;
-  /* On the STM field the card is lifted by a soft shadow, as in the design */
-  // box-shadow: var(--mexa-card-shadow);
-  min-width: 0;
-}
 .\!text-base {
     font-size: 1rem !important;
     line-height: 1.2rem !important;
@@ -2064,21 +2055,6 @@ html.dark [class~="bg-blue-600"][class~="text-white"] { color: #fff; }
   scrollbar-width: thin;
   scrollbar-color: #94a3b8 #f8fafc;
 }
-.prof-icon {
-    width: 50px;
-    height: 50px;
-    background: #eff2ff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50px;
-    padding: 10px;
-    color: #2b3990;
-}
-.prof-dl .txt-card{
-  display: flex;
-  gap:10px;
-}
 /* Removes the focus ring on click, but preserves accessibility flags */
 img:focus-visible,
 a:focus-visible img {
@@ -2510,13 +2486,6 @@ transition: transform 0.3s ease;
 .rep-kpis .mexa-kpi.repcard:nth-child(4) {
     background: rgb(35 61 118) !important;
 }
-.txt-card {
-    border: 1px solid rgb(63 62 126);
-}
-.prof-icon {
-    background: rgb(27 32 86);
-    color: rgb(151 155 189);
-}
 .mexa-table thead th {
   background: #23306c;
 }
@@ -2553,6 +2522,9 @@ transition: transform 0.3s ease;
 
 /* One maintenance ticket in its dialog (styles/_ticket.scss) */
 @include meta.load-css('styles/ticket');
+
+/* My Profile's page rules, keyed to the page (styles/_profile.scss) */
+@include meta.load-css('styles/profile');
 .btn-primary{
     display: inline-flex;
     align-items: center;

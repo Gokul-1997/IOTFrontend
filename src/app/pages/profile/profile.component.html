@@ -5,154 +5,181 @@
   </div>
 </div>
 
-<!-- Profile details are read-only; changes are managed through administration. -->
-<section *ngIf="!loading && !errorMsg && profile"
-         class="mexa-card prof-card w-full md:w-1/2 mx-auto p-8" aria-labelledby="profTitle">
-  <h2 id="profTitle" class="sr-only">Account details</h2>
+<div class="pf-page">
 
-  <dl class="prof-dl">
-
-    <!-- Username -->
-    <div class="txt-card">
-      <div class="prof-icon">
-        <i class="material-icons" aria-hidden="true">person</i>
-      </div>
-      <div class="prof-info">
-        <dt>Username</dt>
-        <dd>{{ profile.username }}</dd>
+  <!-- ── loading: the page's own shape, no figures ── -->
+  <div *ngIf="loading" class="pf-stack" role="status" aria-busy="true" aria-label="Loading your profile">
+    <div class="mexa-card pf-card pf-hero" aria-hidden="true">
+      <span class="mexa-skel pf-skel-avatar"></span>
+      <div class="pf-who">
+        <span class="mexa-skel pf-skel-name"></span>
+        <span class="mexa-skel pf-skel-chip"></span>
+        <span class="mexa-skel pf-skel-meta"></span>
       </div>
     </div>
-
-    <!-- Role -->
-    <div class="txt-card">
-      <div class="prof-icon">
-        <i class="material-icons" aria-hidden="true">admin_panel_settings</i>
+    <div class="pf-grid" aria-hidden="true">
+      <div class="mexa-card pf-card">
+        <span class="mexa-skel pf-skel-title"></span>
+        <span *ngFor="let i of [1, 2, 3, 4, 5]" class="mexa-skel pf-skel-row"></span>
       </div>
-      <div class="prof-info">
-        <dt>Role</dt>
-        <dd>{{ roleLabel(profile.user_type) }}</dd>
+      <div class="mexa-card pf-card">
+        <span class="mexa-skel pf-skel-title"></span>
+        <span *ngFor="let i of [1, 2, 3]" class="mexa-skel pf-skel-row"></span>
       </div>
-    </div>
-
-    <!-- Email -->
-    <div class="txt-card">
-      <div class="prof-icon">
-        <i class="material-icons" aria-hidden="true">mail</i>
-      </div>
-      <div class="prof-info">
-        <dt>Email</dt>
-        <dd>{{ profile.email || '--' }}</dd>
-      </div>
-    </div>
-
-    <!-- Mobile -->
-    <div class="txt-card">
-      <div class="prof-icon">
-        <i class="material-icons" aria-hidden="true">phone_iphone</i>
-      </div>
-      <div class="prof-info">
-        <dt>Mobile</dt>
-        <dd>{{ profile.mobile || '--' }}</dd>
-      </div>
-    </div>
-
-    <!-- Company -->
-    <div class="txt-card">
-      <div class="prof-icon">
-        <i class="material-icons" aria-hidden="true">business</i>
-      </div>
-      <div class="prof-info">
-        <dt>Company</dt>
-        <dd>{{ profile.company_name || '--' }}</dd>
-      </div>
-    </div>
-
-    <!-- Plant -->
-    <div class="txt-card">
-      <div class="prof-icon">
-        <i class="material-icons" aria-hidden="true">factory</i>
-      </div>
-      <div class="prof-info">
-        <dt>Plant</dt>
-        <dd>{{ profile.plant_name || '--' }}</dd>
-      </div>
-    </div>
-
-    <!-- Last Login -->
-    <div class="txt-card">
-      <div class="prof-icon">
-        <i class="material-icons" aria-hidden="true">schedule</i>
-      </div>
-      <div class="prof-info">
-        <dt>Last Login</dt>
-        <dd>
-          {{ profile.last_login_at
-            ? (profile.last_login_at | date:'d MMM y, h:mm:ss a')
-            : 'This is your first login' }}
-        </dd>
-      </div>
-    </div>
-
-  </dl>
-
-  <p class="prof-help">To update your profile details, contact your Company Admin or Super Admin.</p>
-
-  <div class="prof-actions">
-    <button type="button" (click)="openPassword()" class="ui-btn ui-btn-ghost ui-btn-xs">
-      <span class="ui-tab-icon material-icons" aria-hidden="true">lock</span>
-      Change password
-    </button>
-  </div>
-</section>
-
-<!-- The company's picture, set by its company admin; everyone of the company sees it in the header (3 Dec 2026). -->
-<section *ngIf="!loading && !errorMsg && profile && canSetPicture"
-         class="mexa-card w-full md:w-1/2 mx-auto p-8 mt-4" aria-labelledby="profPictureTitle">
-  <div class="prof-picture">
-    <span class="prof-picture-frame" aria-hidden="true">
-      <img *ngIf="companyLogo; else companyLetter" [appStoredImage]="companyLogo" [imageFallback]="noPerson" alt="" />
-      <ng-template #companyLetter>{{ (profile.company_name || '?').charAt(0).toUpperCase() }}</ng-template>
-    </span>
-    <div class="prof-picture-body">
-      <h2 id="profPictureTitle">Company picture</h2>
-      <p id="profPictureHint">Shown in the top bar for everyone in {{ profile.company_name || 'your company' }}. JPG, PNG or WebP; you frame it next, and it is saved small.</p>
-      <div class="flex flex-wrap gap-2 mt-1">
-        <label class="ui-btn ui-btn-ghost ui-btn-xs prof-pick" [class.is-disabled]="savingPicture">
-          <input type="file" accept="image/jpeg,image/png,image/webp" (change)="onPictureSelect($event)"
-                 [disabled]="savingPicture" aria-labelledby="profPictureTitle" aria-describedby="profPictureHint" />
-          <span class="ui-tab-icon material-icons" aria-hidden="true">add_photo_alternate</span>
-          {{ savingPicture ? 'Saving…' : companyLogo ? 'Replace picture' : 'Add picture' }}
-        </label>
-        <button *ngIf="companyLogo && !savingPicture" type="button" class="ui-btn ui-btn-ghost ui-btn-xs" (click)="removePicture()">Remove</button>
-      </div>
-      <p *ngIf="pictureNote && !pictureError" class="ui-hint" role="status">Saved: {{ pictureNote }}.</p>
-      <p *ngIf="pictureError" class="ui-error" role="alert">{{ pictureError }}</p>
     </div>
   </div>
-</section>
 
-<!-- ── loading ── -->
-<div *ngIf="loading" class="mexa-card mexa-empty" aria-busy="true" role="status">
-  <span class="ui-spinner" aria-hidden="true"></span> Loading profile…
-</div>
+  <!-- ── could not load ── -->
+  <section *ngIf="!loading && errorMsg" class="mexa-card pf-card" aria-label="My Profile">
+    <app-state kind="error" title="Your profile could not be loaded" [text]="errorMsg"
+               action="Try again" (act)="load()"></app-state>
+  </section>
 
-<!-- ── error ── -->
-<div *ngIf="!loading && errorMsg" class="mexa-card" role="alert">
-  <div class="ui-alert ui-alert-error">{{ errorMsg }}</div>
-  <button type="button" (click)="load()" class="ui-btn ui-btn-ghost ui-btn-sm prof-retry">Try again</button>
+  <ng-container *ngIf="!loading && !errorMsg && profile">
+
+    <!-- ── who: name, role, company and plant ── -->
+    <section class="mexa-card pf-card pf-hero" aria-labelledby="pfName">
+      <!-- the company's picture when it has one (as in the top bar), else the initials -->
+      <span class="pf-avatar" [class.has-picture]="companyLogo" aria-hidden="true">
+        <img *ngIf="companyLogo; else initialsTpl" [appStoredImage]="companyLogo" [imageFallback]="noPerson" alt="" />
+        <ng-template #initialsTpl>{{ initials }}</ng-template>
+      </span>
+      <div class="pf-who">
+        <h2 id="pfName" class="pf-name">{{ profile.username || profile.email }}</h2>
+        <span class="pf-chip pf-role"><span class="material-icons" aria-hidden="true">{{ roleIcon }}</span>{{ role }}</span>
+        <ul *ngIf="profile.company_name || plant" class="pf-meta" aria-label="Company and plant">
+          <li *ngIf="profile.company_name"><span class="material-icons" aria-hidden="true">apartment</span>{{ profile.company_name }}</li>
+          <li *ngIf="plant"><span class="material-icons" aria-hidden="true">factory</span>{{ plant }}</li>
+        </ul>
+      </div>
+      <dl class="pf-facts">
+        <div>
+          <dt>Last sign-in</dt>
+          <dd class="pf-num">
+            <time *ngIf="profile.last_login_at; else noSignIn" [attr.datetime]="profile.last_login_at">{{ lastSignIn }}</time>
+            <ng-template #noSignIn><span class="pf-none">Not recorded</span></ng-template>
+          </dd>
+        </div>
+        <div *ngIf="createdOn">
+          <dt>Account created</dt>
+          <dd class="pf-num"><time [attr.datetime]="profile.created_at">{{ createdOn }}</time></dd>
+        </div>
+      </dl>
+    </section>
+
+    <div class="pf-grid">
+
+      <!-- ── the account record: read-only, managed in administration ── -->
+      <section class="mexa-card pf-card pf-details" aria-labelledby="pfDetailsTitle">
+        <div class="pf-card-head">
+          <h2 id="pfDetailsTitle">Account details</h2>
+          <span class="pf-chip pf-readonly"><span class="material-icons" aria-hidden="true">lock</span>Read only</span>
+        </div>
+        <dl class="pf-rows">
+          <div class="pf-row">
+            <dt>Username</dt>
+            <dd>{{ profile.username || '—' }}</dd>
+          </div>
+          <div class="pf-row">
+            <dt>Email</dt>
+            <dd>{{ profile.email || '—' }}<small>Used to sign in</small></dd>
+          </div>
+          <div *ngIf="mobile" class="pf-row">
+            <dt>Mobile</dt>
+            <dd class="pf-num">{{ mobile }}</dd>
+          </div>
+          <div class="pf-row">
+            <dt>Role</dt>
+            <dd>{{ role }}</dd>
+          </div>
+          <div *ngIf="profile.company_name" class="pf-row">
+            <dt>Company</dt>
+            <dd>{{ profile.company_name }}</dd>
+          </div>
+          <div *ngIf="plant" class="pf-row">
+            <dt>Plant</dt>
+            <dd>{{ plant }}</dd>
+          </div>
+        </dl>
+        <p class="pf-note">
+          <span class="material-icons" aria-hidden="true">info_outline</span>
+          <span>{{ managedBy }}</span>
+        </p>
+      </section>
+
+      <div class="pf-side">
+
+        <!-- ── sign-in and security ── -->
+        <section class="mexa-card pf-card" aria-labelledby="pfSecurityTitle">
+          <div class="pf-card-head">
+            <h2 id="pfSecurityTitle">Sign-in &amp; security</h2>
+          </div>
+          <div class="pf-setting">
+            <span class="pf-tile" aria-hidden="true"><span class="material-icons">vpn_key</span></span>
+            <div class="pf-setting-text">
+              <h3 id="pfPasswordTitle">Password</h3>
+              <p id="pfPasswordHint">At least {{ passwordMin }} characters. You will need your current password to change it.</p>
+              <div class="pf-actions">
+                <button type="button" (click)="openPassword()" class="ui-btn ui-btn-primary ui-btn-sm"
+                        aria-describedby="pfPasswordHint">
+                  <span class="ui-tab-icon material-icons" aria-hidden="true">lock_reset</span>
+                  Change password
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ── the company's picture, set by its company admin; everyone of the company sees it in the top bar (3 Dec 2026) ── -->
+        <section *ngIf="canSetPicture" class="mexa-card pf-card" aria-labelledby="profPictureTitle">
+          <div class="pf-card-head">
+            <h2 id="profPictureTitle">Company picture</h2>
+          </div>
+          <div class="pf-picture">
+            <span class="pf-picture-frame" [class.has-picture]="companyLogo" aria-hidden="true">
+              <img *ngIf="companyLogo; else companyLetter" [appStoredImage]="companyLogo" [imageFallback]="noPerson" alt="" />
+              <ng-template #companyLetter>{{ (profile.company_name || '?').charAt(0).toUpperCase() }}</ng-template>
+            </span>
+            <div class="pf-setting-text">
+              <p id="profPictureHint" class="pf-picture-hint">Shown in the top bar for everyone in {{ profile.company_name || 'your company' }}.
+                JPG, PNG or WebP; you frame it next, and it is saved at up to {{ pictureSide }} × {{ pictureSide }} px.</p>
+              <div class="pf-actions">
+                <label class="ui-btn ui-btn-ghost ui-btn-sm pf-pick" [class.is-disabled]="savingPicture">
+                  <input type="file" accept="image/jpeg,image/png,image/webp" (change)="onPictureSelect($event)"
+                         [disabled]="savingPicture" aria-labelledby="profPictureTitle" aria-describedby="profPictureHint" />
+                  <span *ngIf="savingPicture" class="ui-spinner" aria-hidden="true"></span>
+                  <span *ngIf="!savingPicture" class="ui-tab-icon material-icons" aria-hidden="true">add_photo_alternate</span>
+                  {{ savingPicture ? 'Saving…' : companyLogo ? 'Replace picture' : 'Add picture' }}
+                </label>
+                <button *ngIf="companyLogo && !savingPicture" type="button" class="ui-btn ui-btn-danger-ghost ui-btn-sm" (click)="removePicture()">
+                  <span class="ui-tab-icon material-icons" aria-hidden="true">delete_outline</span>
+                  Remove
+                </button>
+              </div>
+              <p *ngIf="pictureNote && !pictureError" class="ui-hint pf-saved" role="status">
+                <span class="material-icons" aria-hidden="true">check_circle</span>Saved: {{ pictureNote }}.
+              </p>
+              <p *ngIf="pictureError" class="ui-error" role="alert">{{ pictureError }}</p>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </ng-container>
 </div>
 
 
 <!-- ── CHANGE PASSWORD ── -->
 <div *ngIf="showPassword" class="ui-overlay">
-  <div class="ui-dialog ui-dialog-sm" role="dialog" aria-modal="true" aria-labelledby="pwTitle">
+  <div class="ui-dialog ui-dialog-sm" role="dialog" aria-modal="true" aria-labelledby="pwTitle" aria-describedby="pwSubtitle">
 
     <div class="ui-dialog-header">
       <div>
         <h2 id="pwTitle" class="ui-dialog-title">Change password</h2>
-        <p class="ui-dialog-subtitle">Enter your current password, then the new one twice.</p>
+        <p id="pwSubtitle" class="ui-dialog-subtitle">Enter your current password, then the new one twice.</p>
       </div>
-      <button type="button" class="ui-close" (click)="closePassword()" aria-label="Close without saving">
+      <button type="button" class="ui-close" (click)="closePassword()" [disabled]="changingPw" aria-label="Close without saving">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
              class="w-5 h-5" aria-hidden="true">
           <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
@@ -160,26 +187,74 @@
       </button>
     </div>
 
-    <form (ngSubmit)="changePassword()" class="contents" novalidate>
+    <form #pwFormEl (ngSubmit)="changePassword()" (keydown)="watchCaps($event)" (keyup)="watchCaps($event)" class="contents" novalidate>
       <div class="ui-dialog-body">
         <div *ngIf="pwErr" class="ui-alert ui-alert-error mb-4" role="alert">{{ pwErr }}</div>
 
+        <!-- lets a password manager update the saved password of this account -->
+        <input type="email" name="username" autocomplete="username" [value]="profile?.email || ''" readonly hidden />
+
         <div class="ui-field">
           <label for="pwCurrent" class="ui-label">Current password<span class="ui-req" aria-hidden="true">*</span></label>
-          <input id="pwCurrent" type="password" name="current" class="ui-input" autocomplete="current-password"
-                 aria-required="true" [(ngModel)]="pwForm.current_password" />
+          <div class="pf-pass">
+            <input id="pwCurrent" [type]="pwVisible.current ? 'text' : 'password'" name="current" class="ui-input"
+                   autocomplete="current-password" autocapitalize="none" spellcheck="false" aria-required="true"
+                   [class.is-invalid]="pwProblem('current')" [attr.aria-invalid]="pwProblem('current') ? 'true' : null"
+                   [attr.aria-describedby]="pwProblem('current') ? 'pwCurrentErr' : null"
+                   [(ngModel)]="pwForm.current_password" (ngModelChange)="currentEdited()" />
+            <button type="button" class="pf-eye" (click)="toggleVisible('current')" aria-controls="pwCurrent"
+                    [attr.aria-pressed]="pwVisible.current" aria-label="Show password">
+              <span class="material-icons" aria-hidden="true">{{ pwVisible.current ? 'visibility_off' : 'visibility' }}</span>
+            </button>
+          </div>
+          <p *ngIf="pwProblem('current')" id="pwCurrentErr" class="ui-error" role="alert">{{ pwProblem('current') }}</p>
         </div>
+
         <div class="ui-field">
           <label for="pwNew" class="ui-label">New password<span class="ui-req" aria-hidden="true">*</span></label>
-          <input id="pwNew" type="password" name="new" class="ui-input" autocomplete="new-password"
-                 aria-required="true" aria-describedby="pwNewHint" [(ngModel)]="pwForm.new_password" />
-          <p id="pwNewHint" class="ui-hint">At least 8 characters.</p>
+          <div class="pf-pass">
+            <input id="pwNew" [type]="pwVisible.new ? 'text' : 'password'" name="new" class="ui-input"
+                   autocomplete="new-password" autocapitalize="none" spellcheck="false" aria-required="true"
+                   [class.is-invalid]="pwProblem('new')" [attr.aria-invalid]="pwProblem('new') ? 'true' : null"
+                   [attr.aria-describedby]="pwProblem('new') ? 'pwNewErr pwNewChecks' : 'pwNewChecks'"
+                   [(ngModel)]="pwForm.new_password" />
+            <button type="button" class="pf-eye" (click)="toggleVisible('new')" aria-controls="pwNew"
+                    [attr.aria-pressed]="pwVisible.new" aria-label="Show password">
+              <span class="material-icons" aria-hidden="true">{{ pwVisible.new ? 'visibility_off' : 'visibility' }}</span>
+            </button>
+          </div>
+          <p *ngIf="pwProblem('new')" id="pwNewErr" class="ui-error" role="alert">{{ pwProblem('new') }}</p>
+          <ul id="pwNewChecks" class="pf-checks">
+            <li [class.is-met]="pwChecks.length">
+              <span class="material-icons" aria-hidden="true">{{ pwChecks.length ? 'check_circle' : 'radio_button_unchecked' }}</span>
+              At least {{ passwordMin }} characters<span class="sr-only">{{ pwChecks.length ? ' (done)' : '' }}</span>
+            </li>
+            <li [class.is-met]="pwChecks.different">
+              <span class="material-icons" aria-hidden="true">{{ pwChecks.different ? 'check_circle' : 'radio_button_unchecked' }}</span>
+              Not the same as your current password<span class="sr-only">{{ pwChecks.different ? ' (done)' : '' }}</span>
+            </li>
+          </ul>
         </div>
+
         <div class="ui-field">
           <label for="pwConfirm" class="ui-label">Confirm new password<span class="ui-req" aria-hidden="true">*</span></label>
-          <input id="pwConfirm" type="password" name="confirm" class="ui-input" autocomplete="new-password"
-                 aria-required="true" [(ngModel)]="pwForm.confirm_password" />
+          <div class="pf-pass">
+            <input id="pwConfirm" [type]="pwVisible.confirm ? 'text' : 'password'" name="confirm" class="ui-input"
+                   autocomplete="new-password" autocapitalize="none" spellcheck="false" aria-required="true"
+                   [class.is-invalid]="pwProblem('confirm')" [attr.aria-invalid]="pwProblem('confirm') ? 'true' : null"
+                   [attr.aria-describedby]="pwProblem('confirm') ? 'pwConfirmErr' : null"
+                   [(ngModel)]="pwForm.confirm_password" />
+            <button type="button" class="pf-eye" (click)="toggleVisible('confirm')" aria-controls="pwConfirm"
+                    [attr.aria-pressed]="pwVisible.confirm" aria-label="Show password">
+              <span class="material-icons" aria-hidden="true">{{ pwVisible.confirm ? 'visibility_off' : 'visibility' }}</span>
+            </button>
+          </div>
+          <p *ngIf="pwProblem('confirm')" id="pwConfirmErr" class="ui-error" role="alert">{{ pwProblem('confirm') }}</p>
         </div>
+
+        <p class="pf-caps" aria-live="polite">
+          <ng-container *ngIf="capsLock"><span class="material-icons" aria-hidden="true">keyboard_capslock</span>Caps Lock is on.</ng-container>
+        </p>
       </div>
 
       <div class="ui-dialog-footer is-split">

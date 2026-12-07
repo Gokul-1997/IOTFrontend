@@ -103,7 +103,15 @@ test.describe('the company picture', () => {
     await expect(page.locator('img.hdr-company-picture')).toHaveAttribute('src', /^blob:/);
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('user') || '{}').company_logo_url)).toBe(LOGO);
 
+    // everyone in the company sees it, so taking it away is asked first; "Cancel" keeps it
     await card.getByRole('button', { name: 'Remove' }).click();
+    const ask = page.getByRole('alertdialog', { name: 'Remove the company picture?' });
+    await expect(ask).toContainText('Everyone in Ponni Engineering will see the first letter of their name in the top bar instead.');
+    await ask.getByRole('button', { name: 'Cancel' }).click();
+    await expect(ask).toHaveCount(0);
+    expect(sent['picture']).toEqual([{ logo_url: LOGO }]);
+    await card.getByRole('button', { name: 'Remove' }).click();
+    await ask.getByRole('button', { name: 'Remove picture' }).click();
     await expect(page.getByText('Company picture removed')).toBeVisible();
     expect(sent['picture'].at(-1)).toEqual({ logo_url: null });
     await expect(page.locator('img.hdr-company-picture')).toHaveCount(0);
