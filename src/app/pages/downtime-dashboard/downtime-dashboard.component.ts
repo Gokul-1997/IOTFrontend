@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, ChangeDetectorRef, inject } from '@angular/core';
+import { Component, OnInit, OnDestroy, ChangeDetectorRef, effect, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
@@ -25,6 +25,11 @@ import { DashViewTabsComponent } from '../../shared/dash-view/dash-view-tabs.com
 import { SearchSelectDirective } from '../../shared/search-select.directive';
 import { MEXA_TABLE } from '../../shared/table/mexa-table';
 import { TableState, codes } from '../../shared/table/table-state';
+import { ThemeService } from '../../core/services/theme.service';
+import {
+  CostBar, MachineCostRow, costBarChart, dur, machineBars, money, nameList, perHour, reasonBars, reasonChoices,
+  reasonLine, unpricedMachines
+} from './downtime-cost';
 
 /** Charts | Downtime Details (the reason summary and the events), under the tiles both share. */
 const TABS: DashTab[] = [
@@ -48,7 +53,21 @@ const TABS: DashTab[] = [
   selector: 'app-downtime-dashboard',
   standalone: true,
   imports: [DashViewTabsComponent, MetricHelpComponent, AutoApplyDirective, FilterPanelDirective, ReportDateDirective, CommonModule, FormsModule, MatIconModule, RouterModule, NgApexchartsModule, SkeletonComponent, MexaPagerComponent, EnumLabelPipe, SearchSelectDirective, ...MEXA_TABLE],
-  templateUrl: './downtime-dashboard.component.html'
+  templateUrl: './downtime-dashboard.component.html',
+  styles: [`
+    /* the reason picker in the machine cost card's head */
+    .dt-cost-pick { display: inline-flex; align-items: center; gap: .45rem; font-size: .8rem; font-weight: 600; color: var(--mexa-ink-2); }
+    .dt-cost-pick select.ui-input { width: auto; min-width: 9rem; max-width: 15rem; padding-top: .3rem; padding-bottom: .3rem; }
+    .dt-cost-more { margin: .35rem 0 0; }
+    /* On the dark card the cost bars are a light indigo, and the app paints
+       every chart figure light there: these take near-black ink to read. */
+    :host-context(.dark) .dt-cost-chart ::ng-deep .apexcharts-datalabel { fill: #14123a !important; }
+    /* Seven tiles in two columns on a phone: the last one takes the whole
+       row rather than standing alone in half of it. */
+    @media (max-width: 480px) {
+      .mexa-kpis > .mexa-kpi:last-child:nth-child(odd) { grid-column: 1 / -1; }
+    }
+  `]
 })
 export class DowntimeDashboardComponent implements OnInit, OnDestroy, DashViewHooks {
 
@@ -68,10 +87,17 @@ export class DowntimeDashboardComponent implements OnInit, OnDestroy, DashViewHo
      here, so they sort here; the events are paged by the API, which sorts
      and filters them. */
   readonly reasonTable = new TableState<any>([
-    { key: 'reason' }, { key: 'events', type: 'number' }, { key: 'seconds', type: 'number' }, { key: 'share_pct', type: 'number' }
+    { key: 'reason' }, { key: 'events', type: 'number' }, { key: 'seconds', type: 'number' }, { key: 'cost', type: 'number' },
+    { key: 'share_pct', type: 'number' }
+  ]);
+  /* What each machine's recorded downtime cost at its hour rate: every
+     machine is here, so it sorts here; costliest first as it arrives. */
+  readonly machineCostTable = new TableState<MachineCostRow>([
+    { key: 'machine' }, { key: 'hour_rate', type: 'number' }, { key: 'seconds', type: 'number' }, { key: 'cost', type: 'number' },
+    { key: 'reasons', sort: false }
   ]);
   readonly eventTable = new TableState<any>([
-    { key: 'started' }, { key: 'ended' }, { key: 'duration' }, { key: 'machine' },
+    { key: 'started' }, { key: 'ended' }, { key: 'duration' }, { key: 'cost' }, { key: 'machine' },
     { key: 'shift', filter: 'list', options: () => [...this.shifts.map((s: any) => ({ value: s.shift_name || s.shift_code, label: s.shift_name || s.shift_code })),
       { value: 'Unassigned', label: 'Unassigned' }] },
     { key: 'reason', filter: 'list', options: () => (this.data?.by_reason || []).map((r: any) => ({ value: r.reason, label: r.reason })) },
@@ -102,6 +128,21 @@ export class DowntimeDashboardComponent implements OnInit, OnDestroy, DashViewHo
 
   readonly CATEGORIES = ['PLANNED', 'UNPLANNED', 'QUALITY', 'CHANGEOVER'];
 
+  /* ── Recorded downtime in rupees (8 Dec 2026, the user: "Loading for 2
+     hours on a machine at ₹200 an hour is ₹400 lost — a correct chart for
+     every reason and every machine"). The API prices each machine's stops at
+     its own hour rate; these are its rows as the two charts draw them. ── */
+  reasonCostBars: CostBar[] = [];
+  costReasonOptions: { key: string; label: string }[] = [];
+  costMachines: MachineCostRow[] = [];
+  unpriced: MachineCostRow[] = [];
+  /** The reason the machine chart shows: '' for every reason. Works on the loaded rows, never asks the API. */
+  costReason = '';
+  machineCost: { bars: CostBar[]; of: number } = { bars: [], of: 0 };
+  /** Bumped when new cost rows arrive, so only the cost charts that changed are drawn again. */
+  private costVersion = 0;
+  private readonly theme = inject(ThemeService);
+
   private destroy$ = new Subject<void>();
   private search$ = new RxSubject<string>();
 
@@ -110,7 +151,14 @@ export class DowntimeDashboardComponent implements OnInit, OnDestroy, DashViewHo
     private toast: ToastService,
     private cdr: ChangeDetectorRef,
     private auth: AuthService
-  ) {}
+  ) {
+    /* The cost bars are navy, which disappears on the dark card: they take
+       a lighter ink there, so draw them again when the theme flips. */
+    effect(() => {
+      this.theme.isDark();
+      this.cdr.markForCheck();
+    });
+  }
 
   /** Export is its own grant — a company can have this page without being able to take data off it. */
   get canExport(): boolean { return this.auth.hasAction('analytics-downtime', 'export'); }
@@ -174,9 +222,12 @@ export class DowntimeDashboardComponent implements OnInit, OnDestroy, DashViewHo
      summary that sets them against the reasons given. ── */
   private toEvents  = new TileDrill<never>('dtEvents', 'dtEventsTitle');
   private toReasons = new TileDrill<never>('dtReasons', 'dtReasonsTitle');
+  private toMachines = new TileDrill<never>('dtMachines', 'dtMachinesTitle');
 
   openEvents(_?: string): void { this.openDetails(this.toEvents); }
   openReasons(_?: string): void { this.openDetails(this.toReasons); }
+  /** The Downtime Cost tile: what each machine's downtime cost. */
+  openMachines(_?: string): void { this.openDetails(this.toMachines); }
 
   private openDetails(target: TileDrill<never>): void {
     target.pick('');
@@ -228,16 +279,39 @@ export class DowntimeDashboardComponent implements OnInit, OnDestroy, DashViewHo
       availability_pct: null, unaccounted_seconds: 0, reason_coverage_pct: null,
       ...(d.kpis ?? {})
     };
-    if (parts.includes('charts') || parts.includes('table')) next.by_reason = d.by_reason ?? [];
+    if (parts.includes('charts') || parts.includes('table')) {
+      next.by_reason = d.by_reason ?? [];
+      // undefined, not [], from an API that does not price downtime yet
+      next.by_machine = d.by_machine;
+      this.applyCost(next);
+    }
     if (parts.includes('charts')) Object.assign(next, this.normalise(d));
     if (parts.includes('table')) next.events = { data: [], total: 0, page: 1, limit: this.limit, totalPages: 1, ...(d.events ?? {}) };
     this.data = next;
-    if (parts.includes('table')) { this.toEvents.revealIfAsked(); this.toReasons.revealIfAsked(); }
+    if (parts.includes('table')) { this.toEvents.revealIfAsked(); this.toReasons.revealIfAsked(); this.toMachines.revealIfAsked(); }
     // the charts part always comes with the tiles it shares the status donut's seconds with, or after them
     if (parts.includes('charts')) this.applyCharts(next);
     this.updatedAt = updatedLabel(d.updated_at);
     this.cdr.markForCheck();
     return true;
+  }
+
+  /** The cost rows as the charts and tables use them; the picked reason stays while it still cost something. */
+  private applyCost(d: any): void {
+    this.reasonCostBars = reasonBars(d.by_reason);
+    this.costReasonOptions = reasonChoices(d.by_reason);
+    this.costMachines = d.by_machine ?? [];
+    this.unpriced = unpricedMachines(this.costMachines);
+    if (this.costReason && !this.costReasonOptions.some(o => o.key === this.costReason)) this.costReason = '';
+    this.machineCost = machineBars(this.costMachines, this.costReason);
+    this.costVersion++;
+  }
+
+  /** Pick the reason the machine chart shows: from the rows already here. */
+  setCostReason(key: string): void {
+    this.costReason = key || '';
+    this.machineCost = machineBars(this.costMachines, this.costReason);
+    this.cdr.markForCheck();
   }
 
   /** The charts' series, built once per answer rather than in getters. */
@@ -332,6 +406,69 @@ export class DowntimeDashboardComponent implements OnInit, OnDestroy, DashViewHo
 
   /** The Downtime page, where a stop's reason is entered — for whoever may open it. */
   get canRecordReasons(): boolean { return this.auth.hasPermission('page:downtime'); }
+
+  /* ── downtime cost ── */
+
+  /** The API prices downtime (an older one sends no downtime_cost at all: then nothing about it shows). */
+  get costKnown(): boolean { return this.data?.kpis?.downtime_cost !== undefined; }
+  /** Charts and tables have cost rows to show (by_machine comes with them). */
+  get costRows(): boolean { return Array.isArray(this.data?.by_machine); }
+
+  /** Master → Tariff & Rates, where hour rates are set — for whoever may open it. */
+  get canSetRates(): boolean { return this.auth.hasPermission('page:analytics-energy:settings'); }
+
+  /** The tile's figure: never ₹0 for machines that have no rate. */
+  get costValue(): string {
+    const k = this.data?.kpis;
+    if (!k) return '--';
+    if (k.downtime_cost === null) return (k.downtime_cost_machines?.of ?? 0) > 0 ? 'Not set' : money(0);
+    return money(k.downtime_cost);
+  }
+
+  /** The tile's one line: what the figure covers. */
+  get costSub(): string {
+    const k = this.data?.kpis;
+    const of = k?.downtime_cost_machines?.of ?? 0, priced = k?.downtime_cost_machines?.priced ?? 0;
+    if (!k || of === 0) return 'No stops recorded';
+    if (k.downtime_cost === null) return 'No hour rates set';
+    if (priced < of) return `${priced} of ${of} machines priced`;
+    return `For ${dur(k.total_downtime_seconds)} recorded`;
+  }
+
+  /** Why a cost chart is empty, in words. */
+  get costEmpty(): string {
+    if (!this.data?.by_reason?.length) return 'No downtime reasons recorded for this period.';
+    if (!this.costMachines.some(m => m.hour_rate !== null && m.hour_rate !== undefined)) {
+      return 'No hour rates set for these machines, so their downtime cannot be priced.';
+    }
+    return 'No priced downtime in this period.';
+  }
+
+  /** The picked reason's name. */
+  get costReasonLabel(): string { return this.costReasonOptions.find(o => o.key === this.costReason)?.label ?? ''; }
+
+  get machineCostEmpty(): string {
+    return this.costReason ? `No priced ${this.costReasonLabel} downtime in this period.` : this.costEmpty;
+  }
+
+  /** "VMC - 9 - M and HMC - 7 - F" — the machines whose downtime is not priced. */
+  get unpricedNames(): string { return nameList(this.unpriced.map(m => m.machine)); }
+  get unpricedSeconds(): number { return this.unpriced.reduce((sum, m) => sum + (Number(m.seconds) || 0), 0); }
+
+  readonly money = money;
+  readonly perHour = perHour;
+  readonly reasonLine = reasonLine;
+
+  get reasonCostChart(): any {
+    const dark = this.theme.isDark();
+    return this.charts.memo('reasonCostChart', () => costBarChart(this.reasonCostBars, dark, this.costEmpty), `${dark}|${this.costVersion}`);
+  }
+
+  get machineCostChart(): any {
+    const dark = this.theme.isDark();
+    return this.charts.memo('machineCostChart', () => costBarChart(this.machineCost.bars, dark, this.machineCostEmpty),
+                            `${dark}|${this.costVersion}|${this.costReason}`);
+  }
 
   /** True when telemetry exists but nobody has entered a single reason —
    *  a setup gap, not an empty filter result. */

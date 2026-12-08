@@ -10,7 +10,7 @@ describe('metricHelp', () => {
   // every topic a template asks for (grep "app-metric-help" and reports.ts)
   const used = [
     'oee', 'availability', 'performance', 'quality', 'produced', 'run_time', 'idle_time',
-    'downtime_reasons', 'declared_downtime', 'onoff_availability', 'unaccounted', 'alarm_time', 'mttr',
+    'downtime_reasons', 'declared_downtime', 'downtime_cost', 'onoff_availability', 'unaccounted', 'alarm_time', 'mttr',
     'target', 'accepted', 'rejected', 'rework', 'utilization', 'running_share', 'production_vs_target',
     'machine_status', 'run_hours', 'energy_total', 'efficiency',
     'avg_oee', 'avg_availability', 'avg_performance', 'avg_quality',
@@ -63,6 +63,8 @@ describe('metricHelp', () => {
   it('defines a Unit without changing the energy or cost calculation', () => {
     expect(metricHelp('energy_consumed').what).toContain('1 Unit = 1 kWh');
     expect(metricHelp('energy_cost').formula?.[0]).toBe('Energy cost = Units used × ₹ per Unit');
+    // the user's own example (8 Dec 2026): Loading 2 h at ₹200 an hour
+    expect(metricHelp('downtime_cost').example).toContain('2 × ₹200 = ₹400');
     expect(metricHelp('energy_per_part').formula?.[0]).toBe('Energy per part = Units used ÷ parts made');
   });
 

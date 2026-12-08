@@ -72,7 +72,7 @@
      the page does not jump when the data lands. No values are shown —
      a placeholder reading would be a claim about a machine. -->
 <ng-container *ngIf="loading && !views.has('kpis')">
-  <app-skeleton kind="kpis" [count]="6" label="Loading dashboard"></app-skeleton>
+  <app-skeleton kind="kpis" [count]="7" label="Loading dashboard"></app-skeleton>
 </ng-container>
 
 <ng-container *ngIf="views.has('kpis')">
@@ -100,7 +100,20 @@
       <p class="mexa-kpi-sub">{{ data.kpis.open_events }} still open</p>
     </div>
 
-    <div class="mexa-kpi kpi1 mexa-kpi-drill">
+    <!-- What the recorded downtime cost: each machine's hours at its own
+         hour rate (Master → Tariff & Rates). Opens the cost of each machine. -->
+    <div *ngIf="costKnown" class="mexa-kpi kpi1 mexa-kpi-drill" data-testid="downtime-cost-tile">
+      <div class="mexa-kpi-head">
+        <span class="mexa-kpi-label">Downtime Cost <app-metric-help topic="downtime_cost"></app-metric-help></span>
+        <span class="mexa-kpi-icon red" aria-hidden="true">
+          <mat-icon>currency_rupee</mat-icon>
+        </span>
+      </div>
+      <p class="mexa-kpi-value"><button type="button" class="mexa-kpi-open" (click)="openMachines('')" aria-labelledby="dtk7-name dtk7-value dtk7-act"><span id="dtk7-value">{{ costValue }}</span></button></p><span hidden id="dtk7-name">Downtime cost:</span><span hidden id="dtk7-act">show what each machine's downtime cost</span>
+      <p class="mexa-kpi-sub">{{ costSub }}</p>
+    </div>
+
+    <div class="mexa-kpi kpi2 mexa-kpi-drill">
       <div class="mexa-kpi-head">
         <span class="mexa-kpi-label">Availability <app-metric-help topic="onoff_availability"></app-metric-help></span>
         <span class="mexa-kpi-icon green"  aria-hidden="true">
@@ -212,6 +225,51 @@
       </div>
     </section>
   </div>
+
+  <!-- ══════════ DOWNTIME COST — ₹ by reason and by machine ══════════
+       Each machine's hours at its own hour rate. The reason picker works on
+       the rows already here; it never asks the API. -->
+  <ng-container *ngIf="costRows">
+  <div class="mexa-grid lg:grid-cols-2">
+    <section class="mexa-card" aria-labelledby="dtCostReasonTitle" data-testid="cost-by-reason">
+      <h2 id="dtCostReasonTitle" class="mexa-card-title mexa-card-title-left">Downtime Cost by Reason <app-metric-help topic="downtime_cost"></app-metric-help></h2>
+      <apx-chart *ngIf="reasonCostBars.length" class="dt-cost-chart"
+        [series]="reasonCostChart.series" [chart]="reasonCostChart.chart" [plotOptions]="reasonCostChart.plotOptions"
+        [colors]="reasonCostChart.colors" [dataLabels]="reasonCostChart.dataLabels" [legend]="reasonCostChart.legend"
+        [xaxis]="reasonCostChart.xaxis" [yaxis]="reasonCostChart.yaxis" [grid]="reasonCostChart.grid"
+        [tooltip]="reasonCostChart.tooltip" [noData]="reasonCostChart.noData"></apx-chart>
+      <p *ngIf="!reasonCostBars.length" class="mexa-empty" data-testid="cost-empty">{{ costEmpty }}</p>
+    </section>
+
+    <section class="mexa-card" aria-labelledby="dtCostMachineTitle" data-testid="cost-by-machine">
+      <div class="mexa-card-head mexa-card-head-wrap">
+        <h2 id="dtCostMachineTitle" class="mexa-card-title mexa-card-title-left">Downtime Cost by Machine</h2>
+        <label *ngIf="costReasonOptions.length > 1" class="dt-cost-pick" for="dtCostReason">
+          <span>Reason</span>
+          <select id="dtCostReason" class="ui-input" [ngModel]="costReason" (ngModelChange)="setCostReason($event)"
+                  [ngModelOptions]="{ standalone: true }">
+            <option value="">All reasons</option>
+            <option *ngFor="let o of costReasonOptions" [value]="o.key">{{ o.label }}</option>
+          </select>
+        </label>
+      </div>
+      <!-- made afresh for each reason, so the new bars ease in -->
+      <div *ngFor="let k of [costReason]" class="mexa-swap">
+        <apx-chart *ngIf="machineCost.bars.length" class="dt-cost-chart"
+          [series]="machineCostChart.series" [chart]="machineCostChart.chart" [plotOptions]="machineCostChart.plotOptions"
+          [colors]="machineCostChart.colors" [dataLabels]="machineCostChart.dataLabels" [legend]="machineCostChart.legend"
+          [xaxis]="machineCostChart.xaxis" [yaxis]="machineCostChart.yaxis" [grid]="machineCostChart.grid"
+          [tooltip]="machineCostChart.tooltip" [noData]="machineCostChart.noData"></apx-chart>
+        <p *ngIf="!machineCost.bars.length" class="mexa-empty">{{ machineCostEmpty }}</p>
+      </div>
+      <p *ngIf="machineCost.of > machineCost.bars.length" class="mexa-card-hint dt-cost-more">
+        The {{ machineCost.bars.length }} costliest of {{ machineCost.of }} machines · every machine is on Downtime Details.
+      </p>
+    </section>
+  </div>
+  <ng-container *ngTemplateOutlet="unpricedNote"></ng-container>
+  </ng-container>
+
   <!-- ══════════ ROW 3 — shift, status mix, hourly ══════════ -->
   <div class="mexa-grid lg:grid-cols-3">
 
@@ -318,6 +376,7 @@
               <th scope="col" mexaCol="reason">Downtime Reason</th>
               <th class="qty" scope="col" mexaCol="events">Occurrences</th>
               <th class="qty" scope="col" mexaCol="seconds">Total downtime</th>
+              <th *ngIf="costRows" class="qty" scope="col" mexaCol="cost">Cost</th>
               <th scope="col" mexaCol="share_pct">Contribution</th>
             </tr>
           </thead>
@@ -326,6 +385,10 @@
               <td class="strong">{{ r.reason }}</td>
               <td class="num qty">{{ r.events }}</td>
               <td class="num qty">{{ hours(r.seconds) }}</td>
+              <td *ngIf="costRows" class="num qty" [class.muted]="r.cost === null">
+                {{ r.cost === null ? 'Not priced' : money(r.cost) }}
+                <span *ngIf="r.cost !== null && r.unpriced_seconds > 0" class="mexa-rank-sub">{{ hours(r.unpriced_seconds) }} not priced</span>
+              </td>
               <td>
                 <!-- bar and number together; the bar alone would not be
                      readable to a screen reader or in greyscale -->
@@ -336,7 +399,7 @@
               </td>
             </tr>
             <tr *ngIf="!data.by_reason.length">
-              <td colspan="4">
+              <td [attr.colspan]="costRows ? 5 : 4">
                 
                 <div class="mexa-empty">
               <div class="downtime-empty">
@@ -373,6 +436,40 @@
     </section>
   </div>
 
+  <!-- ══════════ DOWNTIME COST BY MACHINE ══════════
+       Each machine's hours at its own rate, and the reasons they went on.
+       A machine with no rate is listed with its hours, never as ₹0. -->
+  <section *ngIf="costRows" class="mexa-card mexa-scroll-target" id="dtMachines" aria-labelledby="dtMachinesTitle" data-testid="cost-machines">
+    <h2 id="dtMachinesTitle" tabindex="-1" class="mexa-card-title mexa-card-title-left">Downtime Cost by Machine <app-metric-help topic="downtime_cost"></app-metric-help></h2>
+    <ng-container *ngTemplateOutlet="unpricedNote"></ng-container>
+    <div class="mexa-tablewrap" tabindex="0" role="region" aria-label="Downtime cost by machine — scroll sideways to see every column">
+      <table class="mexa-table" style="min-width:0" [mexaTable]="machineCostTable">
+        <caption class="sr-only">What each machine's recorded downtime cost at its hour rate, costliest first</caption>
+        <thead>
+          <tr>
+            <th scope="col" mexaCol="machine">Machine</th>
+            <th class="qty" scope="col" mexaCol="hour_rate">₹ per hour</th>
+            <th class="qty" scope="col" mexaCol="seconds">Downtime</th>
+            <th class="qty" scope="col" mexaCol="cost">Cost</th>
+            <th class="col-md" scope="col" mexaCol="reasons">Reasons</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let m of costMachines | tableView:machineCostTable:machineCostTable.version">
+            <td class="strong">{{ m.machine }}</td>
+            <td class="num qty" [class.muted]="m.hour_rate === null">{{ m.hour_rate === null ? 'Not set' : perHour(m.hour_rate) }}</td>
+            <td class="num qty">{{ hours(m.seconds) }}</td>
+            <td class="num qty" [class.muted]="m.cost === null">{{ m.cost === null ? 'Not priced' : money(m.cost) }}</td>
+            <td class="col-md wrap">{{ reasonLine(m) }}</td>
+          </tr>
+          <tr *ngIf="!costMachines.length">
+            <td colspan="5"><p class="mexa-empty">No downtime recorded for this period.</p></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
      <!-- ══════════ DOWNTIME DETAILS ══════════ -->
   <section class="mexa-card mexa-scroll-target" id="dtEvents" aria-labelledby="dtEventsTitle">
     <div class="mexa-tablebar">
@@ -408,6 +505,7 @@
             <th scope="col" mexaCol="started">Start Time</th>
             <th class="col-lg" scope="col" mexaCol="ended">End Time</th>
             <th class="qty" scope="col" mexaCol="duration">Duration</th>
+            <th *ngIf="costRows" class="qty col-md" scope="col" mexaCol="cost">Cost</th>
             <th scope="col" mexaCol="machine">Machine</th>
             <th class="col-md" scope="col" mexaCol="shift">Shift</th>
             <th scope="col" mexaCol="reason">Downtime Reason</th>
@@ -422,6 +520,10 @@
             <td class="num whitespace-nowrap">{{ e.started_at | date:'d MMM y, h:mm a' }}</td>
             <td class="num whitespace-nowrap col-lg">{{ e.ended_at ? (e.ended_at | date:'d MMM y, h:mm a') : '-' }}</td>
             <td class="num qty">{{ hours(e.duration_seconds) }}</td>
+            <td *ngIf="costRows" class="num qty col-md" [class.muted]="e.cost === null || e.cost === undefined">
+              {{ e.cost === null || e.cost === undefined ? 'Not priced' : money(e.cost) }}
+              <span *ngIf="e.hour_rate !== null && e.hour_rate !== undefined" class="mexa-rank-sub">at {{ perHour(e.hour_rate) }}</span>
+            </td>
             <td class="strong">{{ e.machine_serial_no }}</td>
             <td class="col-md">{{ e.shift_name || '--' }}</td>
             <td class="wrap">
@@ -437,7 +539,7 @@
             </td>
           </tr>
           <tr *ngIf="!data.events.data.length">
-            <td colspan="10">
+            <td [attr.colspan]="costRows ? 11 : 10">
               
               <div class="mexa-empty">
               <div class="downtime-empty">
@@ -479,3 +581,12 @@
   </ng-container>
   </div>
 </div>
+
+<!-- Machines with downtime and no hour rate: named, with where to set it.
+     One line, as every problem note. -->
+<ng-template #unpricedNote>
+  <p *ngIf="unpriced.length" class="mexa-note mexa-note-warn" role="status" data-testid="cost-unpriced">
+    <strong>No hour rate for {{ unpricedNames }}</strong> — {{ hours(unpricedSeconds) }} of downtime not priced.
+    <a *ngIf="canSetRates" routerLink="/energy-tariff" class="mexa-note-action">Set hour rates</a>
+  </p>
+</ng-template>

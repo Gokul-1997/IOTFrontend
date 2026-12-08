@@ -199,6 +199,14 @@ export function metricHelp(topic: string, basis: HelpBasis = 'period'): MetricHe
         example: 'Three stops of 20, 25 and 15 minutes recorded: 1 hour of downtime.',
         why: 'Compare it with Idle time. Idle time the machine measured but nobody recorded is shown as "unaccounted" — the stops whose cause is unknown.'
       };
+    case 'downtime_cost':
+      return {
+        title: 'Downtime cost',
+        what: 'What the recorded downtime cost: each stop\'s hours at its own machine\'s rate per hour, set on Master → Tariff & Rates.',
+        formula: ['Cost = Downtime hours × the machine\'s ₹ per hour', 'Total = the sum over every stop, reason and machine'],
+        example: 'Loading for 2 hours on a machine whose rate is ₹200 an hour: 2 × ₹200 = ₹400.',
+        why: 'Shows which reasons and machines lose the most money, so fixing starts with the costliest. A machine with no rate set is left out and named, never counted as ₹0.'
+      };
     case 'unaccounted':
       return {
         title: 'Unaccounted idle time',
