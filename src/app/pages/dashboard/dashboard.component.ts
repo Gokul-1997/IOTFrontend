@@ -276,6 +276,7 @@ duration = 8;
     if (source.produced_qty  !== undefined) target.produced_qty  = source.produced_qty;
     if (source.operator_name !== undefined) target.operator_name = source.operator_name;
     if (source.part_name     !== undefined) target.part_name     = source.part_name;
+    if (source.part_number   !== undefined) target.part_number   = source.part_number;
     if (source.component_id  !== undefined) target.component_id  = source.component_id;
 
     // BUG FIX — permanent, root-cause fix (see MobileApp/src/screens/dashboard/DashboardScreen.tsx
