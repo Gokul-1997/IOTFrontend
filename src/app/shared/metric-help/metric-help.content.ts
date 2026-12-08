@@ -202,7 +202,7 @@ export function metricHelp(topic: string, basis: HelpBasis = 'period'): MetricHe
     case 'downtime_cost':
       return {
         title: 'Downtime cost',
-        what: 'What the recorded downtime cost: each stop\'s hours at its own machine\'s rate per hour, set on Master → Tariff & Rates.',
+        what: 'What the recorded downtime cost: each stop\'s hours at its own machine\'s rate per hour, set on Master → Machine Hour Rates.',
         formula: ['Cost = Downtime hours × the machine\'s ₹ per hour', 'Total = the sum over every stop, reason and machine'],
         example: 'Loading for 2 hours on a machine whose rate is ₹200 an hour: 2 × ₹200 = ₹400.',
         why: 'Shows which reasons and machines lose the most money, so fixing starts with the costliest. A machine with no rate set is left out and named, never counted as ₹0.'
@@ -257,7 +257,7 @@ export function metricHelp(topic: string, basis: HelpBasis = 'period'): MetricHe
     case 'energy_cost':
       return {
         title: 'Total energy cost',
-        what: 'Estimated energy cost at the tariffs currently set on Master → Tariff & Rates. Historical bills may use different rates.',
+        what: 'Estimated energy cost at the tariffs currently set on Master → Energy Tariff. Historical bills may use different rates.',
         formula: ['Energy cost = Units used × ₹ per Unit'],
         example: '1,248.6 Units at ₹10.95 per Unit: ₹13,672.',
         why: 'Each machine uses its own tariff or the company default. Missing readings, rejected intervals, missing tariffs or different currencies leave the full selection cost unavailable.'
@@ -296,7 +296,7 @@ export function metricHelp(topic: string, basis: HelpBasis = 'period'): MetricHe
       return {
         title: 'Overload alerts',
         what: 'Machines whose power went above their overload limit (kW) in the period. The tile names the one furthest over.',
-        formula: ['Overload = peak kW above the limit set on Master → Tariff & Rates'],
+        formula: ['Overload = peak kW above the limit set on Master → Energy Tariff'],
         example: 'A limit of 12 kW and a peak of 15.2 kW: 3.2 kW over.',
         why: 'Repeated overloads strain the motor and the supply. No limit set means no alert.'
       };

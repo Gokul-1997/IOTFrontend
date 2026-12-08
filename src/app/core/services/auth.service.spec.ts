@@ -327,6 +327,45 @@ describe('AuthService.hasAction — role and company together', () => {
   });
 });
 
+/* Machine Hour Rates and the Energy Tariff, apart (8 Dec 2026): S&T gives a
+   company either one without the other. */
+describe('AuthService.companyHas — Machine Hour Rates apart from Energy', () => {
+  test('a company with hour rates and no Energy prices its downtime', () => {
+    seedUser({ roles: ['SUPERVISOR'], permissions: ['page:analytics-downtime:view'],
+               company_permissions: ['page:analytics-downtime:view', 'page:hour-rates:view'] });
+    expect(service.companyHas('page:hour-rates')).toBe(true);
+    expect(service.companyHas('page:analytics-energy')).toBe(false);
+  });
+
+  test('a company with Energy and its tariff but not hour rates does not', () => {
+    seedUser({ roles: ['COMPANY_ADMIN'], permissions: [],
+               company_permissions: ['page:analytics-energy:view', 'page:analytics-energy:settings'] });
+    expect(service.companyHas('page:hour-rates')).toBe(false);
+    expect(service.hasPermission('page:hour-rates')).toBe(false);
+    expect(service.hasPermission('page:analytics-energy:settings')).toBe(true);
+  });
+
+  test('it is the company that counts, not the role: a role without the page still sees the cost', () => {
+    seedUser({ roles: ['SUPERVISOR'], permissions: ['page:analytics-downtime:view'],
+               company_permissions: ['page:analytics-downtime:view', 'page:hour-rates:view', 'page:hour-rates:edit'] });
+    expect(service.companyHas('page:hour-rates')).toBe(true);
+    expect(service.hasPermission('page:hour-rates')).toBe(false);
+    expect(service.hasAction('hour-rates', 'edit')).toBe(false);
+  });
+
+  test('view without edit: the page opens, the rates cannot be changed', () => {
+    seedUser({ roles: ['COMPANY_ADMIN'], permissions: [], company_permissions: ['page:hour-rates:view'] });
+    expect(service.hasPermission('page:hour-rates')).toBe(true);
+    expect(service.hasAction('hour-rates', 'edit')).toBe(false);
+  });
+
+  test('a company with no grants is fresh and unrestricted', () => {
+    seedUser({ roles: ['COMPANY_ADMIN'], permissions: [], company_permissions: [] });
+    expect(service.companyHas('page:hour-rates')).toBe(true);
+    expect(service.hasAction('hour-rates', 'edit')).toBe(true);
+  });
+});
+
 describe('AuthService.hasWidget', () => {
   test('SNT_SUPER can see all widgets', () => {
     seedUser({ roles: ['SNT_SUPER'] });

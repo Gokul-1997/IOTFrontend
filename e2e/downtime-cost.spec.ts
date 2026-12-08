@@ -5,8 +5,9 @@ import { test, expect, seedAuth } from './fixtures/auth';
  * from the rates the user adds, a chart on the Downtime page. Loading for 2
  * hours on a machine at ₹200 an hour is a ₹400 loss. Every reason and every
  * machine, a correct chart." Each machine's stops are priced at its own rate
- * (Master → Tariff & Rates). A machine with no rate is named, never counted
- * as ₹0.
+ * (Master → Machine Hour Rates). A machine with no rate is named, never
+ * counted as ₹0. A company S&T has not given Machine Hour Rates sees no
+ * rupees at all (8 Dec 2026).
  */
 
 const json = (body: any) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
@@ -80,9 +81,10 @@ const noRates = {
 };
 
 /** The page on `data`; returns how many times it asked the API for downtime. */
-async function open(page: any, data: any, { width = 1440, view = '' } = {}) {
+async function open(page: any, data: any, { width = 1440, view = '', company_permissions = [] as string[] } = {}) {
   const asked = { n: 0 };
-  await seedAuth(page, { roles: ['COMPANY_ADMIN'] });
+  // no company grants: a fresh company, unrestricted — Machine Hour Rates included
+  await seedAuth(page, { roles: ['COMPANY_ADMIN'], company_permissions });
   await page.route('**/api/**', (r: any) => r.fulfill(json({ status: 'success', success: true, data: [] })));
   await page.route('**/api/charts/meta*', (r: any) => r.fulfill(json(meta)));
   await page.route('**/api/dashboard/downtime*', (r: any) => { asked.n++; return r.fulfill(json({ status: 'success', data })); });
@@ -178,7 +180,7 @@ test('every reason and every machine, each machine at its own rate; picking a re
   // the machine with no rate is named, with where to set one
   const note = page.getByTestId('cost-unpriced');
   await expect(note).toHaveText(/No hour rate for VMC - 9 - M — 1h 0m of downtime not priced\.\s*Set hour rates/);
-  await expect(note.getByRole('link', { name: 'Set hour rates' })).toHaveAttribute('href', '/energy-tariff');
+  await expect(note.getByRole('link', { name: 'Set hour rates' })).toHaveAttribute('href', '/hour-rates');
   await drawn(page);
   await page.locator('.mexa-grid', { has: byReason(page) }).screenshot({ path: test.info().outputPath('cost-charts.png') });
 
@@ -202,6 +204,29 @@ test('no machine has an hour rate: it says so and where to set them — never �
   await expect(byMachine(page)).toContainText('No hour rates set for these machines');
   await expect(page.getByTestId('cost-unpriced')).toContainText('No hour rate for VMC - 1 - F, HMC - 7 - F and VMC - 9 - M');
   await expect(page.getByText('₹0')).toHaveCount(0);
+});
+
+/* S&T shows or hides Machine Hour Rates for each company, apart from Energy (8 Dec 2026). */
+test('a company without Machine Hour Rates sees no rupees: no tile, charts, columns or "not priced" notes', async ({ page }) => {
+  await open(page, plant, { company_permissions: ['page:analytics-downtime:view', 'page:analytics-energy:view', 'page:analytics-energy:settings'] });
+  await expect(page.getByRole('heading', { name: 'Downtime by Reason (Pareto)' })).toBeVisible();
+  await expect(tile(page)).toHaveCount(0);
+  await expect(byReason(page)).toHaveCount(0);
+  await expect(byMachine(page)).toHaveCount(0);
+  await expect(page.getByTestId('cost-unpriced')).toHaveCount(0);
+  await expect(page.locator('.mexa-kpi-cost')).toHaveCount(0);
+  await expect(page.locator('.mexa-kpi')).toHaveCount(6);
+  await page.getByRole('tab', { name: /Downtime Details/ }).click();
+  await expect(page.locator('#dtEvents')).toBeVisible();
+  await expect(page.getByTestId('cost-machines')).toHaveCount(0);
+  await expect(page.locator('#dtEvents thead')).not.toContainText('Cost');
+  await expect(page.getByText(/₹/)).toHaveCount(0);
+});
+
+test('a company with Machine Hour Rates and no Energy prices its downtime all the same', async ({ page }) => {
+  await open(page, example, { company_permissions: ['page:analytics-downtime:view', 'page:hour-rates:view', 'page:hour-rates:edit'] });
+  await expect(tile(page).locator('.mexa-kpi-value')).toHaveText('₹400');
+  await expect.poll(() => axisNames(byReason(page))).toEqual(['Loading']);
 });
 
 test('an API that does not price downtime yet: no cost tile or charts, the rest of the page as before', async ({ page }) => {

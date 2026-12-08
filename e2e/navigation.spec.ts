@@ -25,6 +25,7 @@ test.describe('Route guards — unauthenticated', () => {
     '/oee-reports',
     '/reports',
     '/energy-tariff',
+    '/hour-rates',
     '/job',
     '/component',
     '/plants',

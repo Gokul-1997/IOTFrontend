@@ -5,7 +5,7 @@ import { barFigures, wrapLabel } from '../../shared/bar-figures';
  * Recorded downtime in rupees (8 Dec 2026, the user: "Loading for 2 hours on
  * a machine at ₹200 an hour is ₹400 lost — a correct chart for every reason
  * and every machine"). The API prices each machine's stops at that machine's
- * own hour rate (Master → Tariff & Rates); this turns its rows into the two
+ * own hour rate (Master → Machine Hour Rates); this turns its rows into the two
  * bar charts on the Downtime page and the words around them.
  *
  * A machine with no rate has no rupee figure. It is never drawn as ₹0. The

@@ -166,20 +166,21 @@ test('Quality: a view-only role sees no edit icons; a role with Edit does', asyn
   await expect(page.locator('.absolute.bottom-2.right-2')).toHaveCount(0);
 });
 
-/* Tariff & Rates is its own page under Master, opened by the Energy
-   "Tariff Settings" grant — the same one the API checks before saving. */
+/* Energy Tariff is its own page under Master, opened by the Energy
+   "Tariff Settings" grant — the same one the API checks before saving.
+   Machine hour rates left it on 8 Dec 2026 for Master → Machine Hour Rates. */
 test('Energy: whoever can set the tariff finds it in the top bar and under Master', async ({ page }) => {
   await seedAuth(page, { roles: ['COMPANY_ADMIN'], company_permissions: company });
   await mockAll(page);
   await page.setViewportSize({ width: 1500, height: 900 });
   await page.goto('/energy-dashboard');
   await expect(page.getByRole('heading', { name: 'Energy Dashboard' })).toBeVisible();
-  await expect(page.locator('form.mexa-titlebar').getByRole('link', { name: 'Tariff & rates' })).toHaveAttribute('href', '/energy-tariff');
+  await expect(page.locator('form.mexa-titlebar').getByRole('link', { name: 'Energy tariff' })).toHaveAttribute('href', '/energy-tariff');
 
   await page.getByRole('button', { name: 'Master' }).click();
-  await page.locator('.nav-dropdown').getByRole('link', { name: 'Tariff & Rates' }).click();
+  await page.locator('.nav-dropdown').getByRole('link', { name: 'Energy Tariff' }).click();
   await expect(page).toHaveURL(/\/energy-tariff$/);
-  await expect(page.getByRole('heading', { name: 'Tariff & Rates' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Energy Tariff' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add tariff' })).toBeVisible();
 });
 
@@ -202,7 +203,7 @@ test('Energy: a view-only role gets no tariff link, and the tariff page refuses 
   await mockAll(page);
   await page.goto('/energy-dashboard');
   await expect(page.getByRole('heading', { name: 'Energy Dashboard' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Tariff & rates' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Energy tariff' })).toHaveCount(0);
   await page.goto('/energy-tariff');
   await expect(page).toHaveURL(/\/no-access$/);
 });

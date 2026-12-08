@@ -397,11 +397,11 @@ export class DowntimeDashboardComponent implements OnInit, OnDestroy, DashViewHo
   readonly costHint = LOST_COST_HINT;
   get idleCostLine(): string {
     const k = this.data?.kpis;
-    return k ? lostCostLine(k.idle_cost, k.cost_machines?.priced, k.cost_machines?.of) : '';
+    return k && this.pricesTime ? lostCostLine(k.idle_cost, k.cost_machines?.priced, k.cost_machines?.of) : '';
   }
   get alarmCostLine(): string {
     const k = this.data?.kpis;
-    return k ? lostCostLine(k.alarm_cost, k.cost_machines?.priced, k.cost_machines?.of) : '';
+    return k && this.pricesTime ? lostCostLine(k.alarm_cost, k.cost_machines?.priced, k.cost_machines?.of) : '';
   }
 
   /** The Downtime page, where a stop's reason is entered — for whoever may open it. */
@@ -409,13 +409,18 @@ export class DowntimeDashboardComponent implements OnInit, OnDestroy, DashViewHo
 
   /* ── downtime cost ── */
 
-  /** The API prices downtime (an older one sends no downtime_cost at all: then nothing about it shows). */
-  get costKnown(): boolean { return this.data?.kpis?.downtime_cost !== undefined; }
-  /** Charts and tables have cost rows to show (by_machine comes with them). */
-  get costRows(): boolean { return Array.isArray(this.data?.by_machine); }
+  /** The company prices lost time: S&T gave it Machine Hour Rates (8 Dec 2026).
+   *  A company without them sees no rupees here — no tile, charts, columns or
+   *  "not priced" notes for rates it has no page to set. */
+  get pricesTime(): boolean { return this.auth.companyHas('page:hour-rates'); }
 
-  /** Master → Tariff & Rates, where hour rates are set — for whoever may open it. */
-  get canSetRates(): boolean { return this.auth.hasPermission('page:analytics-energy:settings'); }
+  /** The API prices downtime (an older one sends no downtime_cost at all: then nothing about it shows). */
+  get costKnown(): boolean { return this.pricesTime && this.data?.kpis?.downtime_cost !== undefined; }
+  /** Charts and tables have cost rows to show (by_machine comes with them). */
+  get costRows(): boolean { return this.pricesTime && Array.isArray(this.data?.by_machine); }
+
+  /** Master → Machine Hour Rates, where hour rates are set — for whoever may change them there. */
+  get canSetRates(): boolean { return this.auth.hasAction('hour-rates', 'edit'); }
 
   /** The tile's figure: never ₹0 for machines that have no rate. */
   get costValue(): string {

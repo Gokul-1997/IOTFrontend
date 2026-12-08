@@ -62,8 +62,10 @@ export const NAV_MENUS: NavItem[] = [
       { label: 'Production Lines', path: '/lines', icon: 'linear_scale', permission: 'page:lines' },
       { label: 'Shifts', path: '/shifts', icon: 'schedule', permission: 'page:shifts' },
       { label: 'Operators', path: '/operators', icon: 'badge', permission: 'page:operators' },
-      // every rate in one place: the electricity tariff and each machine's hour rate
-      { label: 'Tariff & Rates', path: '/energy-tariff', icon: 'payments', permission: 'page:analytics-energy:settings' }
+      /* Two pages since 8 Dec 2026 (they were one, "Tariff & Rates"): S&T gives a company
+         either without the other — not every customer has Energy, and every one prices downtime. */
+      { label: 'Energy Tariff', path: '/energy-tariff', icon: 'bolt', permission: 'page:analytics-energy:settings' },
+      { label: 'Machine Hour Rates', path: '/hour-rates', icon: 'currency_rupee', permission: 'page:hour-rates' }
     ]
   },
   /* S&T's whole menu (it opens on Companies). A company admin reaches Users

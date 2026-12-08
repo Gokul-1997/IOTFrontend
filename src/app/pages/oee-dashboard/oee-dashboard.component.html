@@ -260,7 +260,7 @@
   </span></div> -->
   <div class="flex flex-col text-center">
           <span class="text-center">{{ gradeWord(grade(m)) }}</span>
-          <small>{{ m.produced | number }} pcs<ng-container *ngIf="m.idle_cost != null"> · <span [title]="costHint">{{ rupees(m.idle_cost) }} idle</span></ng-container></small>
+          <small>{{ m.produced | number }} pcs<ng-container *ngIf="pricesTime && m.idle_cost != null"> · <span [title]="costHint">{{ rupees(m.idle_cost) }} idle</span></ng-container></small>
         </div></div></div>
       </article>
       <p *ngIf="!pageCards.length" class="mexa-empty">

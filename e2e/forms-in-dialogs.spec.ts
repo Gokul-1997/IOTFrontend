@@ -4,7 +4,7 @@ import { test, expect, seedAuth } from './fixtures/auth';
  * Every form opens in the same dialog the master pages (Machines, Plants,
  * Shifts…) already used: title and × at the top, the fields, Cancel and Save
  * at the foot (19 Oct 2026, "all page same … same flow"). Downtime,
- * Maintenance, Tariff & Rates, My Profile and Quality opened their forms in
+ * Maintenance, Energy Tariff, My Profile and Quality opened their forms in
  * the page instead; the browser's confirm() boxes are the app's own dialog
  * now too.
  */
@@ -159,7 +159,7 @@ test('Maintenance: a view-only role sees the lists, with no add or remove button
   await expect(page.getByRole('button', { name: /Remove schedule/ })).toHaveCount(0);
 });
 
-test('Tariff & Rates: Add tariff and Edit open the dialog; the page holds no form', async ({ page }) => {
+test('Energy Tariff: Add tariff and Edit open the dialog; the page holds no form', async ({ page }) => {
   await seedAuth(page, { roles: ['COMPANY_ADMIN'] });
   await stubApi(page);
   await page.route('**/api/charts/meta*', json({ success: true, data: { machines: [{ id: 25, machine_serial_no: 'HMC - 7 - F' }], shifts: [] } }));

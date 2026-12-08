@@ -9,10 +9,13 @@ import { PhotoCropService } from '../../shared/photo-crop/photo-crop.service';
 
 let fixture: ComponentFixture<MachineFormComponent>, form: MachineFormComponent;
 let upload: Subject<{ fileUrl: string }>, service: any, revoked: ReturnType<typeof vi.fn>, crop: any;
+/** Master → Machine Hour Rates → Edit (page:hour-rates:edit): the form's Cost section */
+let mayRate = true;
 const existing = 'https://old-bucket.s3.example/machine.jpg';
 /** what the framing hands back: the chosen photo framed (4 : 3) and made small */
 const framed = new File(['webp'], 'machine-photo.webp', { type: 'image/webp' });
 beforeEach(async () => {
+  mayRate = true;
   upload = new Subject();
   crop = { open: vi.fn(async (file: File) => ({ file: framed, width: 1600, height: 1200, originalBytes: file.size })) };
   service = {
@@ -25,7 +28,8 @@ beforeEach(async () => {
   Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, writable: true, value: revoked });
   await TestBed.configureTestingModule({ imports: [MachineFormComponent], providers: [
     { provide: MachinesService, useValue: service }, { provide: ToastService, useValue: { error: vi.fn() } },
-    { provide: AuthService, useValue: { getUser: () => ({ plant_id: 2 }) } },
+    { provide: AuthService, useValue: { getUser: () => ({ plant_id: 2 }),
+      hasAction: (module: string, action: string) => module === 'hour-rates' && action === 'edit' && mayRate } },
     { provide: StoredImageService, useValue: { protectedUrl: () => null } },
     { provide: PhotoCropService, useValue: crop }
   ] }).compileComponents();
@@ -244,4 +248,49 @@ test('the machine reports its own IP: shown in the empty box; a different one ty
   type('192.168.1.10');                                             // the same address: nothing to say
   expect(opened.nativeElement.querySelector('#mfIpNote')).toBeNull();
   opened.destroy();
+});
+
+/* 8 Dec 2026: the hour rate belongs to Master → Machine Hour Rates, which S&T
+   gives a company apart from Machines (and from Energy). */
+describe('the hour rate on the machine form', () => {
+  const open = (data?: any) => {
+    const f = TestBed.createComponent(MachineFormComponent);
+    if (data) f.componentInstance.data = data;
+    f.detectChanges();
+    return f;
+  };
+
+  test('with Machine Hour Rates → Edit: the Cost section is there, and a changed rate is saved', () => {
+    const f = open({ id: 9, machine_serial_no: 'CNC-9', plant_id: 2, line_id: 3, hour_rate: '200.00' });
+    expect(f.nativeElement.querySelector('#mfRate')).not.toBeNull();
+    expect(f.nativeElement.querySelector('#mfRateHint')?.textContent).toContain('Master → Machine Hour Rates');
+    f.componentInstance.form.patchValue({ hour_rate: 350 });
+    f.componentInstance.save();
+    expect(service.update).toHaveBeenCalledWith(9, expect.objectContaining({ hour_rate: 350 }));
+    f.destroy();
+  });
+
+  test('without it: no Cost section, and an edit never sends the rate — so it cannot clear it', () => {
+    mayRate = false;
+    const f = open({ id: 9, machine_serial_no: 'CNC-9', plant_id: 2, line_id: 3, hour_rate: '200.00', model: 'STM VL850' });
+    expect(f.nativeElement.querySelector('#mfRate')).toBeNull();
+    expect(f.nativeElement.querySelector('#mfSecCost')).toBeNull();
+    expect(f.componentInstance.form.get('hour_rate')).toBeNull();
+    f.componentInstance.form.patchValue({ model: 'STM VL1050' });
+    f.componentInstance.save();
+    const sent = service.update.mock.calls[0][1];
+    expect(sent).toMatchObject({ model: 'STM VL1050' });
+    expect('hour_rate' in sent).toBe(false);
+    f.destroy();
+  });
+
+  test('without it, a new machine goes without a rate', () => {
+    mayRate = false;
+    const f = open();
+    f.componentInstance.form.patchValue({ machine_serial_no: 'VMC-12', line_id: 3 });
+    f.componentInstance.save();
+    expect(service.create).toHaveBeenCalledTimes(1);
+    expect('hour_rate' in service.create.mock.calls[0][0]).toBe(false);
+    f.destroy();
+  });
 });

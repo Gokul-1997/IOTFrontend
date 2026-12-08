@@ -95,6 +95,10 @@ export class MachineFormComponent implements OnInit, AfterViewInit {
   private destroyRef = inject(DestroyRef);
   private auth = inject(AuthService);
   readonly boundPlantId = this.auth.getUser()?.plant_id ?? null;
+  /* The hour rate belongs to Master → Machine Hour Rates (8 Dec 2026), which
+     S&T gives a company apart from Machines. Without its Edit the form has no
+     Cost section and never sends a rate, so it cannot clear one either. */
+  readonly canSetRate = this.auth.hasAction('hour-rates', 'edit');
   private objectUrl: string | null = null;
   private uploadedPlantId: number | null = null;
   form!: FormGroup;
@@ -144,6 +148,7 @@ export class MachineFormComponent implements OnInit, AfterViewInit {
       // what an hour of this machine costs (₹): prices its idle and alarm time
       hour_rate: [null as number | null, [Validators.min(0), Validators.max(1000000)]]
     });
+    if (!this.canSetRate) this.form.removeControl('hour_rate');
     this.loadLines();
   }
 

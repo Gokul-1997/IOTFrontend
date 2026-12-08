@@ -101,7 +101,7 @@
     </div>
 
     <!-- What the recorded downtime cost: each machine's hours at its own
-         hour rate (Master → Tariff & Rates). Opens the cost of each machine. -->
+         hour rate (Master → Machine Hour Rates). Opens the cost of each machine. -->
     <div *ngIf="costKnown" class="mexa-kpi kpi1 mexa-kpi-drill" data-testid="downtime-cost-tile">
       <div class="mexa-kpi-head">
         <span class="mexa-kpi-label">Downtime Cost <app-metric-help topic="downtime_cost"></app-metric-help></span>
@@ -585,8 +585,8 @@
 <!-- Machines with downtime and no hour rate: named, with where to set it.
      One line, as every problem note. -->
 <ng-template #unpricedNote>
-  <p *ngIf="unpriced.length" class="mexa-note mexa-note-warn" role="status" data-testid="cost-unpriced">
+  <p *ngIf="pricesTime && unpriced.length" class="mexa-note mexa-note-warn" role="status" data-testid="cost-unpriced">
     <strong>No hour rate for {{ unpricedNames }}</strong> — {{ hours(unpricedSeconds) }} of downtime not priced.
-    <a *ngIf="canSetRates" routerLink="/energy-tariff" class="mexa-note-action">Set hour rates</a>
+    <a *ngIf="canSetRates" routerLink="/hour-rates" class="mexa-note-action">Set hour rates</a>
   </p>
 </ng-template>

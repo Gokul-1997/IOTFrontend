@@ -310,6 +310,14 @@ export class AuthService implements OnDestroy {
     return this.isLoggedIn() && !this.isSntSuper() && !!this.getUser()?.company_id && this.hasPermission('page:assistant');
   }
 
+  /** Does this person's company use a feature at all, whatever their own
+   *  role holds? e.g. companyHas('page:hour-rates'): S&T gave the company
+   *  Machine Hour Rates, so the Downtime and OEE screens price lost time
+   *  (8 Dec 2026). The same reading as the menu: no grants = unrestricted. */
+  companyHas(permission: string): boolean {
+    return this.isSntSuper() || this.companyAllows(permission);
+  }
+
   /** Has the company been granted this page? A company with no grants at all
    *  is fresh and unrestricted — the reading everything else here takes —
    *  except for an opt-in page. */
