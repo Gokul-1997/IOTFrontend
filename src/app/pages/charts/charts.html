@@ -54,6 +54,20 @@
   <!-- ── BODY ─────────────────────────────────────────────────────────────── -->
   <div class="space-y-4">
 
+    <!-- The machine's shift or whole day as one bar, the same card as on the machine page:
+         running, idle and alarm periods, the jobs it ran and why it stopped -->
+    <ng-container *ngIf="timelineFor as tf">
+      <app-shift-timeline *ngIf="tf.machine; else pickMachine" class="block"
+        [machineId]="tf.machine" [date]="tf.date" [shiftId]="tf.shift"></app-shift-timeline>
+      <ng-template #pickMachine>
+        <section class="bg-common" aria-labelledby="chartsTimelineTitle" data-testid="charts-timeline-pick">
+          <h2 id="chartsTimelineTitle" class="font-semibold text-base">{{ tf.shift ? 'Shift Timeline' : 'Day Timeline' }}</h2>
+          <p class="text-sm text-gray-600 dark:text-gray-400 mt-1">
+            The timeline is drawn for one machine at a time: choose a machine above to see its running, idle and alarm periods and the jobs it ran.</p>
+        </section>
+      </ng-template>
+    </ng-container>
+
     <!-- Per-Part Running vs Idle (Stacked Bar) — controlled by widget:partwise-chart -->
     <div *ngIf="auth.hasWidget('charts', 'partwise-chart')" class="bg-common">
 

@@ -12,6 +12,13 @@ import { AutoApplyDirective } from '../../shared/auto-apply.directive';
 import { Subscription, forkJoin, catchError, of } from 'rxjs';
 import { SearchSelectDirective } from '../../shared/search-select.directive';
 
+/** A rejected or rework line: how many parts, and why (8 Dec 2026). */
+export type QualityKind = 'REJECT' | 'REWORK';
+export interface QualityLine { qty: any; reason: string; }
+export interface SavedQualityLine { kind: QualityKind; qty: number; reason: string | null; }
+/** The most lines of one kind a shift takes — the API's own limit. */
+export const MAX_QUALITY_LINES = 30;
+
 @Component({
   selector: 'app-quality',
   standalone: true,
@@ -47,10 +54,20 @@ export class Quality implements OnInit, OnDestroy {
   rejectedValue: number = 0;
   reworkValue: number = 0;
   editingQuality = false;
-  qualityForm: { reject: any; rework: any; rejectionReason: string; reworkReason: string } = {
-    reject: 0, rework: 0, rejectionReason: '', reworkReason: ''
-  };
-  qualityInvalid = { reject: false, rework: false, rejectionReason: false, reworkReason: false };
+  /*
+   * Each reason with its own quantity (8 Dec 2026, the user: "2 rejected —
+   * hole was big, and 1 more rejected — not fit; same for rework"). The
+   * dialog edits the shift's lines of each kind; the tiles show their sums.
+   */
+  readonly kinds: { key: QualityKind; title: string; reason: string; list: string; example: string; add: string }[] = [
+    { key: 'REJECT', title: 'Rejected parts', reason: 'Rejection reason', list: 'qeRejectReasons', example: 'e.g. Hole oversize', add: 'Add a reject reason' },
+    { key: 'REWORK', title: 'Rework parts', reason: 'Rework reason', list: 'qeReworkReasons', example: 'e.g. Burr on the edge', add: 'Add a rework reason' }
+  ];
+  readonly maxLines = MAX_QUALITY_LINES;
+  qualityLines: Record<QualityKind, QualityLine[]> = { REJECT: [], REWORK: [] };
+  lineErrors: Record<QualityKind, string[]> = { REJECT: [], REWORK: [] };
+  /** The lines together are more than the shift made (the API refuses that too). */
+  overProduced = false;
 
   /** The last load: an empty shift is an answer, a failed request is not. */
   loadState: 'idle' | 'loading' | 'ready' | 'error' = 'idle';
@@ -143,14 +160,70 @@ export class Quality implements OnInit, OnDestroy {
   // REJECTED / REWORK EDITING
   ////////////////////////////////////////////////////
 
-  openQualityEdit() {
+  /** The shift's saved lines; from an API before 8 Dec 2026, one line of each kind from its total and reason. */
+  get savedLines(): SavedQualityLine[] {
+    const d = this.dashboardData;
+    if (Array.isArray(d?.quality_lines)) return d.quality_lines;
+    const out: SavedQualityLine[] = [];
+    if (this.rejectedValue > 0) out.push({ kind: 'REJECT', qty: this.rejectedValue, reason: d?.quality_reasons?.rejection || null });
+    if (this.reworkValue > 0) out.push({ kind: 'REWORK', qty: this.reworkValue, reason: d?.quality_reasons?.rework || null });
+    return out;
+  }
+
+  /** Reasons the company has used lately, to pick from. */
+  suggestions(kind: QualityKind): string[] {
+    const s = this.dashboardData?.reason_suggestions;
+    const list = kind === 'REJECT' ? s?.rejection : s?.rework;
+    return Array.isArray(list) ? list : [];
+  }
+
+  /** The dialog opens on the shift's lines; a kind with none gets one empty line to type into. */
+  openQualityEdit(focus: QualityKind = 'REJECT') {
     if (!this.auth.hasAction('quality', 'edit') || !this.dashboardData) return;
-    this.qualityForm = { reject: this.rejectedValue, rework: this.reworkValue,
-      rejectionReason: this.dashboardData.quality_reasons?.rejection || '',
-      reworkReason: this.dashboardData.quality_reasons?.rework || '' };
-    this.qualityInvalid = { reject: false, rework: false, rejectionReason: false, reworkReason: false };
+    const saved = this.savedLines;
+    for (const { key } of this.kinds) {
+      const mine = saved.filter(l => l.kind === key).map(l => ({ qty: l.qty, reason: l.reason || '' }));
+      this.qualityLines[key] = mine.length ? mine : [{ qty: '', reason: '' }];
+      this.lineErrors[key] = [];
+    }
+    this.overProduced = false;
     this.qualitySaveError = '';
     this.editingQuality = true;
+    this.cdr.detectChanges();
+    this.focusLine(focus, 0);
+  }
+
+  addLine(kind: QualityKind) {
+    if (this.qualityLines[kind].length >= MAX_QUALITY_LINES) return;
+    this.qualityLines[kind].push({ qty: '', reason: '' });
+    this.cdr.detectChanges();
+    this.focusLine(kind, this.qualityLines[kind].length - 1);
+  }
+
+  removeLine(kind: QualityKind, index: number) {
+    this.qualityLines[kind].splice(index, 1);
+    this.lineErrors[kind].splice(index, 1);
+    this.cdr.detectChanges();
+    // focus stays in the section: the line that took this one's place, or the one before, or Add
+    const left = this.qualityLines[kind].length;
+    if (left) this.focusLine(kind, Math.min(index, left - 1));
+    else document.getElementById(`qe-${kind}-add`)?.focus();
+  }
+
+  private focusLine(kind: QualityKind, index: number) {
+    document.getElementById(`qe-${kind}-qty-${index}`)?.focus();
+  }
+
+  /** The parts on a kind's lines as typed so far (a line still blank or wrong counts as none). */
+  lineTotal(kind: QualityKind): number {
+    return this.qualityLines[kind].reduce((n, l) => n + (wholePart(l.qty) ?? 0), 0);
+  }
+
+  /** What is left good of what the shift made, with the lines as typed. */
+  get acceptedAfter(): number | null {
+    const produced = Number(this.dashboardData?.production?.produced);
+    if (!Number.isFinite(produced) || produced <= 0) return null;
+    return produced - this.lineTotal('REJECT') - this.lineTotal('REWORK');
   }
 
   closeQualityEdit() {
@@ -169,27 +242,40 @@ export class Quality implements OnInit, OnDestroy {
     return [machine, shift, day].filter(Boolean).join(' · ');
   }
 
+  /** Every line checked: an empty line is dropped, one with a reason needs its parts. */
   saveQualityEdit() {
-    const whole = (v: any) => v !== null && v !== '' && Number.isInteger(Number(v)) && Number(v) >= 0;
-    this.qualityInvalid = { reject: !whole(this.qualityForm.reject), rework: !whole(this.qualityForm.rework),
-      rejectionReason: this.qualityForm.rejectionReason.length > 500,
-      reworkReason: this.qualityForm.reworkReason.length > 500 };
-    if (Object.values(this.qualityInvalid).some(Boolean)) {
-      const field = this.qualityInvalid.reject ? 'qe-reject' : this.qualityInvalid.rework ? 'qe-rework'
-        : this.qualityInvalid.rejectionReason ? 'qe-reject-reason' : 'qe-rework-reason';
-      document.getElementById(field)?.focus();
-      return;
+    const lines: SavedQualityLine[] = [];
+    let first: [QualityKind, number] | null = null;
+    for (const { key } of this.kinds) {
+      this.lineErrors[key] = this.qualityLines[key].map((l, i) => {
+        const reason = String(l.reason ?? '').replace(/\s+/g, ' ').trim();
+        const blank = (l.qty === '' || l.qty === null || l.qty === undefined) && !reason;
+        if (blank) return '';
+        const qty = wholePart(l.qty);
+        const error = qty === null || qty < 1 ? 'Enter how many parts: a whole number, 1 or more.'
+          : reason.length > 500 ? 'Use 500 characters or fewer for the reason.' : '';
+        if (error) { first ??= [key, i]; return error; }
+        lines.push({ kind: key, qty: qty!, reason: reason || null });
+        return '';
+      });
     }
-    this.saveQuality(Number(this.qualityForm.reject), Number(this.qualityForm.rework));
+    if (first) { this.focusLine(first[0], first[1]); return; }
+    const reject = lines.filter(l => l.kind === 'REJECT').reduce((n, l) => n + l.qty, 0);
+    const rework = lines.filter(l => l.kind === 'REWORK').reduce((n, l) => n + l.qty, 0);
+    const produced = Number(this.dashboardData?.production?.produced);
+    this.overProduced = Number.isFinite(produced) && produced > 0 && reject + rework > produced;
+    if (this.overProduced) return;
+    this.saveQuality(lines, reject, rework);
   }
 
-  private saveQuality(reject: number, rework: number) {
+  private saveQuality(lines: SavedQualityLine[], reject: number, rework: number) {
     if (this.savingQuality || !this.auth.hasAction('quality', 'edit')) return;
     const machine = this.selectedMachine, shift = this.selectedShift, date = this.selectedDate;
     this.savingQuality = true; this.qualitySaveError = '';
-    this.saveSub = this.service.saveQuality({ machine_id: machine, shift_id: shift, date,
-      reject_qty: reject, rework_qty: rework,
-      rejection_reason: this.qualityForm.rejectionReason.trim(), rework_reason: this.qualityForm.reworkReason.trim() }).subscribe({
+    // the totals and joined reasons too, for an API before 8 Dec 2026 that reads only those
+    const joined = (kind: QualityKind) => [...new Set(lines.filter(l => l.kind === kind && l.reason).map(l => l.reason!))].join('; ').slice(0, 500);
+    this.saveSub = this.service.saveQuality({ machine_id: machine, shift_id: shift, date, lines,
+      reject_qty: reject, rework_qty: rework, rejection_reason: joined('REJECT'), rework_reason: joined('REWORK') }).subscribe({
       next: res => {
         this.savingQuality = false;
         if (res?.success) {
@@ -232,6 +318,14 @@ export class Quality implements OnInit, OnDestroy {
     this.hourPerformOptions.xaxis = { categories };
   }
 
+  kindWord(kind: QualityKind): string { return kind === 'REJECT' ? 'Rejection' : 'Rework'; }
   percent(value: unknown): string { const number = this.chartNumber(value); return number == null ? '—' : `${number}%`; }
   private chartNumber(value: unknown): number | null { return value == null || !Number.isFinite(Number(value)) ? null : Number(value); }
+}
+
+/** A whole number of parts as typed, or null. */
+function wholePart(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  const n = Number(value);
+  return Number.isSafeInteger(n) ? n : null;
 }

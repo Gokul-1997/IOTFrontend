@@ -65,3 +65,32 @@ test('the difference agrees with the rounded figures beside it', () => {
   expect(againstStandard(125.2, 95)).toEqual({ text: '30 s slower than standard', tone: 'warn' });
   expect(againstStandard(98.44, 95)).toEqual({ text: '3.4 s slower than standard', tone: 'warn' });
 });
+
+/* Two or three components in a day (8 Dec 2026): each hour against its own job's standard. */
+test('each hour carries the standard and part of the job that ran in it', () => {
+  const v = cycleView([
+    { hour_start: at('08:00'), produced: 30, run_seconds: 2880, cycle_seconds: 96, standard_seconds: 95, part_name: 'Gear housing', part_number: 'GH-2207' },
+    { hour_start: at('09:00'), produced: 20, run_seconds: 2500, cycle_seconds: 125, standard_seconds: 120, part_name: 'Flange', part_number: null },
+    { hour_start: at('10:00'), produced: 0, run_seconds: 600, cycle_seconds: null, standard_seconds: 120, part_name: 'Flange' }
+  ], { seconds: 120, part_name: 'Flange' });
+  expect(v.hours.map(h => [h.std, h.stdCycle, h.part])).toEqual([[95, 95, 'Gear housing · GH-2207'], [120, 120, 'Flange'], [120, 120, 'Flange']]);
+  expect(v.standards).toEqual([95, 120]);
+  // 30 parts against 95 s and 20 against 120 s: 105 s; the hours' own running time over the same parts
+  expect(v.measured).toEqual({ avg: 107.6, std: 105 });
+  expect(v.standard).toEqual({ seconds: 120, part: 'Flange' });
+});
+
+test('hours from an older API, or without a job, carry no standard', () => {
+  const v = cycleView([{ hour_start: at('08:00'), produced: 10, run_seconds: 900, cycle_seconds: 90 }], { seconds: 95 });
+  expect(v.hours[0]).toMatchObject({ std: null, stdCycle: null, part: '' });
+  expect(v.standards).toEqual([]);
+  expect(v.measured).toBeNull();
+});
+
+test('an hour without parts does not count as a standard the day ran to', () => {
+  const v = cycleView([
+    { hour_start: at('08:00'), produced: 10, run_seconds: 900, cycle_seconds: 90, standard_seconds: 95 },
+    { hour_start: at('09:00'), produced: 0, run_seconds: 0, cycle_seconds: null, standard_seconds: 120 }
+  ]);
+  expect(v.standards).toEqual([95]);
+});

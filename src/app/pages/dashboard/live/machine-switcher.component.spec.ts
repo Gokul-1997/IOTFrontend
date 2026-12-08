@@ -72,7 +72,7 @@ test('the name opens the machines on the search box, this one chosen; ↓ and En
   press(search(), 'ArrowDown');
   expect(search().getAttribute('aria-activedescendant')).toBe(options()[2].id);
   press(search(), 'Enter');
-  expect(router.navigate).toHaveBeenCalledWith(['/dashboard/live', 30]);
+  expect(router.navigate).toHaveBeenCalledWith(['/dashboard/live', 30], { replaceUrl: true });
   expect(el().querySelector('.ms-panel')).toBeNull();
   expect(document.activeElement).toBe(trigger());
 });
@@ -88,7 +88,7 @@ test('typing narrows the list; Enter opens the first match; nothing found says s
   expect(el().querySelector('.ms-note')?.textContent).toContain('No machine matches “zzz”.');
   type('lathe');
   press(search(), 'Enter');
-  expect(router.navigate).toHaveBeenCalledWith(['/dashboard/live', 31]);
+  expect(router.navigate).toHaveBeenCalledWith(['/dashboard/live', 31], { replaceUrl: true });
 });
 
 test('each machine shows its status in words; this one follows the page, which the socket keeps live', () => {

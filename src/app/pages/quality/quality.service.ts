@@ -24,8 +24,10 @@ export class QualityService {
             params
         });
     }
-    saveQuality(payload: { machine_id: number; shift_id: number; date: string; reject_qty: number; rework_qty: number;
-        rejection_reason?: string; rework_reason?: string }) {
+    /** The shift's reason lines replace the ones saved; the totals and joined reasons go too, for an older API. */
+    saveQuality(payload: { machine_id: number; shift_id: number; date: string;
+        lines?: { kind: 'REJECT' | 'REWORK'; qty: number; reason: string | null }[];
+        reject_qty: number; rework_qty: number; rejection_reason?: string; rework_reason?: string }) {
         return this.http.post<any>(`${this.api}/quality/entry`, payload);
     }
 }

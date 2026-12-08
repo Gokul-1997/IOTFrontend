@@ -6,14 +6,15 @@ import { BehaviorSubject, Subject, catchError, filter, of, switchMap, takeUntil 
 import { DashboardService } from '../dashboard.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { visibleRefresh } from '../../../shared/visible-refresh';
-import { ReportDateDirective } from '../../../shared/report-date.directive';
 
 const HOUR = 3_600_000;
 const n0 = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
 const hourLabel = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', hour12: true, timeZone: 'Asia/Kolkata' });
 
-/** One hour of the chart: parts made, and the running time per part in the chart's unit. */
-export interface CycleHour { at: number; label: string; parts: number | null; cycle: number | null; seconds: number | null; }
+/** One hour of the chart: parts made, the running time per part in the chart's unit, and the
+ *  standard of the job that ran in the hour (8 Dec 2026), with its part. */
+export interface CycleHour { at: number; label: string; parts: number | null; cycle: number | null; seconds: number | null;
+                             std: number | null; stdCycle: number | null; part: string; }
 export interface CycleView {
   unit: 'Sec' | 'Min';
   hours: CycleHour[];
@@ -23,7 +24,12 @@ export interface CycleView {
   /** the day's running time ÷ its parts, in seconds */
   avgSeconds: number | null;
   latest: { label: string; parts: number; seconds: number } | null;
+  /** the standard of the job on the machine now */
   standard: { seconds: number; part: string } | null;
+  /** the different standards the day's hours with parts ran to, lowest first — two or more when it changed jobs */
+  standards: number[];
+  /** the average and the standard over the hours that have both, the standard weighted by each hour's parts */
+  measured: { avg: number; std: number } | null;
 }
 
 const num = (v: unknown): number | null => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) || Number(v) < 0 ? null : Number(v));
@@ -46,19 +52,29 @@ export function cycleText(seconds: number | null | undefined): string {
 export function cycleView(points: any[], standard?: any): CycleView {
   const rows = (Array.isArray(points) ? points : [])
     .filter(p => Number.isFinite(Date.parse(p?.hour_start)))
-    .map(p => ({ at: Date.parse(p.hour_start), parts: num(p.produced), run: num(p.run_seconds), cycle: num(p.cycle_seconds) }))
+    .map(p => ({ at: Date.parse(p.hour_start), parts: num(p.produced), run: num(p.run_seconds), cycle: num(p.cycle_seconds),
+                 std: num(p.standard_seconds) || null, part: partName(p) }))
     .sort((a, b) => a.at - b.at);
 
   const byHour = new Map(rows.map(r => [r.at, r]));
-  const hours: { at: number; parts: number | null; seconds: number | null }[] = [];
+  const hours: { at: number; parts: number | null; seconds: number | null; std: number | null; part: string }[] = [];
   if (rows.length) {
     for (let at = rows[0].at; at <= rows[rows.length - 1].at && hours.length < 48; at += HOUR) {
       const r = byHour.get(at);
-      hours.push({ at, parts: r ? r.parts : 0, seconds: r ? r.cycle : null });
+      hours.push({ at, parts: r ? r.parts : 0, seconds: r ? r.cycle : null, std: r ? r.std : null, part: r ? r.part : '' });
     }
   }
   const unit = hours.some(h => h.seconds !== null && h.seconds > 600) ? 'Min' : 'Sec';
   const inUnit = (s: number | null) => (s === null ? null : Math.round((unit === 'Min' ? s / 60 : s) * 10) / 10);
+
+  // each hour against its own job's standard: the hours that have parts, running time and a standard
+  const both = rows.filter(r => (r.parts ?? 0) > 0 && r.run !== null && r.std !== null);
+  const bothParts = both.reduce((n, r) => n + r.parts!, 0);
+  const measured = bothParts > 0 ? {
+    avg: Math.round(both.reduce((n, r) => n + r.run!, 0) / bothParts * 10) / 10,
+    std: Math.round(both.reduce((n, r) => n + r.parts! * r.std!, 0) / bothParts * 10) / 10
+  } : null;
+  const standards = [...new Set(rows.filter(r => (r.parts ?? 0) > 0 && r.std !== null).map(r => r.std!))].sort((a, b) => a - b);
 
   const counted = rows.filter(r => r.parts !== null);
   const parts = counted.length ? counted.reduce((n, r) => n + r.parts!, 0) : null;
@@ -69,17 +85,24 @@ export function cycleView(points: any[], standard?: any): CycleView {
 
   const last = [...hours].reverse().find(h => h.seconds !== null && (h.parts ?? 0) > 0);
   const stdSeconds = num(standard?.seconds);
-  const part = [standard?.part_name, standard?.part_number].filter(v => typeof v === 'string' && v.trim()).join(' · ');
 
   return {
     unit,
-    hours: hours.map(h => ({ at: h.at, label: hourLabel.format(new Date(h.at)), parts: h.parts, cycle: inUnit(h.seconds), seconds: h.seconds })),
+    hours: hours.map(h => ({ at: h.at, label: hourLabel.format(new Date(h.at)), parts: h.parts, cycle: inUnit(h.seconds), seconds: h.seconds,
+                             std: h.std, stdCycle: inUnit(h.std), part: h.part })),
     parts,
     hoursWithParts: hours.filter(h => (h.parts ?? 0) > 0).length,
     avgSeconds,
     latest: last ? { label: hourLabel.format(new Date(last.at)), parts: last.parts ?? 0, seconds: last.seconds! } : null,
-    standard: stdSeconds && stdSeconds > 0 ? { seconds: stdSeconds, part } : null
+    standard: stdSeconds && stdSeconds > 0 ? { seconds: stdSeconds, part: partName(standard) } : null,
+    standards,
+    measured
   };
+}
+
+/** "Gear Housing · GH-2207" — a job's part as the panel names it. */
+function partName(p: any): string {
+  return [p?.part_name, p?.part_number].filter(v => typeof v === 'string' && v.trim()).map((v: string) => v.trim()).join(' · ');
 }
 
 /** A cycle time as cycleText rounds it, in seconds — so a difference agrees with the figures beside it. */
@@ -104,22 +127,26 @@ function niceTop(v: number): number {
 
 /*
  * The machine page's Cycle Time card (7 Dec 2026, the user: "not clear …
- * part count need show … best one"). The day's figures first — parts made,
+ * part count need show … best one"). Today's figures first — parts made,
  * the average cycle against the part's standard, the latest hour — then one
  * chart: the parts made in each hour as bars, counted on top, and the
- * hour's cycle time as a line, with the standard cycle time of the job on the
- * machine now as a dashed line to measure it against.
+ * hour's cycle time as a line, with the standard cycle time as a dashed line
+ * to measure it against.
+ *
+ * 8 Dec 2026: always today — the date picker is gone (older days are on the
+ * Charts page and in Reports). A machine that ran two or three components
+ * today is measured hour by hour against each job's own standard: the dashed
+ * line steps when the job changed.
  */
 @Component({
   selector: 'app-cycle-time-panel', standalone: true,
-  imports: [CommonModule, RouterModule, NgApexchartsModule, ReportDateDirective],
+  imports: [CommonModule, RouterModule, NgApexchartsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     :host { display: block; min-width: 0; }
     apx-chart { display: block; min-width: 0; }
     .ct-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: .5rem .75rem; }
     .ct-sub { margin: .15rem 0 0; font-size: var(--fs-small, .75rem); color: var(--mexa-ink-3); }
-    .ct-date { display: inline-flex; align-items: center; gap: .5rem; }
     /* two by two on a phone (a lone last tile takes the row), one row from 900px */
     .ct-stats { display: grid; gap: .6rem; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: .85rem 0 .5rem; }
     .ct-stats > .ct-stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
@@ -146,11 +173,8 @@ function niceTop(v: number): number {
       <div class="ct-head">
         <div>
           <h2 id="cycleTimeTitle" class="mexa-card-title mexa-card-title-left">Cycle Time</h2>
-          <p class="ct-sub">Parts made each hour, and how long each part took</p>
+          <p class="ct-sub">Parts made each hour today, and how long each part took</p>
         </div>
-        <label class="ct-date">Date
-          <input #cycleDate class="mexa-date" type="date" appReportDate [value]="date" (change)="setDate(cycleDate.value)">
-        </label>
       </div>
 
       <p *ngIf="error" class="mexa-note mexa-note-bad" role="alert">{{ error }}</p>
@@ -161,7 +185,7 @@ function niceTop(v: number): number {
           <div class="ct-stat ct-parts">
             <dt>Parts made</dt>
             <dd>{{ v.parts === null ? '--' : fmt(v.parts) }}<small *ngIf="v.parts !== null">{{ v.parts === 1 ? 'part' : 'parts' }}</small></dd>
-            <p>{{ v.hoursWithParts ? 'in ' + v.hoursWithParts + (v.hoursWithParts === 1 ? ' hour' : ' hours') + ' with output' : 'No parts on this date' }}</p>
+            <p>{{ v.hoursWithParts ? 'in ' + v.hoursWithParts + (v.hoursWithParts === 1 ? ' hour' : ' hours') + ' with output' : 'No parts yet today' }}</p>
           </div>
           <div class="ct-stat ct-avg">
             <dt>Average cycle</dt>
@@ -169,12 +193,19 @@ function niceTop(v: number): number {
             <p *ngIf="compare as c; else avgBasis" [class.ct-warn]="c.tone === 'warn'" [class.ct-good]="c.tone === 'good'">{{ c.text }}</p>
             <ng-template #avgBasis><p>Running time ÷ parts, all day</p></ng-template>
           </div>
-          <div *ngIf="isToday" class="ct-stat ct-std">
+          <div class="ct-stat ct-std" data-testid="cycle-standard">
             <dt>Standard cycle</dt>
-            <dd>{{ v.standard ? cycleText(v.standard.seconds) : 'Not set' }}</dd>
-            <p *ngIf="v.standard">{{ v.standard.part || 'The job on the machine now' }}</p>
-            <p *ngIf="!v.standard">No job with a cycle time on the machine<ng-container *ngIf="canEditParts"> —
-              <a routerLink="/component">set it under Components</a></ng-container></p>
+            <ng-container *ngIf="v.standards.length > 1; else oneStandard">
+              <dd>{{ cycleText(v.standards[0]) }} – {{ cycleText(v.standards[v.standards.length - 1]) }}</dd>
+              <p>{{ jobsToday }} jobs today — each hour against its own job's</p>
+            </ng-container>
+            <ng-template #oneStandard>
+              <dd>{{ v.standard ? cycleText(v.standard.seconds) : v.standards.length ? cycleText(v.standards[0]) : 'Not set' }}</dd>
+              <p *ngIf="v.standard">{{ v.standard.part || 'The job on the machine now' }}</p>
+              <p *ngIf="!v.standard && v.standards.length">{{ earlierPart || 'The job that ran earlier today' }}</p>
+              <p *ngIf="!v.standard && !v.standards.length">No job with a cycle time on the machine<ng-container *ngIf="canEditParts"> —
+                <a routerLink="/component">set it under Components</a></ng-container></p>
+            </ng-template>
           </div>
           <div class="ct-stat ct-last">
             <dt>Latest hour</dt>
@@ -188,30 +219,43 @@ function niceTop(v: number): number {
             [plotOptions]="c.plotOptions" [dataLabels]="c.dataLabels" [xaxis]="c.xaxis" [yaxis]="c.yaxis"
             [annotations]="c.annotations" [legend]="c.legend" [grid]="c.grid" [tooltip]="c.tooltip" [responsive]="c.responsive"></apx-chart>
         </div>
-        <p *ngIf="!chart && !error" class="mexa-empty">No parts produced on this date, so there is no cycle time to show.</p>
+        <p *ngIf="!chart && !error" class="mexa-empty">No parts produced yet today, so there is no cycle time to show.</p>
       </ng-container>
 
-      <p class="mexa-card-hint">Bars: parts made in the hour. Line: the hour's running time ÷ its parts{{ view?.standard ? '; dashed: the standard cycle time of the job on the machine now' : '' }}. An hour without parts has no cycle time.</p>
+      <p class="mexa-card-hint">Bars: parts made in the hour. Line: the hour's running time ÷ its parts{{ standardHint }}. An hour without parts has no cycle time.</p>
     </section>`
 })
 export class CycleTimePanelComponent implements OnInit, OnChanges, OnDestroy {
   @Input() machineId!: number;
-  date = CycleTimePanelComponent.today();
   view: CycleView | null = null;
   chart: any = null;
+  /** the jobs run on the machine today, from an API since 8 Dec 2026 */
+  jobsToday = 0;
   loading = true; error = '';
   readonly cycleText = cycleText;
   private sig = '';
-  private selection = new BehaviorSubject<{ machineId: number; date: string } | null>(null);
+  private selection = new BehaviorSubject<number | null>(null);
   private destroy = new Subject<void>();
 
   constructor(private svc: DashboardService, private cdr: ChangeDetectorRef, private auth: AuthService) {}
 
+  /** Today in plant time, worked out on every refresh so a page left open rolls over at midnight. */
   private static today(): string { return new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10); }
-  /** The standard belongs to the job on the machine now, so only today shows it. */
-  get isToday(): boolean { return this.date === CycleTimePanelComponent.today(); }
   get canEditParts(): boolean { return this.auth.hasPermission('page:component'); }
-  get compare() { return this.view ? againstStandard(this.view.avgSeconds, this.view.standard?.seconds ?? null) : null; }
+  /** Each hour against its own job's standard; the job on now when the hours carry none (an older API). */
+  get compare() {
+    const v = this.view;
+    if (!v) return null;
+    return v.measured ? againstStandard(v.measured.avg, v.measured.std) : againstStandard(v.avgSeconds, v.standard?.seconds ?? null);
+  }
+  /** The part of the one job that ran today, when it is no longer on the machine. */
+  get earlierPart(): string { return this.view?.hours.find(h => h.std !== null && h.part)?.part ?? ''; }
+  get standardHint(): string {
+    const v = this.view;
+    if (!v) return '';
+    if (v.standards.length > 1) return '; dashed: the standard cycle time of the job that ran in each hour';
+    return v.standard || v.standards.length ? '; dashed: the standard cycle time' : '';
+  }
   fmt(v: number): string { return n0.format(v); }
 
   get chartLabel(): string {
@@ -224,8 +268,8 @@ export class CycleTimePanelComponent implements OnInit, OnChanges, OnDestroy {
 
   ngOnChanges(): void { this.reload(); }
   ngOnInit(): void {
-    this.selection.pipe(filter((value): value is { machineId: number; date: string } => value !== null),
-      switchMap(value => visibleRefresh(() => this.svc.getCycleTime(value.machineId, value.date).pipe(
+    this.selection.pipe(filter((value): value is number => value !== null),
+      switchMap(machineId => visibleRefresh(() => this.svc.getCycleTime(machineId, CycleTimePanelComponent.today()).pipe(
         catchError(() => of(null))), 30_000)), takeUntil(this.destroy)).subscribe(response => {
       this.loading = false;
       if (response?.status !== 'success') {
@@ -235,42 +279,48 @@ export class CycleTimePanelComponent implements OnInit, OnChanges, OnDestroy {
         return;
       }
       this.error = '';
-      this.apply(response.data?.points || [], response.data?.standard ?? null);
+      this.apply(response.data?.points || [], response.data?.standard ?? null, response.data?.jobs);
       this.cdr.markForCheck();
     });
     if (!this.selection.value) this.reload();
   }
 
-  setDate(date: string): void { if (date && date !== this.date) { this.date = date; this.reload(); } }
-
   /** New figures rebuild the whole chart; the same figures keep the one drawn (ApexCharts adds a tooltip node on every series-only update). */
-  private apply(points: any[], standard: any): void {
+  private apply(points: any[], standard: any, jobs: unknown): void {
     const dark = document.documentElement.classList.contains('dark');
-    const sig = JSON.stringify([points, standard, dark, this.isToday]);
+    const sig = JSON.stringify([points, standard, jobs, dark]);
     if (sig === this.sig) return;
     this.sig = sig;
-    this.view = cycleView(points, this.isToday ? standard : null);
+    this.jobsToday = Array.isArray(jobs) ? jobs.length : 0;
+    this.view = cycleView(points, standard);
     this.chart = this.view.hours.some(h => h.cycle !== null || (h.parts ?? 0) > 0) ? this.buildChart(this.view, dark) : null;
   }
 
   private buildChart(v: CycleView, dark: boolean): any {
     const ink = dark ? '#c7cbd6' : '#4b5262';
-    const std = v.standard ? Math.round((v.unit === 'Min' ? v.standard.seconds / 60 : v.standard.seconds) * 10) / 10 : null;
+    const inUnit = (s: number) => Math.round((v.unit === 'Min' ? s / 60 : s) * 10) / 10;
+    // a day on more than one job steps the standard with the job; one standard is a line across, labelled
+    const stepped = v.standards.length > 1;
+    const flatSeconds = stepped ? null : v.standard?.seconds ?? v.standards[0] ?? null;
+    const std = flatSeconds === null ? null : inUnit(flatSeconds);
     const unitWord = v.unit === 'Min' ? 'min' : 's';
     const partsTop = niceTop(Math.max(...v.hours.map(h => h.parts ?? 0), 1) * 1.2);
-    const cycleTop = niceTop(Math.max(...v.hours.map(h => h.cycle ?? 0), std ?? 0, 1) * 1.15);
+    const cycleTop = niceTop(Math.max(...v.hours.map(h => Math.max(h.cycle ?? 0, stepped ? h.stdCycle ?? 0 : 0)), std ?? 0, 1) * 1.15);
     const stdColor = dark ? '#4ade80' : '#15803d';
     const lineName = `Cycle time (${unitWord} per part)`;
+    const stepName = 'Standard (by job)';
     return {
       series: [
         { name: 'Parts made', type: 'column', data: v.hours.map(h => h.parts) },
-        { name: lineName, type: 'line', data: v.hours.map(h => h.cycle) }
+        { name: lineName, type: 'line', data: v.hours.map(h => h.cycle) },
+        ...(stepped ? [{ name: stepName, type: 'line', data: v.hours.map(h => h.stdCycle) }] : [])
       ],
       chart: { type: 'line', height: 300, toolbar: { show: false }, zoom: { enabled: false }, animations: { enabled: false },
                fontFamily: 'inherit', foreColor: ink },
-      colors: dark ? ['#4b57a6', '#b9c4ff'] : ['#aab4f2', '#2f2d8f'],
-      stroke: { width: [0, 3], curve: 'straight' },
-      markers: { size: [0, 4], strokeWidth: 0, hover: { size: 6 } },
+      colors: dark ? ['#4b57a6', '#b9c4ff', stdColor] : ['#aab4f2', '#2f2d8f', stdColor],
+      stroke: stepped ? { width: [0, 3, 2], curve: ['straight', 'straight', 'stepline'], dashArray: [0, 0, 6] }
+                      : { width: [0, 3], curve: 'straight' },
+      markers: { size: stepped ? [0, 4, 0] : [0, 4], strokeWidth: 0, hover: { size: 6 } },
       // the count sits at the foot of its bar, clear of the line and the standard drawn across the top
       plotOptions: { bar: { columnWidth: '58%', borderRadius: 4, borderRadiusApplication: 'end', dataLabels: { position: 'bottom' } } },
       dataLabels: { enabled: true, enabledOnSeries: [0], offsetY: -4, background: { enabled: false },
@@ -284,18 +334,27 @@ export class CycleTimePanelComponent implements OnInit, OnChanges, OnDestroy {
           labels: { formatter: (x: number) => n0.format(x) } },
         { seriesName: lineName, opposite: true, min: 0, max: cycleTop, tickAmount: 4, forceNiceScale: false,
           title: { text: v.unit === 'Min' ? 'Minutes per part' : 'Seconds per part', style: { fontSize: '11px', fontWeight: 600 } },
-          labels: { formatter: (x: number) => (Math.round(x * 10) / 10).toString() } }
+          labels: { formatter: (x: number) => (Math.round(x * 10) / 10).toString() } },
+        // the stepped standard on the same scale, its own hidden axis: sharing one would stack the two in the legend
+        ...(stepped ? [{ seriesName: stepName, opposite: true, min: 0, max: cycleTop, tickAmount: 4, forceNiceScale: false, show: false }] : [])
       ],
       annotations: { yaxis: std === null ? [] : [{
         y: std, yAxisIndex: 1, borderColor: stdColor, strokeDashArray: 5,
-        label: { text: `Standard ${cycleText(v.standard!.seconds)}`, borderWidth: 0,
+        label: { text: `Standard ${cycleText(flatSeconds)}`, borderWidth: 0,
                  style: { background: stdColor, color: dark ? '#0f1a12' : '#fff', fontSize: '11px', fontWeight: 600 } } }] },
       legend: { show: true, position: 'top', horizontalAlign: 'right', fontSize: '12px', markers: { size: 5 } },
       grid: { borderColor: dark ? 'rgba(148,163,184,.18)' : 'rgba(148,163,184,.3)', padding: { right: 8 } },
+      // the hour names the part that ran in it, when the job is known
       tooltip: { shared: true, intersect: false,
+                 x: { formatter: (label: string, o: any) => {
+                        const h = v.hours[o?.dataPointIndex ?? -1];
+                        return h?.part ? `${h.label} · ${h.part}` : (h?.label ?? label);
+                      } },
                  y: { formatter: (val: number | null, o: any) => o?.seriesIndex === 0
                         ? (val === null || val === undefined ? 'not counted' : `${n0.format(val)} ${val === 1 ? 'part' : 'parts'}`)
-                        : (val === null || val === undefined ? 'no parts, no cycle time' : `${val} ${unitWord} per part`) } },
+                        : o?.seriesIndex === 2
+                          ? (val === null || val === undefined ? 'no job set' : `${val} ${unitWord} per part`)
+                          : (val === null || val === undefined ? 'no parts, no cycle time' : `${val} ${unitWord} per part`) } },
       // a phone fits the bars but not a count over each of a full day's
       responsive: [{ breakpoint: 640, options: { chart: { height: 260 }, dataLabels: { enabled: v.hours.length <= 8 },
                                                  plotOptions: { bar: { columnWidth: '72%' } } } }]
@@ -303,8 +362,8 @@ export class CycleTimePanelComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   private reload(): void {
-    this.view = null; this.chart = null; this.sig = ''; this.error = ''; this.loading = true;
-    if (Number.isSafeInteger(this.machineId) && this.machineId > 0) this.selection.next({ machineId: this.machineId, date: this.date });
+    this.view = null; this.chart = null; this.sig = ''; this.error = ''; this.loading = true; this.jobsToday = 0;
+    if (Number.isSafeInteger(this.machineId) && this.machineId > 0) this.selection.next(this.machineId);
   }
   ngOnDestroy(): void { this.destroy.next(); this.destroy.complete(); this.selection.complete(); }
 }

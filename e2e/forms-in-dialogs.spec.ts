@@ -247,16 +247,18 @@ test('Quality: rejected and rework parts are edited in the dialog, not in the ti
   await page.getByRole('button', { name: 'Edit rejected quantity' }).click();
   const d = dialog(page, 'Edit quality counts');
   await expect(d).toContainText('VMC-1-F · Morning');
-  await expect(d.getByLabel('Rejected parts')).toHaveValue('2');
-  await expect(d.getByLabel('Rework parts')).toHaveValue('1');
-  await d.getByLabel('Rejected parts').fill('-1');
+  // each reason is a line of its own (8 Dec 2026); an API before then sends the totals alone, one line each
+  await expect(d.getByLabel('Rejected parts, line 1', { exact: true })).toHaveValue('2');
+  await expect(d.getByLabel('Rework parts, line 1', { exact: true })).toHaveValue('1');
+  await d.getByLabel('Rejected parts, line 1', { exact: true }).fill('-1');
   await d.getByRole('button', { name: 'Save counts' }).click();
-  await expect(d.getByText('Enter a whole number, 0 or more.')).toBeVisible();
+  await expect(d.getByText('Enter how many parts: a whole number, 1 or more.')).toBeVisible();
   expect(entry).toBeNull();
-  await d.getByLabel('Rejected parts').fill('4');
+  await d.getByLabel('Rejected parts, line 1', { exact: true }).fill('4');
   await d.getByRole('button', { name: 'Save counts' }).click();
   await expect(d).toHaveCount(0);
-  expect(entry).toMatchObject({ machine_id: 1, shift_id: 5, reject_qty: 4, rework_qty: 1 });
+  expect(entry).toMatchObject({ machine_id: 1, shift_id: 5, reject_qty: 4, rework_qty: 1,
+    lines: [{ kind: 'REJECT', qty: 4, reason: null }, { kind: 'REWORK', qty: 1, reason: null }] });
 });
 
 test('the old /machines/create address opens the Machines list, not a dialog with nothing behind it', async ({ authedPage: page }) => {

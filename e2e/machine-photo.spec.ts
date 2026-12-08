@@ -65,3 +65,47 @@ test('the machine page and the Maintenance Dashboard show "No photo" for it too'
   await expect(page.getByRole('img', { name: 'Photo of VMC - 12 - F' })).toHaveClass(/is-no-photo/);
   expect(await page.locator('img[src*="machine_login"]').count()).toBe(0);
 });
+
+/* 8 Dec 2026, the user: on reload the Live Dashboard showed the stock STM
+   machine picture on every card until the photos came. A photo on its way is
+   now a faint empty frame, and one that cannot be loaded says so — the stock
+   picture is never shown, nor even fetched. */
+test('reloading the Live Dashboard: a photo on its way is an empty frame, one that fails says so — never the stock picture', async ({ page }) => {
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9kAAAAASUVORK5CYII=', 'base64');
+  const SLOW = '/api/files/companies/4/images/machines/80e8bcb4-c6f7-4f2e-a3aa-3d0a4f4a4cc1.png';
+  const GONE = '/api/files/companies/4/images/machines/9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d.png';
+  await stub(page);
+  await page.route(/\/api\/dashboard(\?.*)?$/, (r: any) => r.fulfill(ok({
+    status: 'success',
+    shift: { shift_code: 'S1', shiftElapsedMinutes: 60, plannedMinutes: 480 },
+    summary: { total: 2, running: 0, idle: 2 },
+    pagination: { page: 1, per_page: 8, total: 2, total_pages: 1 },
+    machines: [card({ machine_id: 25, machine_serial_no: 'HMC - 7 - F', image_url: SLOW }),
+               card({ machine_id: 30, machine_serial_no: 'VMC - 12 - F', image_url: GONE })]
+  })));
+  let release = () => {};
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/images/machines/80e8bcb4-*', async (r: any) => {
+    await held;
+    await r.fulfill({ status: 200, contentType: 'image/png', body: PNG }).catch(() => {});   // a request the reload dropped
+  });
+  await page.route('**/images/machines/9a1b2c3d-*', (r: any) =>
+    r.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ message: 'File not found' }) }));
+  const stock: string[] = [];
+  page.on('request', (q: any) => { if (q.url().includes('machine_login')) stock.push(q.url()); });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/dashboard');
+  await page.reload();
+  const slow = photoOf(page, /^HMC - 7 - F$/), gone = photoOf(page, /^VMC - 12 - F$/);
+  await expect(slow).toHaveClass(/is-photo-loading/);
+  expect(await slow.getAttribute('src')).toMatch(/^data:image\/svg\+xml/);
+  await expect(gone).not.toHaveClass(/is-photo-loading/);
+  await expect.poll(async () => decodeURIComponent((await gone.getAttribute('src')) || '')).toContain('Photo unavailable');
+  await page.screenshot({ path: test.info().outputPath('live-dashboard-photos-loading.png'), clip: { x: 0, y: 0, width: 1440, height: 640 } });
+
+  release();
+  await expect(slow).toHaveAttribute('src', /^blob:/);
+  await expect(slow).not.toHaveClass(/is-photo-loading/);
+  expect(stock).toEqual([]);
+});

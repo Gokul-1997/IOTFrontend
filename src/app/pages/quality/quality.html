@@ -214,7 +214,7 @@
               <!-- Quality → Edit only: a view-only role (SUPERVISOR) saw this and could change figures.
                    Opens the same dialog as every other form (the figure used to turn into an input in the tile). -->
               <div *ngIf="auth.hasAction('quality', 'edit')" class="absolute bottom-2 right-2">
-                <button type="button" (click)="openQualityEdit()" [disabled]="!dashboardData"
+                <button type="button" (click)="openQualityEdit('REJECT')" [disabled]="!dashboardData"
                   class="ux-icon-btn" aria-label="Edit rejected quantity" title="Edit rejected quantity">
                   <span class="material-icons" aria-hidden="true">edit</span>
                 </button>
@@ -230,7 +230,7 @@
               <p class="text-4xl font-bold text-red-500 dark:text-red-400">{{ reworkValue }}</p>
 
               <div *ngIf="auth.hasAction('quality', 'edit')" class="absolute bottom-2 right-2">
-                <button type="button" (click)="openQualityEdit()" [disabled]="!dashboardData"
+                <button type="button" (click)="openQualityEdit('REWORK')" [disabled]="!dashboardData"
                   class="ux-icon-btn" aria-label="Edit rework quantity" title="Edit rework quantity">
                   <span class="material-icons" aria-hidden="true">edit</span>
                 </button>
@@ -246,13 +246,15 @@
 
     <section *ngIf="dashboardData && auth.hasWidget('quality', 'production-cards')" class="bg-common" aria-labelledby="qualityReasonsTitle">
       <h2 id="qualityReasonsTitle" class="mexa-card-title mexa-card-title-left mb-2">Rejection / Rework Reasons</h2>
-      <p class="ui-hint">For the selected machine, shift and day. Use Edit on the quantity cards to record a reason.</p>
-      <div class="mexa-table-wrap">
-        <table class="mexa-table">
-          <thead><tr><th scope="col">Type</th><th scope="col">Quantity</th><th scope="col">Reason</th></tr></thead>
+      <p class="ui-hint">Each reason with its own quantity, for the selected machine, shift and day. Use Edit on the Rejected or Rework card to add or change them.</p>
+      <div class="mexa-tablewrap" tabindex="0" role="region" aria-label="Reasons — scroll sideways to see every column">
+        <table class="mexa-table" style="min-width:0" data-testid="quality-reasons">
+          <caption class="sr-only">Rejected and rework parts by reason</caption>
+          <thead><tr><th scope="col">Type</th><th scope="col" class="qty">Quantity</th><th scope="col">Reason</th></tr></thead>
           <tbody>
-            <tr><th scope="row">Rejection</th><td>{{ rejectedValue }}</td><td>{{ dashboardData.quality_reasons?.rejection || '—' }}</td></tr>
-            <tr><th scope="row">Rework</th><td>{{ reworkValue }}</td><td>{{ dashboardData.quality_reasons?.rework || '—' }}</td></tr>
+            <tr *ngFor="let l of savedLines"><td class="strong">{{ kindWord(l.kind) }}</td><td class="num qty">{{ l.qty }}</td>
+              <td class="wrap" [class.muted]="!l.reason">{{ l.reason || 'No reason given' }}</td></tr>
+            <tr *ngIf="!savedLines.length"><td colspan="3" class="muted text-center">No rejected or rework parts recorded for this shift.</td></tr>
           </tbody>
         </table>
       </div>
@@ -284,9 +286,9 @@
 </div>
 
 
-<!-- ── EDIT QUALITY COUNTS ── the same dialog as every other form -->
+<!-- ── EDIT QUALITY COUNTS ── the same dialog as every other form; each reason on its own line with its own quantity -->
 <div *ngIf="editingQuality" class="ui-overlay">
-  <div class="ui-dialog ui-dialog-sm" role="dialog" aria-modal="true" aria-labelledby="qeTitle">
+  <div class="ui-dialog" role="dialog" aria-modal="true" aria-labelledby="qeTitle">
     <div class="ui-dialog-header">
       <div>
         <h2 id="qeTitle" class="ui-dialog-title">Edit quality counts</h2>
@@ -302,45 +304,50 @@
     <form (ngSubmit)="saveQualityEdit()" class="contents" novalidate>
       <div class="ui-dialog-body">
         <div *ngIf="qualitySaveError" class="ui-alert ui-alert-error mb-4" role="alert">{{ qualitySaveError }}</div>
-
-        <div class="ui-field">
-          <label class="ui-label" for="qe-reject">Rejected parts</label>
-          <input id="qe-reject" name="reject" type="number" min="0" step="1" inputmode="numeric" class="ui-input"
-                 [(ngModel)]="qualityForm.reject"
-                 [class.is-invalid]="qualityInvalid.reject" [attr.aria-invalid]="qualityInvalid.reject ? true : null"
-                 [attr.aria-describedby]="qualityInvalid.reject ? 'qeRejectErr' : null" />
-          <p *ngIf="qualityInvalid.reject" id="qeRejectErr" class="ui-error" role="alert">Enter a whole number, 0 or more.</p>
+        <div *ngIf="overProduced" class="ui-alert ui-alert-error mb-4" role="alert">
+          Rejected and rework parts ({{ lineTotal('REJECT') + lineTotal('REWORK') }}) are more than the
+          {{ dashboardData?.production?.produced }} parts made in this shift. Check the quantities.
         </div>
 
-        <div class="ui-field">
-          <label class="ui-label" for="qe-reject-reason">Rejection reason</label>
-          <textarea id="qe-reject-reason" name="rejectionReason" rows="2" maxlength="500" class="ui-input"
-                    [(ngModel)]="qualityForm.rejectionReason" [class.is-invalid]="qualityInvalid.rejectionReason"
-                    [attr.aria-invalid]="qualityInvalid.rejectionReason ? true : null"
-                    [attr.aria-describedby]="qualityInvalid.rejectionReason ? 'qeRejectReasonErr' : null"></textarea>
-          <p *ngIf="qualityInvalid.rejectionReason" id="qeRejectReasonErr" class="ui-error" role="alert">Use 500 characters or fewer.</p>
-        </div>
+        <section *ngFor="let k of kinds" class="qe-kind" role="group" [attr.aria-labelledby]="'qe-' + k.key + '-title'"
+                 [attr.data-testid]="'qe-' + k.key">
+          <div class="qe-kind-head">
+            <h3 [id]="'qe-' + k.key + '-title'" class="ui-label !mb-0">{{ k.title }}</h3>
+            <span class="qe-total">Total {{ lineTotal(k.key) }}</span>
+          </div>
+          <p class="qe-cols" aria-hidden="true"><span>Parts</span><span>Reason</span></p>
 
-        <div class="ui-field">
-          <label class="ui-label" for="qe-rework">Rework parts</label>
-          <input id="qe-rework" name="rework" type="number" min="0" step="1" inputmode="numeric" class="ui-input"
-                 [(ngModel)]="qualityForm.rework"
-                 [class.is-invalid]="qualityInvalid.rework" [attr.aria-invalid]="qualityInvalid.rework ? true : null"
-                 [attr.aria-describedby]="qualityInvalid.rework ? 'qeReworkErr' : null" />
-          <p *ngIf="qualityInvalid.rework" id="qeReworkErr" class="ui-error" role="alert">Enter a whole number, 0 or more.</p>
-        </div>
-        <div class="ui-field">
-          <label class="ui-label" for="qe-rework-reason">Rework reason</label>
-          <textarea id="qe-rework-reason" name="reworkReason" rows="2" maxlength="500" class="ui-input"
-                    [(ngModel)]="qualityForm.reworkReason" [class.is-invalid]="qualityInvalid.reworkReason"
-                    [attr.aria-invalid]="qualityInvalid.reworkReason ? true : null"
-                    [attr.aria-describedby]="qualityInvalid.reworkReason ? 'qeReworkReasonErr' : null"></textarea>
-          <p *ngIf="qualityInvalid.reworkReason" id="qeReworkReasonErr" class="ui-error" role="alert">Use 500 characters or fewer.</p>
-        </div>
+          <div *ngFor="let line of qualityLines[k.key]; let i = index" class="qe-line">
+            <input [id]="'qe-' + k.key + '-qty-' + i" type="number" min="1" step="1" inputmode="numeric" class="ui-input"
+                   [(ngModel)]="line.qty" [ngModelOptions]="{ standalone: true }"
+                   [attr.aria-label]="k.title + ', line ' + (i + 1)"
+                   [class.is-invalid]="lineErrors[k.key][i]" [attr.aria-invalid]="lineErrors[k.key][i] ? true : null"
+                   [attr.aria-describedby]="lineErrors[k.key][i] ? 'qe-' + k.key + '-err-' + i : null" />
+            <input [id]="'qe-' + k.key + '-reason-' + i" type="text" maxlength="500" class="ui-input" [attr.list]="k.list"
+                   [(ngModel)]="line.reason" [ngModelOptions]="{ standalone: true }" autocomplete="off"
+                   [attr.aria-label]="k.reason + ', line ' + (i + 1)" [placeholder]="k.example" />
+            <button type="button" class="ux-icon-btn is-danger" (click)="removeLine(k.key, i)"
+                    [attr.aria-label]="'Remove ' + k.title.toLowerCase() + ' line ' + (i + 1)" title="Remove this line">
+              <span class="material-icons" aria-hidden="true">close</span>
+            </button>
+            <p *ngIf="lineErrors[k.key][i]" [id]="'qe-' + k.key + '-err-' + i" class="ui-error qe-err" role="alert">{{ lineErrors[k.key][i] }}</p>
+          </div>
+
+          <p *ngIf="!qualityLines[k.key].length" class="ui-hint !mt-0">None. Use {{ k.add }} to record some.</p>
+          <button type="button" [id]="'qe-' + k.key + '-add'" class="ui-btn ui-btn-ghost ui-btn-xs qe-add"
+                  (click)="addLine(k.key)" [disabled]="qualityLines[k.key].length >= maxLines">
+            <span class="material-icons" aria-hidden="true">add</span>{{ k.add }}
+          </button>
+          <p *ngIf="qualityLines[k.key].length >= maxLines" class="ui-hint">{{ maxLines }} lines is the most one shift takes.</p>
+          <datalist [id]="k.list"><option *ngFor="let r of suggestions(k.key)" [value]="r"></option></datalist>
+        </section>
       </div>
 
       <div class="ui-dialog-footer is-split">
-        <p class="ui-hint !mt-0">For this machine, shift and day.</p>
+        <p class="ui-hint !mt-0" aria-live="polite">
+          <ng-container *ngIf="acceptedAfter !== null; else plainHint">Good parts after this: <strong>{{ acceptedAfter }}</strong> of {{ dashboardData?.production?.produced }}</ng-container>
+          <ng-template #plainHint>For this machine, shift and day.</ng-template>
+        </p>
         <div class="flex items-center gap-2">
           <button type="button" class="ui-btn ui-btn-ghost" (click)="closeQualityEdit()" [disabled]="savingQuality">Cancel</button>
           <button type="submit" class="ui-btn ui-btn-primary" [disabled]="savingQuality">

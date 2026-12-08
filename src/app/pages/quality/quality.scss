@@ -1,0 +1,14 @@
+/* The quality dialog's reason lines (8 Dec 2026): parts | reason | remove, one line per reason. */
+.qe-kind { margin: 0 0 1.25rem; min-width: 0; }
+.qe-kind + .qe-kind { padding-top: 1rem; border-top: 1px solid rgba(148, 163, 184, .35); }
+.qe-kind-head { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; margin-bottom: .35rem; }
+.qe-total { font-size: .8rem; font-weight: 600; color: var(--mexa-ink-3, #5d6679); font-variant-numeric: tabular-nums; }
+.qe-cols, .qe-line { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) 2rem; gap: .5rem; align-items: center; }
+.qe-cols { margin: 0 0 .25rem; font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em;
+           color: var(--mexa-ink-3, #5d6679); }
+.qe-line { margin-bottom: .5rem; }
+.qe-line .ui-input { min-width: 0; }
+.qe-err { grid-column: 1 / -1; margin: 0; }
+.qe-add { display: inline-flex; align-items: center; gap: .25rem; }
+.qe-add .material-icons { font-size: 18px; }
+:host-context(.dark) .qe-total, :host-context(.dark) .qe-cols { color: #c7cbd6; }

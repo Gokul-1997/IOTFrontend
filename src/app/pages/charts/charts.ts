@@ -10,11 +10,13 @@ import { FilterPanelDirective } from '../../shared/filter-panel.directive';
 import { AutoApplyDirective } from '../../shared/auto-apply.directive';
 import { Subscription } from 'rxjs';
 import { SearchSelectDirective } from '../../shared/search-select.directive';
+import { ShiftTimelineComponent } from '../dashboard/live/shift-timeline.component';
 
 @Component({
   selector: 'app-charts',
   standalone: true,
-  imports: [FilterPanelDirective, ReportDateDirective, AutoApplyDirective, CommonModule, FormsModule, NgApexchartsModule, SearchSelectDirective],
+  imports: [FilterPanelDirective, ReportDateDirective, AutoApplyDirective, CommonModule, FormsModule, NgApexchartsModule, SearchSelectDirective,
+            ShiftTimelineComponent],
   templateUrl: './charts.html',
   styleUrl: './charts.scss'
 })
@@ -43,6 +45,9 @@ export class Charts implements OnInit, OnDestroy {
 
   partDataLoaded   = false;
   hourlyDataLoaded = false;
+
+  /** What the timeline card draws: the filters as last applied (it loads and refreshes itself). */
+  timelineFor: { machine: number | null; date: string; shift: number | null } | null = null;
 
   // ── Per-Part Timing (stacked bar) ─────────────────────────
   partSeries:   any[] = [];
@@ -152,6 +157,7 @@ export class Charts implements OnInit, OnDestroy {
   }
 
   loadAll() {
+    this.timelineFor = { machine: this.selectedMachine, date: this.selectedDate, shift: this.selectedShift };
     this.hourlySub?.unsubscribe();
     this.partSub?.unsubscribe();
     // Load hourly first to get authoritative totalProduced, then cap parts to that count

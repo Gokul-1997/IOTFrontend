@@ -1,6 +1,7 @@
 import { NO_PERSON, StoredImageDirective } from '../../../shared/stored-image.directive';
 import { initialsOf, isPerson } from '../../../shared/initials';
 import { PhotoViewerService } from '../../../shared/photo-viewer/photo-viewer.service';
+import { BackService } from '../../../core/services/back.service';
 import {
   Component,
   OnInit,
@@ -203,8 +204,17 @@ export class LiveComponent implements OnInit, OnDestroy {
     private zone:             NgZone,
     private cdr:              ChangeDetectorRef,
     public  auth:             AuthService,
-    private photos:           PhotoViewerService
+    private photos:           PhotoViewerService,
+    private backTo:           BackService
   ) {}
+
+  /** Back to the page the person came from; the Live Dashboard when they opened this one directly.
+   *  A click with a modifier key, or the middle button, opens the Live Dashboard as a link would. */
+  goBack(event: MouseEvent): void {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    this.backTo.back('/dashboard');
+  }
 
   /* ════════════════════════════════════════
      INIT

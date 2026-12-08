@@ -10,30 +10,68 @@ async function base(page: any) {
   await page.route('**/api/master/shifts*', (r: any) => r.fulfill({ json: ok(shifts) }));
 }
 
-test('quality shows separate recorded reasons and saves them with the selected quantities', async ({ authedPage: page }) => {
+/* 8 Dec 2026, the user: "every 1 or 2 count a reason — of 10, 2 rejected, the
+   hole was big; again 1 rejected, not fit — save 3; rework the same". Each
+   reason is its own line with its own quantity. */
+test('quality: each reject and rework reason has its own quantity — several lines, saved together', async ({ authedPage: page }) => {
   await base(page);
-  let reasons = { rejection: 'Diameter out of tolerance', rework: 'Burr removal' };
+  let lines: any[] = [{ kind: 'REJECT', qty: 2, reason: 'Hole was big' }, { kind: 'REWORK', qty: 1, reason: 'Burr removal' }];
   let saved: any;
+  const total = (kind: string) => lines.filter(l => l.kind === kind).reduce((n, l) => n + l.qty, 0);
   await page.route('**/api/quality*', r => r.fulfill({ json: ok({
     machine: { machine_serial_no: machines[0].machine_serial_no },
-    production: { produced: 50, reject: 2, rework: 1, accepted: 47, quality_percent: 94 },
-    quality_reasons: reasons, oee: {}, hourly: []
+    production: { produced: 10, reject: total('REJECT'), rework: total('REWORK'),
+                  accepted: 10 - total('REJECT') - total('REWORK'), quality_percent: 70 },
+    quality_lines: lines, reason_suggestions: { rejection: ['Not fit', 'Hole was big'], rework: ['Burr removal'] },
+    oee: {}, hourly: []
   }) }));
   await page.route('**/api/quality/entry', async r => {
     saved = r.request().postDataJSON();
-    reasons = { rejection: saved.rejection_reason, rework: saved.rework_reason };
+    lines = saved.lines;
     await r.fulfill({ json: { success: true } });
   });
   await page.goto('/quality');
-  const table = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Reason', exact: true }) });
-  await expect(table).toContainText('Diameter out of tolerance');
+  const table = page.getByTestId('quality-reasons');
+  await expect(table.locator('tbody tr')).toHaveCount(2);
+  await expect(table).toContainText('Hole was big');
   await expect(table).toContainText('Burr removal');
+
   await page.getByRole('button', { name: 'Edit rejected quantity', exact: true }).click();
-  await page.getByLabel('Rejection reason', { exact: true }).fill('Surface finish');
-  await page.getByRole('dialog').getByRole('button', { name: /Save/ }).click();
-  await expect.poll(() => saved?.rejection_reason).toBe('Surface finish');
-  expect(saved).toMatchObject({ machine_id: 81, shift_id: 5, reject_qty: 2, rework_qty: 1, rework_reason: 'Burr removal' });
-  await expect(table).toContainText('Surface finish');
+  const d = page.getByRole('dialog', { name: 'Edit quality counts' });
+  const field = (label: string) => d.getByLabel(label, { exact: true });
+  await expect(field('Rejected parts, line 1')).toBeFocused();
+  await expect(field('Rejected parts, line 1')).toHaveValue('2');
+  await expect(field('Rejection reason, line 1')).toHaveValue('Hole was big');
+
+  // a second reject reason, with its own count
+  await d.getByRole('button', { name: 'Add a reject reason' }).click();
+  await expect(field('Rejected parts, line 2')).toBeFocused();
+  await field('Rejection reason, line 2').fill('Not fit');
+  await d.getByRole('button', { name: 'Save counts' }).click();
+  // a reason without its count is stopped there, and said beside it
+  await expect(d.getByText('Enter how many parts: a whole number, 1 or more.')).toBeVisible();
+  await expect(field('Rejected parts, line 2')).toBeFocused();
+  expect(saved).toBeUndefined();
+  await field('Rejected parts, line 2').fill('1');
+  await expect(d.getByTestId('qe-REJECT')).toContainText('Total 3');
+
+  // rework the same way
+  await d.getByRole('button', { name: 'Add a rework reason' }).click();
+  await field('Rework parts, line 2').fill('2');
+  await field('Rework reason, line 2').fill('Thread not fit');
+  await expect(d).toContainText('Good parts after this: 4 of 10');
+  await d.getByRole('button', { name: 'Save counts' }).click();
+  await expect(d).toHaveCount(0);
+
+  expect(saved).toMatchObject({ machine_id: 81, shift_id: 5, reject_qty: 3, rework_qty: 3,
+    rejection_reason: 'Hole was big; Not fit', rework_reason: 'Burr removal; Thread not fit',
+    lines: [
+      { kind: 'REJECT', qty: 2, reason: 'Hole was big' }, { kind: 'REJECT', qty: 1, reason: 'Not fit' },
+      { kind: 'REWORK', qty: 1, reason: 'Burr removal' }, { kind: 'REWORK', qty: 2, reason: 'Thread not fit' }
+    ] });
+  await expect(table.locator('tbody tr')).toHaveCount(4);
+  await expect(table).toContainText('Not fit');
+  await expect(table).toContainText('Thread not fit');
 });
 
 test('maintenance shows the machine condition score and no cycle chart on desktop and phone', async ({ authedPage: page }) => {
