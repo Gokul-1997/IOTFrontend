@@ -12,11 +12,12 @@ async function base(page: any) {
 
 /* 8 Dec 2026, the user: "every 1 or 2 count a reason — of 10, 2 rejected, the
    hole was big; again 1 rejected, not fit — save 3; rework the same". Each
-   reason is its own line with its own quantity. */
-test('quality: each reject and rework reason has its own quantity — several lines, saved together', async ({ authedPage: page }) => {
+   reason is its own line with its own quantity. Later that day: "Reject and
+   Rework separate popups" — each kind is edited and saved in its own dialog. */
+test('quality: each reject and rework reason has its own quantity — several lines, each kind in its own dialog', async ({ authedPage: page }) => {
   await base(page);
   let lines: any[] = [{ kind: 'REJECT', qty: 2, reason: 'Hole was big' }, { kind: 'REWORK', qty: 1, reason: 'Burr removal' }];
-  let saved: any;
+  const saves: any[] = [];
   const total = (kind: string) => lines.filter(l => l.kind === kind).reduce((n, l) => n + l.qty, 0);
   await page.route('**/api/quality*', r => r.fulfill({ json: ok({
     machine: { machine_serial_no: machines[0].machine_serial_no },
@@ -26,8 +27,9 @@ test('quality: each reject and rework reason has its own quantity — several li
     oee: {}, hourly: []
   }) }));
   await page.route('**/api/quality/entry', async r => {
-    saved = r.request().postDataJSON();
-    lines = saved.lines;
+    const body = r.request().postDataJSON();
+    saves.push(body);
+    lines = body.lines;
     await r.fulfill({ json: { success: true } });
   });
   await page.goto('/quality');
@@ -37,11 +39,13 @@ test('quality: each reject and rework reason has its own quantity — several li
   await expect(table).toContainText('Burr removal');
 
   await page.getByRole('button', { name: 'Edit rejected quantity', exact: true }).click();
-  const d = page.getByRole('dialog', { name: 'Edit quality counts' });
+  const d = page.getByRole('dialog', { name: 'Rejected parts' });
   const field = (label: string) => d.getByLabel(label, { exact: true });
   await expect(field('Rejected parts, line 1')).toBeFocused();
   await expect(field('Rejected parts, line 1')).toHaveValue('2');
   await expect(field('Rejection reason, line 1')).toHaveValue('Hole was big');
+  // the Rejected dialog holds the rejects alone
+  await expect(d.getByLabel(/^Rework/)).toHaveCount(0);
 
   // a second reject reason, with its own count
   await d.getByRole('button', { name: 'Add a reject reason' }).click();
@@ -51,19 +55,33 @@ test('quality: each reject and rework reason has its own quantity — several li
   // a reason without its count is stopped there, and said beside it
   await expect(d.getByText('Enter how many parts: a whole number, 1 or more.')).toBeVisible();
   await expect(field('Rejected parts, line 2')).toBeFocused();
-  expect(saved).toBeUndefined();
+  expect(saves).toEqual([]);
   await field('Rejected parts, line 2').fill('1');
   await expect(d.getByTestId('qe-REJECT')).toContainText('Total 3');
-
-  // rework the same way
-  await d.getByRole('button', { name: 'Add a rework reason' }).click();
-  await field('Rework parts, line 2').fill('2');
-  await field('Rework reason, line 2').fill('Thread not fit');
-  await expect(d).toContainText('Good parts after this: 4 of 10');
+  // the rework saved (1) counts against the 10 made
+  await expect(d).toContainText('Good parts after this: 6 of 10');
   await d.getByRole('button', { name: 'Save counts' }).click();
   await expect(d).toHaveCount(0);
+  expect(saves[0]).toMatchObject({ machine_id: 81, shift_id: 5, kind: 'REJECT', reject_qty: 3, rework_qty: 1,
+    lines: [
+      { kind: 'REJECT', qty: 2, reason: 'Hole was big' }, { kind: 'REJECT', qty: 1, reason: 'Not fit' },
+      { kind: 'REWORK', qty: 1, reason: 'Burr removal' }
+    ] });
 
-  expect(saved).toMatchObject({ machine_id: 81, shift_id: 5, reject_qty: 3, rework_qty: 3,
+  // rework the same way, in its own dialog
+  await page.getByRole('button', { name: 'Edit rework quantity', exact: true }).click();
+  const w = page.getByRole('dialog', { name: 'Rework parts' });
+  const wf = (label: string) => w.getByLabel(label, { exact: true });
+  await expect(wf('Rework parts, line 1')).toHaveValue('1');
+  await expect(w.getByLabel(/^Rejected/)).toHaveCount(0);
+  await w.getByRole('button', { name: 'Add a rework reason' }).click();
+  await wf('Rework parts, line 2').fill('2');
+  await wf('Rework reason, line 2').fill('Thread not fit');
+  await expect(w).toContainText('Good parts after this: 4 of 10');
+  await w.getByRole('button', { name: 'Save counts' }).click();
+  await expect(w).toHaveCount(0);
+
+  expect(saves[1]).toMatchObject({ kind: 'REWORK', reject_qty: 3, rework_qty: 3,
     rejection_reason: 'Hole was big; Not fit', rework_reason: 'Burr removal; Thread not fit',
     lines: [
       { kind: 'REJECT', qty: 2, reason: 'Hole was big' }, { kind: 'REJECT', qty: 1, reason: 'Not fit' },

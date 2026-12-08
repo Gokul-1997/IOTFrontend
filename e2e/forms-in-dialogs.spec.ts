@@ -245,11 +245,12 @@ test('Quality: rejected and rework parts are edited in the dialog, not in the ti
   await page.goto('/quality');
 
   await page.getByRole('button', { name: 'Edit rejected quantity' }).click();
-  const d = dialog(page, 'Edit quality counts');
+  // Rejected and Rework each have a dialog of their own (8 Dec 2026)
+  const d = dialog(page, 'Rejected parts');
   await expect(d).toContainText('VMC-1-F · Morning');
   // each reason is a line of its own (8 Dec 2026); an API before then sends the totals alone, one line each
   await expect(d.getByLabel('Rejected parts, line 1', { exact: true })).toHaveValue('2');
-  await expect(d.getByLabel('Rework parts, line 1', { exact: true })).toHaveValue('1');
+  await expect(d.getByLabel('Rework parts, line 1', { exact: true })).toHaveCount(0);
   await d.getByLabel('Rejected parts, line 1', { exact: true }).fill('-1');
   await d.getByRole('button', { name: 'Save counts' }).click();
   await expect(d.getByText('Enter how many parts: a whole number, 1 or more.')).toBeVisible();
@@ -257,7 +258,8 @@ test('Quality: rejected and rework parts are edited in the dialog, not in the ti
   await d.getByLabel('Rejected parts, line 1', { exact: true }).fill('4');
   await d.getByRole('button', { name: 'Save counts' }).click();
   await expect(d).toHaveCount(0);
-  expect(entry).toMatchObject({ machine_id: 1, shift_id: 5, reject_qty: 4, rework_qty: 1,
+  // the rework goes as it was saved: the API changes only the rejects
+  expect(entry).toMatchObject({ machine_id: 1, shift_id: 5, kind: 'REJECT', reject_qty: 4, rework_qty: 1,
     lines: [{ kind: 'REJECT', qty: 4, reason: null }, { kind: 'REWORK', qty: 1, reason: null }] });
 });
 

@@ -12,3 +12,12 @@
 .qe-add { display: inline-flex; align-items: center; gap: .25rem; }
 .qe-add .material-icons { font-size: 18px; }
 :host-context(.dark) .qe-total, :host-context(.dark) .qe-cols { color: #c7cbd6; }
+/* With components (8 Dec 2026): component | parts | reason | remove. On a phone
+   the component takes its own row above the parts and the reason. */
+.qe-cols.has-comp, .qe-line.has-comp { grid-template-columns: minmax(0, 1.15fr) 5.5rem minmax(0, 1fr) 2rem; }
+.qe-ran { margin: 0 0 .75rem; }
+@media (max-width: 639px) {
+  .qe-cols.has-comp, .qe-line.has-comp { grid-template-columns: 5.5rem minmax(0, 1fr) 2rem; }
+  .qe-cols.has-comp .qe-col-comp { display: none; }
+  .qe-line.has-comp .qe-comp { grid-column: 1 / -1; }
+}

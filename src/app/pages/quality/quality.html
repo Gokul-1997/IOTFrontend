@@ -246,15 +246,20 @@
 
     <section *ngIf="dashboardData && auth.hasWidget('quality', 'production-cards')" class="bg-common" aria-labelledby="qualityReasonsTitle">
       <h2 id="qualityReasonsTitle" class="mexa-card-title mexa-card-title-left mb-2">Rejection / Rework Reasons</h2>
-      <p class="ui-hint">Each reason with its own quantity, for the selected machine, shift and day. Use Edit on the Rejected or Rework card to add or change them.</p>
+      <p class="ui-hint">Each reason with its own quantity<ng-container *ngIf="showComponents"> and the component it was for</ng-container>, for the selected machine, shift and day. Use Edit on the Rejected or Rework card to add or change them.</p>
       <div class="mexa-tablewrap" tabindex="0" role="region" aria-label="Reasons — scroll sideways to see every column">
         <table class="mexa-table" style="min-width:0" data-testid="quality-reasons">
-          <caption class="sr-only">Rejected and rework parts by reason</caption>
-          <thead><tr><th scope="col">Type</th><th scope="col" class="qty">Quantity</th><th scope="col">Reason</th></tr></thead>
+          <caption class="sr-only">Rejected and rework parts by reason<ng-container *ngIf="showComponents"> and component</ng-container></caption>
+          <thead><tr><th scope="col">Type</th><th *ngIf="showComponents" scope="col">Component</th><th scope="col" class="qty">Quantity</th><th scope="col">Reason</th></tr></thead>
           <tbody>
-            <tr *ngFor="let l of savedLines"><td class="strong">{{ kindWord(l.kind) }}</td><td class="num qty">{{ l.qty }}</td>
+            <tr *ngFor="let l of savedLines"><td class="strong">{{ kindWord(l.kind) }}</td>
+              <td *ngIf="showComponents" class="wrap" [class.muted]="!l.component_name">
+                {{ l.component_name || 'Not specified' }}
+                <span *ngIf="componentDetail(l.component_id)" class="mexa-rank-sub">{{ componentDetail(l.component_id) }}</span>
+              </td>
+              <td class="num qty">{{ l.qty }}</td>
               <td class="wrap" [class.muted]="!l.reason">{{ l.reason || 'No reason given' }}</td></tr>
-            <tr *ngIf="!savedLines.length"><td colspan="3" class="muted text-center">No rejected or rework parts recorded for this shift.</td></tr>
+            <tr *ngIf="!savedLines.length"><td [attr.colspan]="showComponents ? 4 : 3" class="muted text-center">No rejected or rework parts recorded for this shift.</td></tr>
           </tbody>
         </table>
       </div>
@@ -286,12 +291,15 @@
 </div>
 
 
-<!-- ── EDIT QUALITY COUNTS ── the same dialog as every other form; each reason on its own line with its own quantity -->
+<!-- ── REJECTED PARTS / REWORK PARTS ── each in a dialog of its own (8 Dec 2026), the same
+     dialog as every other form; each reason on its own line with its own quantity and,
+     when the machine has components, the component the parts were. -->
 <div *ngIf="editingQuality" class="ui-overlay">
-  <div class="ui-dialog" role="dialog" aria-modal="true" aria-labelledby="qeTitle">
+  <div class="ui-dialog" [class.ui-dialog-lg]="showComponents" role="dialog" aria-modal="true" aria-labelledby="qeTitle"
+       [attr.data-testid]="'qe-dialog-' + editKind">
     <div class="ui-dialog-header">
       <div>
-        <h2 id="qeTitle" class="ui-dialog-title">Edit quality counts</h2>
+        <h2 id="qeTitle" class="ui-dialog-title">{{ editing.title }}</h2>
         <p class="ui-dialog-subtitle">{{ qualityContext }}</p>
       </div>
       <button type="button" class="ui-close" (click)="closeQualityEdit()" aria-label="Close without saving">
@@ -305,41 +313,63 @@
       <div class="ui-dialog-body">
         <div *ngIf="qualitySaveError" class="ui-alert ui-alert-error mb-4" role="alert">{{ qualitySaveError }}</div>
         <div *ngIf="overProduced" class="ui-alert ui-alert-error mb-4" role="alert">
-          Rejected and rework parts ({{ lineTotal('REJECT') + lineTotal('REWORK') }}) are more than the
+          Rejected and rework parts ({{ editTotal }}) are more than the
           {{ dashboardData?.production?.produced }} parts made in this shift. Check the quantities.
         </div>
+        <p *ngIf="componentRequired" class="ui-hint qe-ran" data-testid="qe-ran">
+          {{ ranComponents.length }} components ran in this shift: choose which one each line's parts are from.
+        </p>
 
-        <section *ngFor="let k of kinds" class="qe-kind" role="group" [attr.aria-labelledby]="'qe-' + k.key + '-title'"
-                 [attr.data-testid]="'qe-' + k.key">
+        <section class="qe-kind" role="group" aria-labelledby="qeTitle" [attr.data-testid]="'qe-' + editKind">
           <div class="qe-kind-head">
-            <h3 [id]="'qe-' + k.key + '-title'" class="ui-label !mb-0">{{ k.title }}</h3>
-            <span class="qe-total">Total {{ lineTotal(k.key) }}</span>
+            <span class="ui-label !mb-0">Each reason with its own quantity</span>
+            <span class="qe-total">Total {{ lineTotal(editKind) }}</span>
           </div>
-          <p class="qe-cols" aria-hidden="true"><span>Parts</span><span>Reason</span></p>
+          <p class="qe-cols" [class.has-comp]="showComponents" aria-hidden="true">
+            <span *ngIf="showComponents" class="qe-col-comp">Component</span><span>Parts</span><span>Reason</span>
+          </p>
 
-          <div *ngFor="let line of qualityLines[k.key]; let i = index" class="qe-line">
-            <input [id]="'qe-' + k.key + '-qty-' + i" type="number" min="1" step="1" inputmode="numeric" class="ui-input"
+          <div *ngFor="let line of qualityLines[editKind]; let i = index" class="qe-line" [class.has-comp]="showComponents">
+            <select *ngIf="showComponents" [id]="'qe-' + editKind + '-comp-' + i" class="ui-input qe-comp"
+                    [(ngModel)]="line.component_id" [ngModelOptions]="{ standalone: true }"
+                    [attr.aria-label]="'Component, line ' + (i + 1)"
+                    [class.is-invalid]="lineErrors[editKind][i] && componentRequired && line.component_id === null"
+                    [attr.aria-invalid]="lineErrors[editKind][i] && componentRequired && line.component_id === null ? true : null"
+                    [attr.aria-describedby]="lineErrors[editKind][i] ? 'qe-' + editKind + '-err-' + i : null">
+              <option [ngValue]="null">{{ componentRequired ? 'Choose a component' : 'Not specified' }}</option>
+              <optgroup *ngIf="ranComponents.length" label="Ran in this shift">
+                <option *ngFor="let c of ranComponents" [ngValue]="c.id">{{ componentLabel(c) }}</option>
+              </optgroup>
+              <optgroup *ngIf="otherComponents.length" [attr.label]="ranComponents.length ? 'Other components of this machine' : 'Components of this machine'">
+                <option *ngFor="let c of otherComponents" [ngValue]="c.id">{{ componentLabel(c) }}</option>
+              </optgroup>
+              <optgroup *ngIf="earlierComponents.length" label="Saved before">
+                <option *ngFor="let c of earlierComponents" [ngValue]="c.id">{{ c.name }}</option>
+              </optgroup>
+            </select>
+            <input [id]="'qe-' + editKind + '-qty-' + i" type="number" min="1" step="1" inputmode="numeric" class="ui-input"
                    [(ngModel)]="line.qty" [ngModelOptions]="{ standalone: true }"
-                   [attr.aria-label]="k.title + ', line ' + (i + 1)"
-                   [class.is-invalid]="lineErrors[k.key][i]" [attr.aria-invalid]="lineErrors[k.key][i] ? true : null"
-                   [attr.aria-describedby]="lineErrors[k.key][i] ? 'qe-' + k.key + '-err-' + i : null" />
-            <input [id]="'qe-' + k.key + '-reason-' + i" type="text" maxlength="500" class="ui-input" [attr.list]="k.list"
+                   [attr.aria-label]="editing.title + ', line ' + (i + 1)"
+                   [class.is-invalid]="lineErrors[editKind][i] && !(componentRequired && line.component_id === null)"
+                   [attr.aria-invalid]="lineErrors[editKind][i] && !(componentRequired && line.component_id === null) ? true : null"
+                   [attr.aria-describedby]="lineErrors[editKind][i] ? 'qe-' + editKind + '-err-' + i : null" />
+            <input [id]="'qe-' + editKind + '-reason-' + i" type="text" maxlength="500" class="ui-input" [attr.list]="editing.list"
                    [(ngModel)]="line.reason" [ngModelOptions]="{ standalone: true }" autocomplete="off"
-                   [attr.aria-label]="k.reason + ', line ' + (i + 1)" [placeholder]="k.example" />
-            <button type="button" class="ux-icon-btn is-danger" (click)="removeLine(k.key, i)"
-                    [attr.aria-label]="'Remove ' + k.title.toLowerCase() + ' line ' + (i + 1)" title="Remove this line">
+                   [attr.aria-label]="editing.reason + ', line ' + (i + 1)" [placeholder]="editing.example" />
+            <button type="button" class="ux-icon-btn is-danger" (click)="removeLine(editKind, i)"
+                    [attr.aria-label]="'Remove ' + editing.title.toLowerCase() + ' line ' + (i + 1)" title="Remove this line">
               <span class="material-icons" aria-hidden="true">close</span>
             </button>
-            <p *ngIf="lineErrors[k.key][i]" [id]="'qe-' + k.key + '-err-' + i" class="ui-error qe-err" role="alert">{{ lineErrors[k.key][i] }}</p>
+            <p *ngIf="lineErrors[editKind][i]" [id]="'qe-' + editKind + '-err-' + i" class="ui-error qe-err" role="alert">{{ lineErrors[editKind][i] }}</p>
           </div>
 
-          <p *ngIf="!qualityLines[k.key].length" class="ui-hint !mt-0">None. Use {{ k.add }} to record some.</p>
-          <button type="button" [id]="'qe-' + k.key + '-add'" class="ui-btn ui-btn-ghost ui-btn-xs qe-add"
-                  (click)="addLine(k.key)" [disabled]="qualityLines[k.key].length >= maxLines">
-            <span class="material-icons" aria-hidden="true">add</span>{{ k.add }}
+          <p *ngIf="!qualityLines[editKind].length" class="ui-hint !mt-0">None. Use {{ editing.add }} to record some.</p>
+          <button type="button" [id]="'qe-' + editKind + '-add'" class="ui-btn ui-btn-ghost ui-btn-xs qe-add"
+                  (click)="addLine(editKind)" [disabled]="qualityLines[editKind].length >= maxLines">
+            <span class="material-icons" aria-hidden="true">add</span>{{ editing.add }}
           </button>
-          <p *ngIf="qualityLines[k.key].length >= maxLines" class="ui-hint">{{ maxLines }} lines is the most one shift takes.</p>
-          <datalist [id]="k.list"><option *ngFor="let r of suggestions(k.key)" [value]="r"></option></datalist>
+          <p *ngIf="qualityLines[editKind].length >= maxLines" class="ui-hint">{{ maxLines }} lines is the most one shift takes.</p>
+          <datalist [id]="editing.list"><option *ngFor="let r of suggestions(editKind)" [value]="r"></option></datalist>
         </section>
       </div>
 
