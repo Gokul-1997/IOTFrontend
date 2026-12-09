@@ -5,6 +5,8 @@
   </div>
 </div>
 
+<p *ngIf="loadingMasters" class="ui-hint" role="status">Loading machines and shifts…</p>
+<p *ngIf="mastersError" class="mexa-note mexa-note-bad" role="alert">{{ mastersError }} <button type="button" class="underline" (click)="loadMasters()">Retry</button></p>
 <div class="mexa-card asg-form">
   <form [formGroup]="form">
     <div class="ui-field">

@@ -14,7 +14,7 @@ import { NotificationService } from '../../core/services/notification.service';
     .alarm-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
     .alarm-row > div { min-width: 0; } .mexa-switch { flex: none; }
     .alarm-status, .alarm-hint { font-size: .8rem; color: var(--mexa-ink-2); line-height: 1.55; margin: .65rem 0 0; }
-    .alarm-error { color: var(--mexa-bad); font-size: .85rem; margin: .75rem 0; }
+    .alarm-error { color: var(--mexa-bad-ink); font-size: .85rem; margin: .75rem 0; }
     .alarm-company { padding-top: 1rem; margin-top: 1rem; border-top: 1px solid var(--mexa-rule); }
     .alarm-scope { display: inline-flex; align-items: center; gap: .4rem; background: var(--mexa-row-alt); color: var(--mexa-ink-2);
       border-radius: 6px; font-size: .75rem; padding: .4rem .55rem; margin-bottom: .8rem; }

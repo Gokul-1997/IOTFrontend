@@ -85,10 +85,11 @@ test('Machines: the hour rate is set on the machine, and an unchanged rate is no
   await seedAuth(page, { roles: ['COMPANY_ADMIN'] });
   let put: any = null;
   await mock(page, {
-    '**/api/lines*': ok([{ id: 1, name: 'Line 1' }]),
+    '**/api/lines*': ok([{ id: 1, plant_id: 1, name: 'Line 1' }]),
+    '**/api/master/plants*': ok([{ id: 1, plant_name: 'Main plant' }]),
     '**/api/machines?*': { status: 'success', data: [
       // every column the list API returns, as it returns them (NUMERIC as text)
-      { id: 25, machine_serial_no: 'HMC - 7 - F', line_id: 1, name: 'Line 1', image_url: null,
+      { id: 25, plant_id: 1, controller_type: null, machine_serial_no: 'HMC - 7 - F', line_id: 1, name: 'Line 1', image_url: null,
         x_axis: null, y_axis: null, z_axis: null, fourth_axis: null, fifth_axis: null,
         twin_spindle: false, twin_table: false, atc_tool_capacity: null, model: 'HM400', mmc_no: null,
         controller: null, spindle_rpm: null, ip_address: null, program_path: null, hour_rate: '500.00',

@@ -897,9 +897,10 @@ $radius: 10px;
 
 /* The red border still marks the alarm; the flashing stops for anyone who
    has asked their system for less motion (WCAG 2.3.3). */
-// @media (prefers-reduced-motion: reduce) {
-//   .alarm-blink, .dark .alarm-blink { animation: none; }
-// }
+@media (prefers-reduced-motion: reduce) {
+  .alarm-blink, .dark .alarm-blink,
+  .alarm-blink::after, .dark .alarm-blink::after { animation: none; }
+}
 
 
 // .dark .alarm-blink .menu-default {
@@ -1330,7 +1331,7 @@ html.dark [class~="bg-blue-600"][class~="text-white"] { color: #fff; }
 .downtime-empty .empty-text {
   margin: 5px 0 0;
   font-size: 13px;
-  color: #6B778C;
+  color: #566176;
 }
 .mat-mdc-row, .mat-mdc-row{
   height: 35px!important;
@@ -2450,8 +2451,8 @@ transition: transform 0.3s ease;
 .sp-card.yellow {
     background: #665232;
 }
-.sp-note[_ngcontent-ng-c1176516227] {
-    color: #b3b3b3;
+app-spindle-panel .sp-note {
+    color: #e2e8f0;
 }
 .sp-stat.one, .phase.one {
     background: #474d7c;
@@ -2471,8 +2472,8 @@ transition: transform 0.3s ease;
 .sp-stat dt {
     color: #fbfbfb!important;
 }
-.sp-at{
-  color: #878787 !important;
+app-spindle-panel .sp-at{
+  color: #dbeafe !important;
 }
 .rep-kpis .mexa-kpi.repcard:nth-child(1) {
     background: rgb(29 47 98) !important;

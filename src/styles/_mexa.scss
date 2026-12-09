@@ -74,6 +74,7 @@ body { background: #2b3990 var(--stm-field) no-repeat; background-size: 100% 100
   --mexa-good:  #22c55e;
   --mexa-warn:  #f5a623;
   --mexa-bad:   #ef4444;
+  --mexa-bad-ink: #b42318;
   --mexa-info:  #3b9ae1;
 }
 
@@ -91,6 +92,7 @@ body { background: #2b3990 var(--stm-field) no-repeat; background-size: 100% 100
   --mexa-rule:    #3c4f7a;
   --mexa-thead:   #262a3a;
   --mexa-row-alt: #0a1e3f;
+  --mexa-bad-ink: #fca5a5;
 }
 
 /* ── Shell ────────────────────────────────────────────────── */
@@ -291,19 +293,19 @@ body { background: #2b3990 var(--stm-field) no-repeat; background-size: 100% 100
 /* Tile colours are the darkest shade of each hue that keeps white text at
    4.5:1 (WCAG AA) — the brighter #0CAD5D / #0EA5E9 / #8B5CF6 read at 2.8–4.2:1. */
 .mexa-kpi.avail{
-  background: #e56a5a!important;
+  background: #c33b31!important;
   color: #ffffff;
   padding: 1.5rem;
   border: 0;
 }
 .mexa-kpi.perf{
-  background: #e1a93d!important;
+  background: #8a5a08!important;
   color: #ffffff;
   padding: 1.5rem;
   border: 0;
 }
 .mexa-kpi.qual{
-  background: #26A0FC!important;
+  background: #086caf!important;
   color: #ffffff;
   padding: 1.5rem;
   border: 0;
@@ -433,7 +435,7 @@ button.mexa-kpi[aria-pressed="true"] {
 /* For a figure where up is the bad direction (energy used): the colour
    follows the meaning, the arrow follows the number. */
 .mexa-delta-good { color: var(--mexa-good); }
-.mexa-delta-bad  { color: var(--mexa-bad); }
+.mexa-delta-bad  { color: var(--mexa-bad-ink); }
 
 /* A tile's value that is itself the alarm (the machine most overloaded). */
 .mexa-kpi-alert { color: #c32b3f; }
@@ -1512,3 +1514,13 @@ a.mexa-pill { text-decoration: none; }
     gap: 20px;
     margin-top: 20px;
 }
+/* UI audit: bright status fills keep their hue, with readable text. */
+app-dashboard {
+  button[class*="bg-[#F5A623]"], .blink.yellow { color: #422006; }
+  button[class*="bg-[#F5A623]"]:hover { background-color: #92400e; color: #fff; }
+}
+.mexa-attention-n.red { background-color: #b42318; }
+.dark app-alarm-dashboard p.text-slate-500 { color: #cbd5e1; }
+.dark app-charts .text-green-600 { color: #86efac; }
+.dark app-charts .text-red-500 { color: #fca5a5; }
+.dark app-quality .text-red-500 { color: #fecaca; }

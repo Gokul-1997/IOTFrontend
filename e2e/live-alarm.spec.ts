@@ -84,7 +84,12 @@ test('the list follows the poll when the socket is silent', async ({ authedPage:
   alarm = false;                              // the alarm clears on the machine
   // the next poll: returning to the tab re-fetches at once, as the 30 s
   // timer would (the page's own visibilitychange handler)
-  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable:true, value:true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    Object.defineProperty(document, 'hidden', { configurable:true, value:false });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
   await expect(page.locator('.alarm-blink')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Alarm : 0/ })).toBeVisible();
 });

@@ -227,6 +227,8 @@ export class Reports implements OnInit, OnDestroy {
      can explain the position before anything is pressed. */
   maxDirectDays = MAX_DIRECT_DAYS;
   loadErr = '';
+  filterListsError = '';
+  reportFailed = false;
 
   get rangeDays(): number { return rangeDays(this.filters.date_from, this.filters.date_to); }
   get rangeTooLong(): boolean { return this.rangeDays > this.maxDirectDays; }
@@ -282,17 +284,25 @@ export class Reports implements OnInit, OnDestroy {
    *  once, on the first built tab shown (a page opened on an OEE tab has not
    *  needed them yet). */
   private filterListsLoaded = false;
-  private loadFilterLists(): void {
+  loadFilterLists(): void {
     if (this.filterListsLoaded) return;
     this.filterListsLoaded = true;
-    this.svc.getMachines().subscribe({  next: r => { this.machines  = r.data; this.cdr.markForCheck(); } });
-    this.svc.getShifts().subscribe({    next: r => { this.shifts    = r.data; this.cdr.markForCheck(); } });
+    this.filterListsError = '';
+    this.svc.getMachines().subscribe({  next: r => { this.machines  = r.data; this.cdr.markForCheck(); }, error: () => this.filterLookupFailed() });
+    this.svc.getShifts().subscribe({    next: r => { this.shifts    = r.data; this.cdr.markForCheck(); }, error: () => this.filterLookupFailed() });
     this.loadOperators();
   }
 
+  private filterLookupFailed(): void {
+    this.filterListsLoaded = false;
+    this.filterListsError = 'Could not load the report filters. Retry to continue.';
+    this.cdr.markForCheck();
+  }
+
   loadOperators(machine_id?: string): void {
+    this.operators = [];
     this.svc.getOperators(machine_id).subscribe({
-      next: r => { this.operators = r.data; this.cdr.markForCheck(); }
+      next: r => { this.operators = r.data; this.cdr.markForCheck(); }, error: () => this.filterLookupFailed()
     });
   }
 
@@ -363,6 +373,7 @@ export class Reports implements OnInit, OnDestroy {
   /* ── load data ── */
   loadReport(): void {
     this.loadErr = '';
+    this.reportFailed = false;
     this.shareContext();
 
     /* Asking anyway would cost a round trip to be told no. The banner in the
@@ -403,6 +414,9 @@ export class Reports implements OnInit, OnDestroy {
            client thought was fine, say what it said. */
         if (err?.error?.code === 'RANGE_TOO_LARGE') {
           this.loadErr = err.error.message || 'That range is too long to show on screen. Press Excel or CSV to have it emailed.';
+        } else {
+          this.loadErr = 'Could not load this report. Please retry.';
+          this.reportFailed = true;
         }
         this.cdr.markForCheck();
       }

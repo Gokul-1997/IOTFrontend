@@ -6,11 +6,15 @@
   </div>
   <span class="mexa-titlebar-spacer"></span>
   <ng-container *ngIf="auth.hasAction('maintenance', 'create')">
-    <button *ngIf="activeTab === 'tickets'" type="button" class="ui-btn ui-btn-primary" (click)="openTicketForm()">+ Create ticket</button>
-    <button *ngIf="activeTab === 'schedules'" type="button" class="ui-btn ui-btn-primary" (click)="openScheduleForm()">+ New schedule</button>
-    <button *ngIf="activeTab === 'logs'" type="button" class="ui-btn ui-btn-primary" (click)="openLogForm()">+ Log maintenance</button>
+    <button *ngIf="activeTab === 'tickets'" type="button" class="ui-btn ui-btn-primary" (click)="openTicketForm()" [disabled]="!!machinesError">+ Create ticket</button>
+    <button *ngIf="activeTab === 'schedules'" type="button" class="ui-btn ui-btn-primary" (click)="openScheduleForm()" [disabled]="!!machinesError">+ New schedule</button>
+    <button *ngIf="activeTab === 'logs'" type="button" class="ui-btn ui-btn-primary" (click)="openLogForm()" [disabled]="!!machinesError">+ Log maintenance</button>
   </ng-container>
 </div>
+
+<p *ngIf="machinesError || assigneesError" class="mexa-note mexa-note-bad" role="alert">{{ machinesError }} {{ assigneesError }} <button type="button" class="underline" (click)="loadReferences()">Retry choices</button></p>
+<p *ngIf="upcomingError" class="mexa-note mexa-note-bad" role="alert">{{ upcomingError }} <button type="button" class="underline" (click)="loadUpcoming()">Retry upcoming</button></p>
+<p *ngIf="tabError" class="mexa-note mexa-note-bad" role="alert">{{ tabError }} <button type="button" class="underline" (click)="retryTab()">Retry records</button></p>
 
 <!-- Upcoming (next 7 days) -->
 <div *ngIf="upcoming.length > 0" class="mexa-note mexa-note-warn mt-upcoming" role="status">

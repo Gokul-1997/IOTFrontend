@@ -143,7 +143,7 @@ test('a refresh with the same data draws no chart again; new data redraws withou
   const api = await serve(page, payload(row()));
   await page.setViewportSize({ width: 1512, height: 1000 });
   await page.goto('/maintenance-dashboard');
-  await expect(page.locator('apx-chart svg.apexcharts-svg')).toHaveCount(5);
+  await expect(page.locator('apx-chart svg.apexcharts-svg')).toHaveCount(4);
   await page.waitForTimeout(500);
 
   const svgs = () => page.evaluate(() => Array.from(document.querySelectorAll('apx-chart svg.apexcharts-svg'))
@@ -179,13 +179,13 @@ test('dark mode: the readings above the bars take the card\'s ink, switched with
   expect(fill).toBe(ink);
 });
 
-test('tablet: cycle time and alarms side by side, the trend across both under them', async ({ authedPage: page }) => {
+test('tablet: health score and alarms side by side, the trend across both under them', async ({ authedPage: page }) => {
   await serve(page, payload(row()));
   await page.setViewportSize({ width: 1024, height: 1366 });
   await page.goto('/maintenance-dashboard');
   const box = (sel: string) => page.locator(sel).boundingBox();
   await expect(page.locator('.mt-trend')).toBeVisible();
-  const [cycle, alarms, trend] = [await box('.mt-cycle'), await box('.mt-alarms'), await box('.mt-trend')];
+  const [cycle, alarms, trend] = [await box('section[aria-labelledby="mtHealth"]'), await box('.mt-alarms'), await box('.mt-trend')];
   expect(Math.abs(cycle!.y - alarms!.y)).toBeLessThan(2);
   expect(trend!.y).toBeGreaterThan(cycle!.y + cycle!.height - 1);
   expect(trend!.width).toBeGreaterThan(cycle!.width * 1.8);

@@ -14,6 +14,7 @@ import { roleLabel } from '../../shared/account-role';
   selector: 'app-header',
   imports: [CommonModule, RouterModule, NotificationBellComponent, StoredImageDirective],
   templateUrl: './header.component.html',
+  styles: [`.account-initial::before { content: attr(data-initial); }`],
 })
 export class HeaderComponent implements OnInit, OnDestroy {
 

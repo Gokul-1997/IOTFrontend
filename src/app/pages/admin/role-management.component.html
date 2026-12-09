@@ -72,7 +72,7 @@
                 Everything the company has access to
               </span>
               <div *ngIf="!isCompanyAdminRole(role)">
-                <span *ngIf="getPageCount(role) === 0" class="text-sm text-red-400 italic">No access assigned</span>
+                <span *ngIf="getPageCount(role) === 0" class="text-sm text-red-700 dark:text-red-200 italic">No access assigned</span>
                 <div *ngIf="getPageCount(role) > 0" class="flex items-center gap-2">
                   <span class="mexa-badge mexa-badge-good">
                     {{ getPageCount(role) }} {{ getPageCount(role) === 1 ? 'page' : 'pages' }}

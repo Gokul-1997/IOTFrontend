@@ -1,6 +1,6 @@
-import { test, expect, seedAuth } from './fixtures/auth';
+import { test, expect, seedAuth, localFixtureOrigin } from './fixtures/auth';
 
-const origin = 'http://127.0.0.1:4496';
+const origin = () => localFixtureOrigin();
 const imagePath = '/api/files/companies/4/images/machines/80e8bcb4-c6f7-4f2e-a3aa-3d0a4f4a4cc1.png';
 const uploadedPath = imagePath.replace('cc1.png', 'cc2.png');
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aR3sAAAAASUVORK5CYII=', 'base64');
@@ -20,7 +20,7 @@ test('machine photo uploads locally, remains private, previews correctly and pre
   const rows: any[] = [{ id: 9, plant_id: 1, line_id: 3, machine_serial_no: 'CNC-9', image_url: imagePath, is_active: true }];
   await page.route('**/*', async route => {
     const request = route.request(), url = new URL(request.url()), path = url.pathname;
-    if (!path.startsWith('/api/')) return url.origin === origin ? route.continue() : route.abort();
+    if (!path.startsWith('/api/')) return url.origin === origin() ? route.continue() : route.abort();
     if (path.startsWith('/api/files/')) {
       expect(request.headers()['authorization']).toMatch(/^Bearer /);
       imageRequests.push(path);
@@ -103,7 +103,7 @@ test('repeated local images share one download and legacy HTTPS images never rec
         status: 'RUNNING', received_at: Math.floor(Date.now() / 1000) }))
     } });
     if (path.startsWith('/api/')) return route.fulfill({ json: { data: [], unread: 0 } });
-    return url.origin === origin ? route.continue() : route.abort();
+    return url.origin === origin() ? route.continue() : route.abort();
   });
   await page.goto('/dashboard');
   const images = page.locator('img.dashboard_machine_all');

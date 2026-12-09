@@ -5,29 +5,34 @@
   </div>
 </div>
 
+<p *ngIf="loadingOptions" class="ui-hint" role="status">Loading assignment choices…</p>
+<p *ngIf="optionsError" class="mexa-note mexa-note-bad" role="alert">{{ optionsError }} <button type="button" class="underline" (click)="loadOptions()">Retry</button></p>
 <form [formGroup]="form" (ngSubmit)="submit()" class="mexa-card asg-form">
   <div class="ui-field">
     <label class="ui-label" for="os-operator">Operator</label>
-    <select appSearchSelect id="os-operator" class="ui-input" formControlName="operator_id">
+    <select appSearchSelect id="os-operator" class="ui-input" formControlName="operator_id" aria-required="true" [attr.aria-invalid]="form.get('operator_id')?.invalid && form.get('operator_id')?.touched">
       <option value="">Select operator</option>
       <option *ngFor="let o of operators" [value]="o.id">{{ o.operator_name }}</option>
     </select>
+    <p *ngIf="form.get('operator_id')?.invalid && form.get('operator_id')?.touched" class="ui-error" role="alert">Choose an operator.</p>
   </div>
 
   <div class="ui-field">
     <label class="ui-label" for="os-shift">Shift</label>
-    <select id="os-shift" class="ui-input" formControlName="shift_id">
+    <select id="os-shift" class="ui-input" formControlName="shift_id" aria-required="true" [attr.aria-invalid]="form.get('shift_id')?.invalid && form.get('shift_id')?.touched">
       <option value="">Select shift</option>
       <option *ngFor="let s of shifts" [value]="s.id">{{ s.shift_name || s.shift_code }} ({{ s.start_time }} – {{ s.end_time }})</option>
     </select>
+    <p *ngIf="form.get('shift_id')?.invalid && form.get('shift_id')?.touched" class="ui-error" role="alert">Choose a shift.</p>
   </div>
 
   <div class="ui-field">
     <label class="ui-label" for="os-from">Effective from</label>
-    <input id="os-from" class="ui-input" type="date" formControlName="effective_from" />
+    <input id="os-from" class="ui-input" type="date" formControlName="effective_from" aria-required="true" [attr.aria-invalid]="form.get('effective_from')?.invalid && form.get('effective_from')?.touched" />
+    <p *ngIf="form.get('effective_from')?.invalid && form.get('effective_from')?.touched" class="ui-error" role="alert">Choose the effective date.</p>
   </div>
 
-  <button type="submit" class="ui-btn ui-btn-primary" [disabled]="saving" *ngIf="auth.hasAction('assignments', 'create')">
+  <button type="submit" class="ui-btn ui-btn-primary" [disabled]="saving || loadingOptions || !!optionsError" *ngIf="auth.hasAction('assignments', 'create')">
     {{ saving ? 'Saving…' : 'Assign shift' }}
   </button>
 </form>

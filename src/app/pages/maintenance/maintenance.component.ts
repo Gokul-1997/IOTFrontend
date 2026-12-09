@@ -122,6 +122,10 @@ export class MaintenanceComponent implements OnInit {
   // raw "Machine ID" number input (copy-pasted from Schedules originally),
   // which nobody can actually use without knowing IDs by heart.
   machines: any[] = [];
+  machinesError = '';
+  assigneesError = '';
+  upcomingError = '';
+  tabError = '';
   /** The machines as the ticket form's many-machines field offers them. */
   machineOptions: MultiOption[] = [];
 
@@ -152,21 +156,37 @@ export class MaintenanceComponent implements OnInit {
     if (linked) this.openTicket({ id: linked });
     this.loadTickets();
     this.loadUpcoming();
+    this.loadReferences();
+  }
+
+  loadReferences() {
+    this.machinesError = '';
+    this.assigneesError = '';
     this.ticketSvc.getAssignees().subscribe({
       next: (r: any) => { this.assignableUsers = r?.data || []; this.cdr.markForCheck(); },
-      error: () => { /* assignment stays optional; the ticket can be created unassigned */ }
+      error: () => { this.assigneesError = 'Assignees could not be loaded. Tickets can still be created unassigned.'; this.cdr.markForCheck(); }
     });
     this.machinesSvc.getAllForDropdown().subscribe({
       next: (r: any) => {
         this.machines = r?.data || [];
         this.machineOptions = this.machines.map((m: any) => ({ value: m.id, label: m.machine_serial_no }));
         this.cdr.markForCheck();
-      }
+      },
+      error: () => { this.machinesError = 'Machines could not be loaded. Retry before creating maintenance work.'; this.cdr.markForCheck(); }
     });
+  }
+
+  retryTab() {
+    this.tabError = '';
+    if (this.activeTab === 'schedules') this.loadSchedules();
+    else if (this.activeTab === 'logs') this.loadLogs();
+    else if (this.activeTab === 'mttr') this.loadMTTR();
+    else this.loadTickets();
   }
 
   setTab(tab: typeof this.activeTab) {
     this.activeTab = tab;
+    this.tabError = '';
     if (tab === 'tickets') this.loadTickets();
     if (tab === 'schedules') this.loadSchedules();
     if (tab === 'logs') this.loadLogs();
@@ -175,6 +195,7 @@ export class MaintenanceComponent implements OnInit {
 
   // ── Tickets ──────────────────────────────────────────────
   loadTickets() {
+    this.tabError = '';
     this.loading = true;
     this.cdr.markForCheck();
     const params: any = { page: this.ticketPage, limit: this.ticketLimit, ...this.ticketTable.params() };
@@ -190,7 +211,7 @@ export class MaintenanceComponent implements OnInit {
         this.loading = false;
         this.cdr.markForCheck();
       },
-      error: () => { this.loading = false; this.cdr.markForCheck(); }
+      error: () => { this.loading = false; this.tabError = 'Could not load maintenance records. Please retry.'; this.cdr.markForCheck(); }
     });
   }
 
@@ -344,25 +365,35 @@ export class MaintenanceComponent implements OnInit {
 
   // ── Schedules / Logs / MTTR (unchanged) ─────────────────────
   loadSchedules() {
+    this.tabError = '';
     this.loading = true;
     this.cdr.markForCheck();
     this.svc.getSchedules().subscribe({
       next: r => { this.schedules = r.data || []; this.loading = false; this.cdr.markForCheck(); },
-      error: () => { this.loading = false; this.cdr.markForCheck(); }
+      error: () => { this.loading = false; this.tabError = 'Could not load maintenance records. Please retry.'; this.cdr.markForCheck(); }
     });
   }
 
   loadLogs() {
+    this.tabError = '';
     this.loading = true;
     this.cdr.markForCheck();
     this.svc.getLogs().subscribe({
       next: r => { this.logs = r.data || []; this.loading = false; this.cdr.markForCheck(); },
-      error: () => { this.loading = false; this.cdr.markForCheck(); }
+      error: () => { this.loading = false; this.tabError = 'Could not load maintenance records. Please retry.'; this.cdr.markForCheck(); }
     });
   }
 
-  loadMTTR() { this.svc.getMTTR().subscribe({ next: r => { this.mttr = r.data || []; this.cdr.markForCheck(); } }); }
-  loadUpcoming() { this.svc.getUpcoming(7).subscribe({ next: r => { this.upcoming = r.data || []; this.cdr.markForCheck(); } }); }
+  loadMTTR() {
+    this.tabError = '';
+    this.loading = true;
+    this.cdr.markForCheck();
+    this.svc.getMTTR().subscribe({
+      next: r => { this.mttr = r.data || []; this.loading = false; this.cdr.markForCheck(); },
+      error: () => { this.loading = false; this.tabError = 'Could not load repair-time records. Please retry.'; this.cdr.markForCheck(); }
+    });
+  }
+  loadUpcoming() { this.upcomingError = ''; this.svc.getUpcoming(7).subscribe({ next: r => { this.upcoming = r.data || []; this.cdr.markForCheck(); }, error: () => { this.upcomingError = 'Upcoming maintenance could not be loaded.'; this.cdr.markForCheck(); } }); }
 
   openScheduleForm() {
     this.form = blankSchedule();

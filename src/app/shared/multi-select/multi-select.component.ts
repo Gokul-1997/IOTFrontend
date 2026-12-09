@@ -48,7 +48,7 @@ const keyOf = (value: unknown): string => String(value);
             cdkOverlayOrigin #origin="cdkOverlayOrigin"
             [disabled]="disabled" [class.is-invalid]="invalid" [class.is-open]="open"
             aria-haspopup="dialog" [attr.aria-expanded]="open" [attr.aria-controls]="open ? panelId : null"
-            [attr.aria-required]="required || null" [attr.aria-invalid]="invalid || null"
+            [attr.aria-invalid]="invalid || null"
             [attr.aria-describedby]="describedByIds"
             (click)="toggle()" (keydown)="fieldKey($event)" (blur)="fieldBlur()">
       @if (picked.length) {
@@ -68,7 +68,7 @@ const keyOf = (value: unknown): string => String(value);
       }
       <svg class="ms-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m19.5 8.25-7.5 7.5-7.5-7.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
     </button>
-    <span class="sr-only" [id]="summaryId">{{ summary }}</span>
+    <span class="sr-only" [id]="summaryId">{{ required ? 'Required. ' : '' }}{{ summary }}</span>
 
     <ng-template cdkConnectedOverlay [cdkConnectedOverlayOrigin]="origin" [cdkConnectedOverlayOpen]="open"
                  [cdkConnectedOverlayPositions]="positions" [cdkConnectedOverlayPush]="true" [cdkConnectedOverlayViewportMargin]="8"

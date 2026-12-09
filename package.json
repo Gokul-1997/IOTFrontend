@@ -18,7 +18,9 @@
     "electron:dev": "ng build --configuration development && electron .",
     "package:win": "ng build --configuration production && electron-builder --win --x64",
     "package:mac": "ng build --configuration production && electron-builder --mac",
-    "package:all": "ng build --configuration production && electron-builder --win --x64 --mac"
+    "package:all": "ng build --configuration production && electron-builder --win --x64 --mac",
+    "e2e:audit": "playwright test --config=playwright.audit.config.ts",
+    "audit:screens": "node tools/ui-audit/run.cjs"
   },
   "build": {
     "appId": "com.stmcnc.iotdashboard",
@@ -123,6 +125,7 @@
     "@angular/build": "~21.2.0",
     "@angular/cli": "~21.2.0",
     "@angular/compiler-cli": "^21.2.25",
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.59.1",
     "autoprefixer": "^10.4.24",
     "electron": "^43.8.3",

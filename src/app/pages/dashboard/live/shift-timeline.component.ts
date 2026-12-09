@@ -119,7 +119,7 @@ const clock = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-dig
   template: `
   <section class="bg-white bg-inner rounded-xl p-4 shadow-xl mt-2 shift_timeline" aria-labelledby="tlTitle">
     <h3 *ngIf="!data" id="tlTitle" class="text-base font-semibold mb-3">{{ isDay ? 'Day Timeline' : 'Shift Timeline' }}</h3>
-    <div *ngIf="loading && !data" class="h-9 rounded-lg bg-gray-100 dark:bg-gray-800 animate-pulse" aria-busy="true" aria-label="Loading the shift timeline"></div>
+    <div *ngIf="loading && !data" class="h-9 rounded-lg bg-gray-100 dark:bg-gray-800 animate-pulse" role="status" aria-busy="true" aria-label="Loading the shift timeline"></div>
     <p *ngIf="error && !data" class="text-sm text-red-700 dark:text-red-400" role="alert">{{ error }}</p>
     <p *ngIf="unreadable && !data && !error" class="text-sm text-gray-600 dark:text-gray-400">
       No timeline to show for this machine{{ date ? ' on this day' : ' now' }}.</p>
@@ -142,7 +142,7 @@ const clock = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-dig
       </p>
     </div>
 
-    <div *ngIf="loading && !data" class="h-9 rounded-lg bg-gray-100 dark:bg-gray-800 animate-pulse" aria-busy="true" aria-label="Loading the shift timeline"></div>
+    <div *ngIf="loading && !data" class="h-9 rounded-lg bg-gray-100 dark:bg-gray-800 animate-pulse" role="status" aria-busy="true" aria-label="Loading the shift timeline"></div>
     <p *ngIf="error" class="text-sm text-red-700 dark:text-red-400" role="alert">{{ error }}</p>
     <p *ngIf="!span" class="text-sm text-gray-600 dark:text-gray-400">No shift is running now.</p>
     <p *ngIf="span && d.upcoming" class="text-sm text-gray-600 dark:text-gray-400" data-testid="timeline-upcoming">

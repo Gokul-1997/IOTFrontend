@@ -102,7 +102,7 @@ test('while it loads, the title bar says Updating…', async ({ authedPage: page
   await page.goto('/oee-dashboard');
   const bar = page.locator('form.mexa-titlebar');
   await bar.getByLabel('Shift', { exact: true }).selectOption({ label: 'Shift 2' });
-  await expect(bar.locator('.mexa-updated')).toContainText('Updating…');
+  await expect(page.locator('.last-updated-vertical .updated-time')).toContainText('Updating…');
   release();
-  await expect(bar.locator('.mexa-updated')).not.toContainText('Updating…');
+  await expect(page.locator('.last-updated-vertical .updated-time')).not.toContainText('Updating…');
 });

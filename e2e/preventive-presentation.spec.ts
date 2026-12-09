@@ -24,8 +24,7 @@ async function mock(page: any, empty = false) {
   page.on('pageerror', (error: Error) => errors.push(error.message));
   await page.route('**/*', async (route: any) => {
     const url = new URL(route.request().url());
-    if (url.origin !== origin) return route.abort();
-    if (!url.pathname.startsWith('/api/')) return route.continue();
+    if (!url.pathname.startsWith('/api/')) return url.origin === origin ? route.continue() : route.abort();
     if (url.pathname === '/api/charts/meta') return route.fulfill({ json: { success: true, data: { machines: [{id:1,machine_serial_no:'CNC-01'},{id:2,machine_serial_no:'CNC-02'}], shifts: [] } } });
     if (url.pathname === '/api/dashboard/preventive') { requests.push(url); return route.fulfill({ json: {status:'success',data:fixture(empty)} }); }
     if (url.pathname.endsWith('/thresholds')) return route.fulfill({ json: {status:'success',data:[]} });
@@ -39,7 +38,7 @@ for (const dark of [false, true]) {
     await page.addInitScript(value => localStorage.setItem('theme', value), dark ? 'dark' : 'light');
     const f = await mock(page);
     await page.setViewportSize({width:1440,height:900});
-    await page.goto('/energy-dashboard');
+    await page.goto('/energy-dashboard?view=charts');
     const energyCard = page.locator('#dashPanel-charts .mexa-grid > .mexa-card').first();
     await expect(energyCard.locator('h2')).toBeVisible();
     const energyAppearance = await energyCard.evaluate(cardAppearance);
@@ -48,7 +47,7 @@ for (const dark of [false, true]) {
     await expect(page.locator('apx-chart .apexcharts-canvas')).toHaveCount(4);
     await expect(page.locator('.pv-chart-card > h2')).toHaveText(titles);
     await expect(page.locator('.pv-chart-card > header')).toHaveCount(0);
-    await expect(page.locator('#dashPanel-charts')).toHaveCSS('background-color', dark ? 'rgb(3, 23, 53)' : 'rgb(255, 255, 255)');
+    await expect(page.locator('#dashPanel-charts')).toHaveCSS('background-color', dark ? 'rgb(39, 38, 100)' : 'rgb(255, 255, 255)');
     await expect(page.getByText('Maintenance planning', {exact:true})).toHaveCount(0);
     await expect(page.getByText('Track critical alarms, preventive work and resolution performance.', {exact:true})).toHaveCount(0);
     await expect(page.locator('.mexa-titlebar .titlebar .mexa-title')).toHaveText('Breakdown Dashboard');

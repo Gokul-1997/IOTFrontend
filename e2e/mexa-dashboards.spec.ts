@@ -391,6 +391,7 @@ test('OEE dashboard has no Report tab; the machine table lives in Reports', asyn
   await page.setViewportSize({ width: 1600, height: 1200 });
   await page.goto('/oee-dashboard');
   await expect(page.locator('.mexa-oeecard').first()).toBeVisible();
+  await page.getByRole('tab', {name:'Charts',exact:true}).click();
   await expect(page.getByRole('heading', { name: 'OEE Trend' })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Report' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Machine Wise OEE Summary' })).toHaveCount(0);

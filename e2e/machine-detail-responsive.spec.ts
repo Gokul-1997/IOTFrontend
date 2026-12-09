@@ -1,11 +1,11 @@
 import type { Page } from '@playwright/test';
-import { test, expect, seedAuth } from './fixtures/auth';
+import { test, expect, seedAuth, localFixtureOrigin } from './fixtures/auth';
 
 const machineName = 'HMC-7-F / Precision Manufacturing Cell 004 — Main Production Line';
 const operatorName = 'Ramakrishnan Subramanian — Senior Production Operator';
 const partName = 'Precision turbine housing / Finish machining — Revision C';
 const componentId = 'COMPONENT-2026-PRECISION-TURBINE-HOUSING-000487';
-const localOrigin = 'http://127.0.0.1:4494';
+const localOrigin = () => localFixtureOrigin();
 
 async function openMachine(page: Page, dark = false) {
   await seedAuth(page, { roles: ['COMPANY_ADMIN'], plant_id: null });
@@ -17,7 +17,7 @@ async function openMachine(page: Page, dark = false) {
     if (url.pathname.startsWith('/api/')) {
       return route.fulfill({ json: { status: 'success', data: [], unread: 0 } });
     }
-    return url.origin === localOrigin ? route.continue() : route.abort();
+    return url.origin === localOrigin() ? route.continue() : route.abort();
   });
 
   await page.route('**/api/dashboard/live/25', route => route.fulfill({ json: {
@@ -90,7 +90,7 @@ async function expectContent(page: Page) {
   }
   // The values the API sends and the operator's controls stay on the page at every width.
   const detail = page.locator('app-live');
-  for (const text of ['02h 14m 22s', '00h 37m 15s', '01h 01m 01s', '61.5%', 'Accepted', 'Rejected', 'Utilization']) {
+  for (const text of ['02h 14m 22s', '00h 37m 15s', '01h 01m 01s', '61.5%', 'Accepted', 'Rejected', 'Time Info']) {
     await expect(detail).toContainText(text);
   }
   await expect(page.getByRole('region', { name: /Shift Timeline/ })).toBeVisible();

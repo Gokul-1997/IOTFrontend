@@ -1,4 +1,6 @@
-import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, DestroyRef, inject } from '@angular/core';
+import { forkJoin, Subscription } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, Validators, ReactiveFormsModule, FormGroup } from '@angular/forms';
 import { OperatorService } from '../operators/operator.service';
@@ -20,6 +22,10 @@ export class OperatorShiftComponent implements OnInit {
   operators: any[] = [];
   shifts: any[] = [];
   saving = false;
+  loadingOptions = false;
+  optionsError = '';
+  private optionsRequest?: Subscription;
+  private readonly destroyRef = inject(DestroyRef);
 
   form!: FormGroup;
 
@@ -44,17 +50,35 @@ export class OperatorShiftComponent implements OnInit {
     /* Both APIs answer { data: [...] }. The whole object was used as the list,
        so the dropdowns were empty and Angular threw NG0900 trying to loop over
        it. Operators are paged: ask for all of them. */
-    this.operatorService.getAll({ limit: 500 }).subscribe((d: any) => {
-      this.operators = Array.isArray(d) ? d : (d?.data || []);
-      this.cdr.markForCheck();
-    });
-    this.shiftService.getShifts().subscribe((d: any) => {
-      this.shifts = Array.isArray(d) ? d : (d?.data || []);
-      this.cdr.markForCheck();
-    });
+    this.loadOptions();
+  }
+
+  loadOptions() {
+    this.optionsRequest?.unsubscribe();
+    this.loadingOptions = true;
+    this.optionsError = '';
+    this.form.disable({ emitEvent: false });
+    this.cdr.markForCheck();
+    this.optionsRequest = forkJoin({ operators: this.operatorService.getAll({ limit: 500 }), shifts: this.shiftService.getShifts() })
+      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: (res: any) => {
+          this.operators = Array.isArray(res.operators) ? res.operators : res.operators?.data || [];
+          this.shifts = Array.isArray(res.shifts) ? res.shifts : res.shifts?.data || [];
+          this.loadingOptions = false;
+          this.form.enable({ emitEvent: false });
+          this.cdr.markForCheck();
+        },
+        error: () => {
+          this.loadingOptions = false;
+          this.optionsError = 'Could not load operators and shifts. Retry to continue.';
+          this.cdr.markForCheck();
+        }
+      });
   }
 
   submit() {
+    if (this.saving || this.loadingOptions || this.optionsError) return;
+    this.form.markAllAsTouched();
     if (this.form.invalid) return;
 
     this.saving = true;

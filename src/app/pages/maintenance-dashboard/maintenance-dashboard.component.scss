@@ -98,7 +98,7 @@
   margin: 0 0 .75rem; padding: .45rem .6rem; border-radius: 10px; text-align: center;
   background: #3a4ab8; color: #fff; font-size: .92rem; font-weight: 600;
 }
-:host-context(.dark) .mt-chip { color: #b9b6ff; }
+:host-context(.dark) .mt-chip { color: #fff; }
 .mt-gauges { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .25rem; margin-bottom: .25rem; }
 .mt-gauge { text-align: center; min-width: 0; }
 .mt-gauge-label { margin: 0 0 -12px 0; font-size: .8rem; font-weight: 600; color: var(--mexa-ink); line-height: 1.2; min-height: 1.95em; }

@@ -242,7 +242,7 @@
 
   <section class="mexa-card" aria-labelledby="alParetoTitle">
     <h2 id="alParetoTitle" class="mexa-card-title mexa-card-title-left">Alarm-wise Pareto</h2>
-    <p class="text-sm text-slate-500 mb-3">Occurrences ranked by alarm type and code. The line shows the cumulative share of all matching alarms; codes beyond the top 20 are grouped as Other alarms.</p>
+    <p class="text-sm text-slate-500 dark:text-slate-300 mb-3">Occurrences ranked by alarm type and code. The line shows the cumulative share of all matching alarms; codes beyond the top 20 are grouped as Other alarms.</p>
     <apx-chart *ngIf="paretoCategories.length; else noPareto"
       [series]="paretoSeries" [chart]="paretoChart.chart" [stroke]="paretoChart.stroke"
       [plotOptions]="paretoChart.plotOptions" [colors]="paretoChart.colors" [dataLabels]="paretoChart.dataLabels"

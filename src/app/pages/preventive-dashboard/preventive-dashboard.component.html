@@ -273,7 +273,7 @@
             <td class="num whitespace-nowrap">
               {{ t.due_date ? (t.due_date | date:'d MMM y, h:mm a') : '--' }}
               <!-- overdue is a fact about the row, so it is said on the row -->
-              <span *ngIf="t.is_overdue" class="mexa-rank-sub" style="color:var(--mexa-bad)">overdue</span>
+              <span *ngIf="t.is_overdue" class="mexa-rank-sub" style="color:var(--mexa-bad-ink)">overdue</span>
             </td>
             <td><span class="mexa-badge" [ngClass]="statusBadge(t.status)">{{ statusWord(t.status) }}</span></td>
             <td class="num qty col-lg">{{ age(t.age_hours) }}</td>

@@ -46,7 +46,7 @@ export class FilterPanelDirective implements AfterViewInit, OnDestroy {
     this.r.appendChild(icon, this.r.createText('tune'));
     const label = this.r.createElement('span');
     this.r.addClass(label, 'mf-toggle-label');
-    this.r.appendChild(label, this.r.createText('Filters'));
+    this.r.appendChild(label, this.r.createText('Filters '));
     this.summary = this.r.createElement('span');
     this.r.addClass(this.summary, 'mf-toggle-summary');
     const chevron = this.r.createElement('span');
@@ -118,7 +118,8 @@ export class FilterPanelDirective implements AfterViewInit, OnDestroy {
     if (dates.length) parts.push(dates.join(' – '));
     const text = parts.join(' · ');
     if (this.summary.textContent !== text) this.summary.textContent = text;
-    this.r.setAttribute(this.button, 'aria-label', `${this.open ? 'Hide' : 'Show'} filters${text ? ': ' + text : ''}`);
+    // The visible label and summary provide the name; aria-expanded reports
+    // whether the fields are open. An override drifted from the visible text.
   }
 
   ngOnDestroy(): void {

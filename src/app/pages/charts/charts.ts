@@ -34,6 +34,11 @@ export class Charts implements OnInit, OnDestroy {
 
   /* The filters apply themselves, so a newer choice can come while the last
      one's charts are still loading: those requests are dropped. */
+  lookupError = '';
+  loadingFilters = false;
+  partError = '';
+  hourlyError = '';
+  private metaSub?: Subscription;
   private hourlySub?: Subscription;
   private partSub?: Subscription;
 
@@ -144,19 +149,34 @@ export class Charts implements OnInit, OnDestroy {
       attributes: true, attributeFilter: ['class']
     });
 
-    this.service.getMeta().subscribe({
+    this.loadMeta();
+  }
+
+  loadMeta() {
+    this.metaSub?.unsubscribe();
+    this.lookupError = '';
+    this.loadingFilters = true;
+    this.cdr.markForCheck();
+    this.metaSub = this.service.getMeta().subscribe({
       next: res => {
-        this.machines = res.data.machines;
-        this.shifts   = res.data.shifts;
+        this.machines = res.data?.machines || [];
+        this.shifts = res.data?.shifts || [];
         if (this.machines.length) this.selectedMachine = this.machines[0].id;
-        if (this.shifts.length)   this.selectedShift   = this.shifts[0].id;
+        if (this.shifts.length) this.selectedShift = this.shifts[0].id;
+        this.loadingFilters = false;
         this.cdr.markForCheck();
         this.loadAll();
+      },
+      error: () => {
+        this.loadingFilters = false;
+        this.lookupError = 'Could not load machines and shifts. Retry to continue.';
+        this.cdr.markForCheck();
       }
     });
   }
 
   loadAll() {
+    if (this.loadingFilters || this.lookupError) return;
     this.timelineFor = { machine: this.selectedMachine, date: this.selectedDate, shift: this.selectedShift };
     this.hourlySub?.unsubscribe();
     this.partSub?.unsubscribe();
@@ -168,6 +188,7 @@ export class Charts implements OnInit, OnDestroy {
   loadPartChart(maxParts?: number) {
     if (!this.selectedMachine) return;
     this.loadingParts = true;
+    this.partError = '';
 
     this.partSub = this.service.getPartTiming(this.selectedMachine, this.buildShiftStartEpoch(), this.buildShiftEndEpoch(), maxParts).subscribe({
       next: res => {
@@ -187,6 +208,7 @@ export class Charts implements OnInit, OnDestroy {
       },
       error: () => {
         this.loadingParts = false;
+        this.partError = 'Could not load part timing. Retry to refresh the readings.';
         this.cdr.markForCheck();
       }
     });
@@ -236,6 +258,7 @@ export class Charts implements OnInit, OnDestroy {
     if (this.selectedShift)   params.shift_id   = this.selectedShift;
 
     this.loadingHourly = true;
+    this.hourlyError = '';
     this.hourlySub = this.service.getChartData(params).subscribe({
       next: res => {
         const rows: any[] = res.data.hourlyCount || [];
@@ -249,14 +272,16 @@ export class Charts implements OnInit, OnDestroy {
       },
       error: () => {
         this.loadingHourly = false;
+        this.hourlyError = 'Could not load hourly production. Retry to refresh the readings.';
         this.cdr.markForCheck();
-        queueMicrotask(() => onComplete?.());   // after this render, not inside it
+        // Do not cap timing to an old or unknown production count after failure.
       }
     });
   }
 
   ngOnDestroy(): void {
     this.themeObserver?.disconnect();
+    this.metaSub?.unsubscribe();
     this.hourlySub?.unsubscribe();
     this.partSub?.unsubscribe();
   }

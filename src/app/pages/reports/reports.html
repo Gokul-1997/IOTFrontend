@@ -214,7 +214,8 @@
       This range covers {{ rangeDays }} days — more than the {{ maxDirectDays }} shown on screen.
       Choose Excel, CSV or PDF and the report will be emailed to you.
     </p>
-    <p *ngIf="loadErr" class="mexa-note mexa-note-bad mt-3" role="alert">{{ loadErr }}</p>
+    <p *ngIf="filterListsError" class="mexa-note mexa-note-bad mt-3" role="alert">{{ filterListsError }} <button type="button" class="underline" (click)="loadFilterLists()">Retry filters</button></p>
+    <p *ngIf="loadErr" class="mexa-note mexa-note-bad mt-3" role="alert">{{ loadErr }} <button *ngIf="reportFailed" type="button" class="underline" (click)="loadReport()">Retry report</button></p>
 
     <!-- Active filter chips -->
     <div *ngIf="filters.machine_id || filters.operator_id || filters.shift_id || filters.date_to !== filters.date_from"

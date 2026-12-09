@@ -82,7 +82,7 @@ test('a title-bar machine filter: same look, a search box in its list, and the p
   await select.click();
   await panel(page).getByRole('combobox').fill('vmc');
   const look = await panel(page).evaluate((p: HTMLElement) => getComputedStyle(p).backgroundColor);
-  expect(look).toBe('rgb(3, 23, 53)');
+  expect(look).toBe('rgb(39, 38, 100)');
   await page.screenshot({ path: 'test-results/search-select-dark.png', clip: { x: 0, y: 0, width: 1440, height: 560 } });
   await page.mouse.click(1300, 800);                               // a click elsewhere closes it
   await expect(panel(page)).toHaveCount(0);

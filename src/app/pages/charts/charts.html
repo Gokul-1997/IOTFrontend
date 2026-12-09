@@ -1,5 +1,8 @@
 <div class="page-wrapper">
 
+  <p *ngIf="loadingFilters" role="status" class="ui-hint">Loading chart filters…</p>
+  <p *ngIf="lookupError" role="alert" class="mexa-note mexa-note-bad">{{ lookupError }} <button type="button" class="underline" (click)="loadMeta()">Retry filters</button></p>
+  <p *ngIf="hourlyError || partError" role="alert" class="mexa-note mexa-note-bad">{{ hourlyError }} {{ partError }} <button type="button" class="underline" (click)="loadAll()">Retry charts</button></p>
   <!-- HEADER -->
    <div class="bg-top-bar flex-wrap">
     <div class="titlebar w-fit flex items-center gap-2 text-white">
