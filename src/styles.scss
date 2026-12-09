@@ -71,8 +71,10 @@ body {
 // }
 
 body {
-  @apply text-gray-900 font-ubuntu dark:text-white transition-colors duration-300;
-  position: relative;
+  @apply text-gray-900 bg-no-repeat font-ubuntu
+  bg-gradient-to-bl from-[#C5404A] via-[#5E3C79] to-[#4A2FA0]
+  dark:bg-none dark:bg-[#000]
+  dark:text-white transition-colors duration-300;
 }
 
 
@@ -112,7 +114,6 @@ body::before {
 /* The pages that predate the MEXA screens sit on the same STM field as the
    dashboards (.mexa-shell paints it), so this wrapper paints nothing. */
 .bg-wrapper {
-  min-height: 100vh;
   background: transparent;
   padding-top: 15px;
 }
@@ -594,7 +595,7 @@ h4 {
   }
 }
 .page-wrapper{
-  // @apply min-h-screen bg-wrapper xl:px-8 mx-auto pb-6
+  @apply bg-wrapper xl:px-8 mx-auto pb-6;
 }
 
 // ── shared enterprise variables ────────────────────────────────────────────
@@ -789,8 +790,8 @@ $radius: 10px;
 
 
 .btn-primary {
-  display: inline-flex; align-items: center; gap: 6px; background:linear-gradient(170deg,rgb(110, 59, 113) 0%,rgb(221, 64, 62) 100%); color: #fff;
-  border: 1px solid #97545b; border-radius: $radius; padding: 0 20px; height: 35px;
+  display: inline-flex; align-items: center; gap: 6px; background:#2b3990; color: #fff;
+  border: 1px solid #4759c6; border-radius: $radius; padding: 0 20px; height: 42px;
   font-size: 0.875rem; font-weight: 600; cursor: pointer; transition: background 0.2s, box-shadow 0.2s;
   mat-icon { font-size: 18px; width: 18px; height: 18px; }
   &:hover { background: linear-gradient(45deg,rgb(221, 64, 62) 0%,rgb(110, 59, 113) 100%); box-shadow: 0 4px 12px rgba(59,91,219,0.35); }
