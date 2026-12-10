@@ -2,16 +2,17 @@
   <h1 class="mexa-title">Settings</h1>
 </div>
 
-<div class="set-grid">
-  <section class="mexa-card" aria-labelledby="set-appearance">
-    <h2 id="set-appearance" class="mexa-card-title mexa-card-title-left">Appearance</h2>
-    <div class="mexa-setting">
-      <div class="set-content">
-        <span class="material-icons set-icon" aria-hidden="true">{{ theme.isDark() ? 'dark_mode' : 'light_mode' }}</span>
-        <div class="set-text">
-          <p class="mexa-setting-label" id="set-dark">Dark mode</p>
-          <p class="mexa-setting-hint" id="set-dark-hint">Use a dark display. Saved on this device.</p>
-        </div>
+<div class="set-page">
+  <section class="mexa-card set-card" aria-labelledby="set-appearance">
+    <div class="set-head">
+      <h2 id="set-appearance">Appearance</h2>
+      <span class="set-chip"><span class="material-icons" aria-hidden="true">devices</span>On this device</span>
+    </div>
+    <div class="set-row">
+      <span class="set-tile" aria-hidden="true"><span class="material-icons">{{ theme.isDark() ? 'dark_mode' : 'light_mode' }}</span></span>
+      <div class="set-text">
+        <p class="set-label" id="set-dark">Dark mode</p>
+        <p class="set-hint" id="set-dark-hint">Dark screens, easier on the eyes in low light.</p>
       </div>
       <button type="button" role="switch" class="mexa-switch" aria-labelledby="set-dark"
         aria-describedby="set-dark-hint" [attr.aria-checked]="theme.isDark()" (click)="theme.toggle()"></button>
@@ -20,23 +21,32 @@
 
   <app-alarm-notification-settings *ngIf="alarmNotifications"></app-alarm-notification-settings>
 
-  <section *ngIf="companyAdmin" class="mexa-card" aria-labelledby="set-admin">
-    <h2 id="set-admin" class="mexa-card-title mexa-card-title-left">Administration</h2>
-    <a routerLink="/admin/users" class="mexa-setting set-link">
-      <span class="material-icons set-icon" aria-hidden="true">groups</span>
+  <section *ngIf="companyAdmin" class="mexa-card set-card" aria-labelledby="set-admin">
+    <div class="set-head">
+      <h2 id="set-admin">Administration</h2>
+      <span class="set-chip"><span class="material-icons" aria-hidden="true">lock</span>Company admin</span>
+    </div>
+    <a routerLink="/admin/users" class="set-row set-link">
+      <span class="set-tile" aria-hidden="true"><span class="material-icons">groups</span></span>
       <span class="set-text">
-        <span class="mexa-setting-label block">Users</span>
-        <span class="mexa-setting-hint block">Manage company users and their roles.</span>
+        <span class="set-label">Users</span>
+        <span class="set-hint">Manage company users and their roles.</span>
       </span>
       <span class="material-icons set-chevron" aria-hidden="true">chevron_right</span>
     </a>
-    <a routerLink="/admin/roles" class="mexa-setting set-link">
-      <span class="material-icons set-icon" aria-hidden="true">admin_panel_settings</span>
+    <a routerLink="/admin/roles" class="set-row set-link">
+      <span class="set-tile" aria-hidden="true"><span class="material-icons">admin_panel_settings</span></span>
       <span class="set-text">
-        <span class="mexa-setting-label block">Roles &amp; Permissions</span>
-        <span class="mexa-setting-hint block">Choose what each role can access.</span>
+        <span class="set-label">Roles &amp; Permissions</span>
+        <span class="set-hint">Choose what each role can access.</span>
       </span>
       <span class="material-icons set-chevron" aria-hidden="true">chevron_right</span>
     </a>
   </section>
+
+  <!-- people look for the password under Settings: say where it is -->
+  <p class="set-foot">
+    <span class="material-icons" aria-hidden="true">manage_accounts</span>
+    <span>Your account details and password are on <a routerLink="/profile">My Profile</a>.</span>
+  </p>
 </div>

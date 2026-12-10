@@ -9,19 +9,8 @@ import { NotificationService } from '../../core/services/notification.service';
 @Component({
   selector: 'app-alarm-notification-settings', standalone: true, imports: [CommonModule],
   templateUrl: './alarm-notification-settings.component.html',
-  styles: [`
-    :host { display: block; min-width: 0; }
-    .alarm-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-    .alarm-row > div { min-width: 0; } .mexa-switch { flex: none; }
-    .alarm-status, .alarm-hint { font-size: .8rem; color: var(--mexa-ink-2); line-height: 1.55; margin: .65rem 0 0; }
-    .alarm-error { color: var(--mexa-bad-ink); font-size: .85rem; margin: .75rem 0; }
-    .alarm-company { padding-top: 1rem; margin-top: 1rem; border-top: 1px solid var(--mexa-rule); }
-    .alarm-scope { display: inline-flex; align-items: center; gap: .4rem; background: var(--mexa-row-alt); color: var(--mexa-ink-2);
-      border-radius: 6px; font-size: .75rem; padding: .4rem .55rem; margin-bottom: .8rem; }
-    .alarm-scope .material-icons { color: #dc2626; font-size: 1rem; }
-    .alarm-actions { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; margin-top: .9rem; }
-    .alarm-actions p { margin: 0; } @media (max-width: 420px) { .alarm-actions > button { width: 100%; } }
-  `]
+  // the rows, chips and notes are the Settings page's own (styles/_settings.scss)
+  styles: [`:host { display: block; min-width: 0; }`]
 })
 export class AlarmNotificationSettingsComponent implements OnInit, OnDestroy {
   readonly companyAdmin: boolean;

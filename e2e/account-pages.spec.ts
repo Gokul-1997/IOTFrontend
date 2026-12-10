@@ -102,7 +102,7 @@ test('dark mode, switched in Settings, survives a reload and applies on other pa
   const html = page.locator('html');
   const appearance = page.getByRole('region', { name: 'Appearance' });
   const darkMode = appearance.getByRole('switch', { name: 'Dark mode' });
-  const themeIcon = appearance.locator('.set-icon');
+  const themeIcon = appearance.locator('.set-tile');                 // the row's icon tile (10 Dec 2026)
   await expect(html).not.toHaveClass(/dark/);
   await expect(darkMode).toHaveAttribute('aria-checked', 'false');
   await expect(themeIcon).toHaveText('light_mode');

@@ -2529,6 +2529,9 @@ app-spindle-panel .sp-at{
 
 /* My Profile's page rules, keyed to the page (styles/_profile.scss) */
 @include meta.load-css('styles/profile');
+
+/* Settings' page rules, keyed to the page and built like My Profile's (styles/_settings.scss) */
+@include meta.load-css('styles/settings');
 .btn-primary{
     display: inline-flex;
     align-items: center;
