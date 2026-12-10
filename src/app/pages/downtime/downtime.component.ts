@@ -10,8 +10,7 @@ import { StateComponent } from '../../shared/state/state.component';
 import { SkeletonRowsComponent } from '../../shared/skeleton-rows.component';
 import { MexaPagerComponent } from '../../shared/mexa-pager/mexa-pager';
 import { MEXA_TABLE } from '../../shared/table/mexa-table';
-import { TableState } from '../../shared/table/table-state';
-import { SearchSelectDirective } from '../../shared/search-select.directive';
+import { BLANK, TableState } from '../../shared/table/table-state';
 
 interface MachineOption { id: number; machine_serial_no: string; }
 interface ShiftOption { id: number; shift_name: string | null; shift_code: string; }
@@ -19,15 +18,10 @@ interface ShiftOption { id: number; shift_name: string | null; shift_code: strin
 @Component({
   selector: 'app-downtime',
   standalone: true,
-  imports: [CommonModule, FormsModule, StateComponent, SkeletonRowsComponent, MexaPagerComponent, SearchSelectDirective, ...MEXA_TABLE],
+  imports: [CommonModule, FormsModule, StateComponent, SkeletonRowsComponent, MexaPagerComponent, ...MEXA_TABLE],
   templateUrl: './downtime.component.html',
   styles: [`
     .num-col { text-align: right; }
-    .event-filters { display: flex; flex-wrap: wrap; align-items: end; justify-content: flex-start; }
-    .event-filter { width: 12rem; min-width: 0; max-width: 100%; }
-    @media (max-width: 479px) {
-      .event-filter { flex: 1 1 8rem; }
-    }
   `]
 })
 export class DowntimeComponent implements OnInit, OnDestroy {
@@ -41,7 +35,7 @@ export class DowntimeComponent implements OnInit, OnDestroy {
   pagination: any = {};
   loading = false;
   eventsError = false;
-  filterOptionsState: 'loading' | 'ready' | 'error' = 'loading';
+  filterOptionsError = false;
   machines: MachineOption[] = [];
   shifts: ShiftOption[] = [];
   reasonsState: 'loading' | 'ready' | 'error' = 'loading';
@@ -52,7 +46,13 @@ export class DowntimeComponent implements OnInit, OnDestroy {
      filter or search it. Events are paged by the API, which sorts and
      filters them; reason codes and the summary are all here. */
   readonly eventTable = new TableState<any>([
-    { key: 'machine' },
+    { key: 'machine_id', filter: 'list', options: () => this.machines.map(m => ({
+      value: String(m.id), label: m.machine_serial_no
+    })) },
+    { key: 'shift_id', filter: 'list', options: () => [
+      ...this.shifts.map(s => ({ value: String(s.id), label: s.shift_name?.trim() || s.shift_code })),
+      { value: BLANK, label: 'Unassigned' }
+    ] },
     { key: 'reason', filter: 'list', options: () => this.reasons.map(r => ({ value: r.name, label: r.name })) },
     { key: 'category', filter: 'list', options: () => this.categories.map(c => ({ value: c, label: this.categoryLabel(c) })) },
     { key: 'started' },
@@ -83,8 +83,6 @@ export class DowntimeComponent implements OnInit, OnDestroy {
   deletingReason = false;
   deleteError = '';
   filter = { from_date: '', to_date: '', page: 1, limit: 20 };
-  machineId: number | null = null;
-  shiftId: number | null = null;
 
   readonly categories = ['UNPLANNED', 'PLANNED', 'QUALITY', 'CHANGEOVER'];
 
@@ -135,7 +133,7 @@ export class DowntimeComponent implements OnInit, OnDestroy {
 
   loadFilterOptions() {
     this.filterOptionsRequest?.unsubscribe();
-    this.filterOptionsState = 'loading';
+    this.filterOptionsError = false;
     this.cdr.markForCheck();
     this.filterOptionsRequest = forkJoin({
       machines: this.master.get('machines'),
@@ -144,26 +142,10 @@ export class DowntimeComponent implements OnInit, OnDestroy {
       next: ({ machines, shifts }) => {
         this.machines = machines.data || [];
         this.shifts = shifts.data || [];
-        this.filterOptionsState = 'ready';
         this.cdr.markForCheck();
       },
-      error: () => { this.filterOptionsState = 'error'; this.cdr.markForCheck(); }
+      error: () => { this.filterOptionsError = true; this.cdr.markForCheck(); }
     });
-  }
-
-  get hasEventFilters(): boolean {
-    return this.machineId !== null || this.shiftId !== null || this.eventTable.anyFilter;
-  }
-
-  applyEventFilters() {
-    this.filter.page = 1;
-    this.loadEvents();
-  }
-
-  clearEventFilters() {
-    this.machineId = null;
-    this.shiftId = null;
-    this.eventTable.reset();
   }
 
   loadEvents() {
@@ -172,9 +154,7 @@ export class DowntimeComponent implements OnInit, OnDestroy {
     this.eventsError = false;
     this.cdr.markForCheck();
 
-    const params: Record<string, unknown> = {
-      ...this.filter, machine_id: this.machineId, shift_id: this.shiftId, ...this.eventTable.params()
-    };
+    const params: Record<string, unknown> = { ...this.filter, ...this.eventTable.params() };
     Object.keys(params).forEach(k => !params[k] && delete params[k]);
     this.eventRequest = this.svc.getEvents(params).subscribe({
       next: r => {
