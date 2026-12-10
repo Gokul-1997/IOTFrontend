@@ -19,6 +19,15 @@ interface WhyTotal { code: string | null; name: string | null; category: string 
 interface Job { id: number; from: number; to: number; open: boolean; part_name: string | null; part_number: string | null;
                 operation_number: string | null; standard_seconds: number | null; parts: number; run_ms: number;
                 avg_cycle_seconds: number | null; }
+/** An alarm the machine named (10 Dec 2026): its code, its name, and when it was on. */
+interface Alarm { code: string | null; name: string | null; detail: string | null; severity: string | null;
+                  from: number; to: number; open: boolean; }
+/** An Alarm period of the bar and the alarms named in it; none: the machine did not say which. */
+interface AlarmPeriod { from: number; to: number; alarms: Alarm[]; }
+interface AlarmTotal { code: string | null; name: string | null; severity: string | null; ms: number; count: number; }
+/** The tooltip of the period under the pointer: what it says, the point along the bar it marks
+ *  (0 the bar's start, 1 its end), and whether it opens under the bar for want of room above. */
+interface Tip { at: number; below: boolean; len: string; title: string; when: string; why: string; note: string; lines: string[]; }
 interface Span { start: number; end: number; }
 interface ShiftSpan extends Span { id: number; code: string; name: string; }
 
@@ -29,6 +38,17 @@ const JOB_TONES = ['tl-job-a', 'tl-job-b'];
 const dayFmt = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
 const WORD: Record<State, string> = { RUNNING: 'Running', IDLE: 'Idle', ALARM: 'Alarm', OFF: 'Off' };
 const clock = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
+/** "2026-12-10", the plant's date, as the Alarms page's filters take it. */
+const isoDay = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Asia/Kolkata' });
+const CRITICAL = new Set(['CRITICAL', 'FATAL', 'EMERGENCY']);
+/** The alarms a tooltip lists before "+N more". */
+const TIP_ALARMS = 4;
+/** The alarms the summary names before "and N more". */
+const SUMMARY_ALARMS = 5;
+/** The room a tooltip needs over the bar to open above it (px): its first two lines with its
+ *  padding and arrow, then each line under them — an alarm's line wraps after about TIP_CHARS
+ *  characters. */
+const TIP_HEAD = 80, TIP_ROW = 18, TIP_CHARS = 40;
 
 /*
  * The current shift as one bar: Running / Idle / Alarm / Off periods from
@@ -54,6 +74,11 @@ const clock = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-dig
  * the Charts page, same chart"): given a `date`, it draws that day's shift
  * (`shiftId`) or the whole production day, and refreshes only while that
  * stretch is still running.
+ *
+ * 10 Dec 2026, the user: "the downtime reason shows, but the alarm's name
+ * does not". Under the reasons, each Alarm period with the alarms the machine
+ * named in it (a red period it named none in says so); hovering a red period
+ * on the bar names them too, and the summary gives the time on each.
  */
 @Component({
   selector: 'app-shift-timeline',
@@ -71,19 +96,12 @@ const clock = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-dig
                 background: repeating-linear-gradient(135deg, rgba(255,255,255,.62) 0 4px, rgba(255,255,255,0) 4px 9px);
                 border-left: 2px solid rgba(17,24,39,.55); border-right: 2px solid rgba(17,24,39,.55); }
     .tl-now { position: absolute; top: -4px; bottom: -4px; width: 2px; background: #111827; z-index: 3; pointer-events: none; }
-    .tl-tip { position: absolute; bottom: calc(100% + 10px); transform: translateX(-50%); z-index: 5; pointer-events: none;
-              white-space: nowrap; border-radius: 10px; padding: .45rem .7rem;
-              background: #fff; color: #1f2430; border: 1px solid #d5d9e4; box-shadow: 0 6px 18px rgba(17,20,45,.16); }
-    .tl-tip::after { content: ''; position: absolute; top: 100%; left: 50%; transform: translateX(-50%);
-                     border: 7px solid transparent; border-top-color: #fff; }
     .tl-axis { position: relative; height: 18px; margin: 4px 20px 0px 20px; }
     .tl-tick { position: absolute; top: 0; transform: translateX(-50%); font-size: 11px; font-weight: 600;
                color: var(--mexa-ink-3, #5d6679); font-variant-numeric: tabular-nums; white-space: nowrap; }
     .tl-tick::before { content: ''; position: absolute; left: 50%; top: -4px; width: 1px; height: 4px; background: currentColor; }
     .tl-swatch { width: .75rem; height: .75rem; border-radius: 3px; flex: none; }
     .tl-swatch-break { background: repeating-linear-gradient(135deg, #cbd5e1 0 3px, #fff 3px 6px); border: 1px solid #64748b; }
-    :host-context(.dark) .tl-tip { background: #1d2230; color: #e8ebf2; border-color: #353c4d; }
-    :host-context(.dark) .tl-tip::after { border-top-color: #1d2230; }
     :host-context(.dark) .tl-now { background: #e8ebf2; }
     :host-context(.dark) .tl-seg.is-focus { box-shadow: inset 0 0 0 2px #fff; }
     :host-context(.dark) .tl-bar:focus-visible { box-shadow: 0 0 0 3px #9fb3ff; }
@@ -108,6 +126,7 @@ const clock = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-dig
     .tl-shift { position: absolute; top: 0; bottom: 0; padding-left: 5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
                 font-size: 11px; font-weight: 700; line-height: 18px; color: var(--mexa-ink-3, #5d6679); border-left: 2px solid rgba(100,116,139,.55); }
     .tl-swatch-tone { border-left: 3px solid; }
+    /* the tooltip and the alarm lane: styles/_timeline.scss (this block is at the 4 kB budget) */
     .tl-jobs { margin-top: 1rem; }
     .tl-jobs td { padding-top: 6px; padding-bottom: 6px; }
     .tl-jobs .sub { display: block; font-size: .72rem; font-weight: 500; color: var(--mexa-ink-3, #5d6679); }
@@ -184,7 +203,16 @@ const clock = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-dig
           </div>
         </div>
 
-        <div *ngIf="tip" class="tl-tip" [style.left.px]="tip.x" aria-hidden="true">
+        <!-- the alarms the machine named in each Alarm period, on the same scale; read out in the summary below -->
+        <div *ngIf="alarmLane.length" #alarmLaneEl class="tl-lane" aria-hidden="true" data-testid="timeline-alarms"
+             (mousemove)="onAlarmLane($event)" (click)="onAlarmLane($event)" (mouseleave)="clearHover()">
+          <div *ngFor="let p of alarmLane; trackBy: byAlarm" class="tl-alarm" [class.is-none]="!p.alarms.length"
+               [style.left.%]="pct(p.from)" [style.width.%]="pct(p.to) - pct(p.from)">
+            <span class="tl-why-label">{{ alarmLabel(p) }}</span>
+          </div>
+        </div>
+
+        <div *ngIf="tip" class="tl-tip" [class.is-below]="tip.below" [style.--at]="tip.at" aria-hidden="true">
           <div class="flex items-center gap-2">
             <strong class="text-lg leading-none">{{ tip.len }}</strong>
             <span class="text-sm font-semibold">{{ tip.title }}</span>
@@ -192,6 +220,7 @@ const clock = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-dig
           <div class="text-xs text-gray-600 dark:text-gray-300 mt-0.5">{{ tip.when }}</div>
           <div *ngIf="tip.why" class="text-xs font-semibold mt-0.5">{{ tip.why }}</div>
           <div *ngIf="tip.note" class="text-xs font-semibold mt-0.5">{{ tip.note }}</div>
+          <ul *ngIf="tip.lines.length" class="tl-tip-list"><li *ngFor="let l of tip.lines">{{ l }}</li></ul>
         </div>
       </div>
 
@@ -215,6 +244,9 @@ const clock = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-dig
         </span>
         <span *ngIf="d.reasons?.length" class="inline-flex items-center gap-1.5">
           <i class="tl-swatch tl-swatch-why" aria-hidden="true"></i> Downtime reason
+        </span>
+        <span *ngIf="alarmLane.length" class="inline-flex items-center gap-1.5">
+          <i class="tl-swatch tl-swatch-alarm" aria-hidden="true"></i> Alarm name
         </span>
       </div>
 
@@ -245,6 +277,24 @@ const clock = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-dig
           <ng-container *ngIf="canRecordReasons"> —
             <a routerLink="/downtime" class="underline font-semibold">Record reasons</a></ng-container>
         </ng-container>
+      </p>
+
+      <!-- which alarms stopped it: the time on each, and the alarm time the machine named nothing in -->
+      <p *ngIf="alarmTotals && (alarmTotals.length || alarmUnnamed >= 60000)"
+         class="basis-full text-xs text-center text-gray-700 dark:text-gray-300" data-testid="timeline-alarm-summary">
+        <ng-container *ngIf="alarmTotals.length">
+          Alarms:
+          <span *ngFor="let a of shownAlarms; let last = last"><strong>{{ alarmName(a) }}</strong><ng-container
+            *ngIf="a.name && a.code"> ({{ a.code }})</ng-container>
+            {{ short(a.ms) }}<ng-container *ngIf="a.count > 1"> ({{ a.count }} times)</ng-container>{{ last ? '' : ' · ' }}</span>
+          <ng-container *ngIf="alarmTotals.length > shownAlarms.length"> · and {{ alarmTotals.length - shownAlarms.length }} more</ng-container>
+        </ng-container>
+        <ng-container *ngIf="alarmUnnamed >= 60000">
+          <span *ngIf="alarmTotals.length" class="mx-2 text-gray-300 dark:text-gray-600" aria-hidden="true">|</span>
+          <span class="tl-gap font-semibold">In alarm with no alarm name sent: {{ short(alarmUnnamed) }}</span>
+        </ng-container>
+        <ng-container *ngIf="canSeeAlarmReport"> —
+          <a routerLink="/alarm-report" [queryParams]="alarmReportLink" class="underline font-semibold">Alarm details</a></ng-container>
       </p>
       </div>
 
@@ -295,17 +345,18 @@ export class ShiftTimelineComponent implements OnInit, OnChanges, OnDestroy {
   @ViewChild('bar') bar?: ElementRef<HTMLElement>;
   @ViewChild('lane') lane?: ElementRef<HTMLElement>;
   @ViewChild('jobLane') jobLane?: ElementRef<HTMLElement>;
+  @ViewChild('alarmLaneEl') alarmLaneEl?: ElementRef<HTMLElement>;
 
   /** `reasons` and the reason totals come from the API since 7 Dec 2026, the jobs, `window`, `shifts`,
    *  `live` and `upcoming` since 8 Dec 2026; an older one sends none of them. */
   data: { shift: any; now: number; segments: Seg[]; breaks: Brk[]; breaks_configured: boolean; reasons?: Why[];
           jobs?: Job[]; window?: Span & { kind: 'shift' | 'day'; date: string }; shifts?: ShiftSpan[];
-          live?: boolean; upcoming?: boolean; totals: any } | null = null;
+          live?: boolean; upcoming?: boolean; alarms?: AlarmPeriod[]; totals: any } | null = null;
   loading = true;
   error = '';
   /** The answer was not a timeline (an unexpected reply): said quietly, never drawn from. */
   unreadable = false;
-  tip: { x: number; len: string; title: string; when: string; why: string; note: string } | null = null;
+  tip: Tip | null = null;
   focusIdx = -1;
   spoken = '';
   axis: { pct: number; label: string; always: boolean }[] = [];
@@ -319,6 +370,8 @@ export class ShiftTimelineComponent implements OnInit, OnChanges, OnDestroy {
   get canEditShifts(): boolean { return this.auth.hasPermission('page:shifts'); }
   /** Reasons are entered on the Downtime page. */
   get canRecordReasons(): boolean { return this.auth.hasPermission('page:downtime'); }
+  /** Every alarm, with its code and how long it lasted, is on the Alarms page (/alarm-report). */
+  get canSeeAlarmReport(): boolean { return this.auth.hasPermission('page:analytics-alarms'); }
 
   ngOnInit(): void { this.started = true; this.load(); }
   /** The Charts page's filters changed: draw the new machine, day or shift. */
@@ -412,9 +465,9 @@ export class ShiftTimelineComponent implements OnInit, OnChanges, OnDestroy {
     if (!j) { this.tip = null; this.focusIdx = -1; this.cdr.markForCheck(); return; }
     const pace = j.avg_cycle_seconds !== null ? `, ${this.cycle(j.avg_cycle_seconds)} a part` : '';
     const std = j.standard_seconds ? ` (standard ${this.cycle(j.standard_seconds)})` : '';
-    this.tip = { x: this.clampX(x, rect.width), len: this.short(j.to - j.from), title: this.jobName(j),
+    this.tip = this.tipAt(x, rect.width, { len: this.short(j.to - j.from), title: this.jobName(j),
                  when: this.jobWhen(j), why: this.jobMeta(j),
-                 note: `${j.parts} ${j.parts === 1 ? 'part' : 'parts'}${pace}${std}` };
+                 note: `${j.parts} ${j.parts === 1 ? 'part' : 'parts'}${pace}${std}`, lines: [] });
     this.focusIdx = -1;
     this.cdr.markForCheck();
   }
@@ -429,8 +482,23 @@ export class ShiftTimelineComponent implements OnInit, OnChanges, OnDestroy {
     const at = s.start + (x / rect.width) * (s.end - s.start);
     const r = this.whyAt(at);
     if (!r) { this.tip = null; this.focusIdx = -1; this.cdr.markForCheck(); return; }
-    this.tip = { x: this.clampX(x, rect.width), len: this.short(r.to - r.from), title: r.name || 'No reason given',
-                 when: `${this.t(r.from)} – ${r.open ? 'now' : this.t(r.to)}`, why: this.whySource(r), note: '' };
+    this.tip = this.tipAt(x, rect.width, { len: this.short(r.to - r.from), title: r.name || 'No reason given',
+                 when: `${this.t(r.from)} – ${r.open ? 'now' : this.t(r.to)}`, why: this.whySource(r), note: '', lines: [] });
+    this.focusIdx = -1;
+    this.cdr.markForCheck();
+  }
+
+  /** Hover or tap on the alarms under the bar: the Alarm period, and each alarm named in it. */
+  onAlarmLane(ev: MouseEvent): void {
+    const el = this.alarmLaneEl?.nativeElement;
+    if (!el || !this.span) return;
+    const rect = el.getBoundingClientRect();
+    const x = Math.min(Math.max(ev.clientX - rect.left, 0), rect.width);
+    const s = this.span;
+    const p = this.alarmsAt(s.start + (x / rect.width) * (s.end - s.start));
+    if (!p) { this.tip = null; this.focusIdx = -1; this.cdr.markForCheck(); return; }
+    this.tip = this.tipAt(x, rect.width, { len: this.short(p.to - p.from), title: this.word('ALARM'),
+                 when: `${this.t(p.from)} – ${this.t(p.to)}`, why: '', note: '', lines: this.alarmLines(p) });
     this.focusIdx = -1;
     this.cdr.markForCheck();
   }
@@ -461,28 +529,43 @@ export class ShiftTimelineComponent implements OnInit, OnChanges, OnDestroy {
     if (i < 0) {
       // the part of the shift still to come
       if (!brk) { this.tip = null; this.focusIdx = -1; this.cdr.markForCheck(); return; }
-      this.tip = { x: this.clampX(x, width), len: this.short(brk.to - brk.from), title: brk.name,
-                   when: `${this.t(brk.from)} – ${this.t(brk.to)}`, why: '', note: 'Planned break' };
+      this.tip = this.tipAt(x, width, { len: this.short(brk.to - brk.from), title: brk.name,
+                   when: `${this.t(brk.from)} – ${this.t(brk.to)}`, why: '', note: 'Planned break', lines: [] });
       this.focusIdx = -1;
     } else {
       const seg = d.segments[i];
       // a stopped period names its reason; a running one never borrows the one beside it
       const why = seg.state === 'RUNNING' ? null : this.whyAt(at);
-      this.tip = { x: this.clampX(x, width), len: this.short(seg.to - seg.from), title: this.word(seg.state),
+      // an Alarm period names the alarms the machine reported in it
+      const alarms = seg.state === 'ALARM' ? this.alarmsAt(at) : null;
+      this.tip = this.tipAt(x, width, { len: this.short(seg.to - seg.from), title: this.word(seg.state),
                    when: `${this.t(seg.from)} – ${this.t(seg.to)}`,
                    why: why ? `Reason: ${why.name || 'not given'}` : '',
-                   note: brk ? `During ${brk.name} (${this.t(brk.from)} – ${this.t(brk.to)})` : '' };
+                   note: brk ? `During ${brk.name} (${this.t(brk.from)} – ${this.t(brk.to)})` : '',
+                   lines: alarms ? this.alarmLines(alarms) : [] });
       this.focusIdx = fromKeyboard ? i : -1;
       if (fromKeyboard) {
-        const extra = [this.tip.why, this.tip.note].filter(Boolean).map(s => ` ${s}.`).join('');
+        const extra = [this.tip.why, this.tip.note, ...this.tip.lines].filter(Boolean).map(s => ` ${s}.`).join('');
         this.spoken = `${this.tip.title}, ${this.dur(seg.to - seg.from)}, ${this.tip.when}.${extra} Period ${i + 1} of ${d.segments.length}.`;
       }
     }
     this.cdr.markForCheck();
   }
 
-  /** Keep the tooltip inside the card near the bar's ends. */
-  private clampX(x: number, width: number): number { return Math.min(Math.max(x, 90), Math.max(90, width - 90)); }
+  /**
+   * The tooltip at x px along a bar `width` px wide. It marks that point as a share of the bar
+   * and shifts by the same share of its own width (styles/_timeline.scss), so it stays over the
+   * bar at either end however wide its alarms make it. It opens under the bar when the bar sits
+   * too near the top of the window (or of the app's top bar, while that is on screen) for it to
+   * fit above.
+   */
+  private tipAt(x: number, width: number, t: Omit<Tip, 'at' | 'below'>): Tip {
+    const rows = (t.why ? 1 : 0) + (t.note ? 1 : 0) + t.lines.reduce((n, l) => n + Math.ceil(l.length / TIP_CHARS), 0);
+    const top = this.bar?.nativeElement.parentElement?.getBoundingClientRect().top ?? Infinity;
+    const roof = Math.max(0, document.querySelector('app-header header')?.getBoundingClientRect().bottom ?? 0);
+    return { ...t, at: width > 0 ? Math.min(Math.max(x / width, 0), 1) : 0.5,
+             below: top - roof < TIP_HEAD + TIP_ROW * rows };
+  }
 
   /** Binary search: the period containing a moment, or -1 (still to come). */
   private segAt(at: number): number {
@@ -504,6 +587,46 @@ export class ShiftTimelineComponent implements OnInit, OnChanges, OnDestroy {
     return null;
   }
 
+  /** The Alarm period at a moment, with the alarms named in it; null from an API before 10 Dec 2026. */
+  private alarmsAt(at: number): AlarmPeriod | null {
+    return (this.data?.alarms || []).find(p => at >= p.from && at < p.to) ?? null;
+  }
+
+  /** The alarm lane: every Alarm period once the machine named any alarm; with none named, the summary says so instead. */
+  get alarmLane(): AlarmPeriod[] {
+    const list = this.data?.alarms;
+    return Array.isArray(list) && list.some(p => p.alarms?.length) ? list : [];
+  }
+
+  /** "SERVO V-READY OFF", "Alarm SV0401" with no name. */
+  alarmName(a: { code: string | null; name: string | null }): string {
+    return a.name || (a.code ? `Alarm ${a.code}` : 'Alarm');
+  }
+
+  /** On the lane: the first alarm raised, and how many more were on with it. */
+  alarmLabel(p: AlarmPeriod): string {
+    if (!p.alarms.length) return 'No alarm name sent';
+    const first = this.alarmName(p.alarms[0]);
+    return p.alarms.length > 1 ? `${first} +${p.alarms.length - 1}` : first;
+  }
+
+  /** Each alarm of a period in a line: "SV0401 · SERVO V-READY OFF · Critical", with its own
+   *  times when it was not on for the whole period, and the controller's further text. */
+  private alarmLines(p: AlarmPeriod): string[] {
+    if (!p.alarms.length) return ['The machine did not send which alarm'];
+    const lines = p.alarms.slice(0, TIP_ALARMS).map(a => {
+      const parts = [a.code && a.name ? `${a.code} · ${a.name}` : this.alarmName(a)];
+      if (CRITICAL.has(String(a.severity || '').toUpperCase())) parts.push('Critical');
+      if (a.from - p.from > 60_000 || (p.to - a.to > 60_000 && !a.open)) {
+        parts.push(`${this.t(a.from)} – ${a.open && this.isLive ? 'now' : this.t(a.to)}`);
+      }
+      if (a.detail) parts.push(a.detail);
+      return parts.join(' · ');
+    });
+    const more = p.alarms.length - TIP_ALARMS;
+    return more > 0 ? [...lines, `+${more} more ${more === 1 ? 'alarm' : 'alarms'}`] : lines;
+  }
+
   /** "Unplanned · from the machine, code 31" / "Quality · entered by Murugan S". */
   whySource(r: Why): string {
     const kind = r.category ? r.category.charAt(0) + r.category.slice(1).toLowerCase() : '';
@@ -519,6 +642,7 @@ export class ShiftTimelineComponent implements OnInit, OnChanges, OnDestroy {
   bySeg = (_: number, s: Seg) => s.from;
   byWhy = (_: number, r: Why) => `${r.from}|${r.name}`;
   byJob = (_: number, j: Job) => `${j.id}|${j.from}`;
+  byAlarm = (_: number, p: AlarmPeriod) => p.from;
   t(ms: number): string { return clock.format(new Date(ms)); }
   /** "24 Sep", in plant time. */
   day(ms: number): string { return dayFmt.format(new Date(ms)); }
@@ -573,6 +697,23 @@ export class ShiftTimelineComponent implements OnInit, OnChanges, OnDestroy {
   }
   /** Idle time outside every reason and break (ms); 0 from an API that does not send it. */
   get idleNoReason(): number { return Number(this.data?.totals?.idle_without_reason) || 0; }
+
+  /** Time on each alarm, longest first; null from an API before 10 Dec 2026. */
+  get alarmTotals(): AlarmTotal[] | null {
+    const a = this.data?.totals?.alarms;
+    return Array.isArray(a) ? a : null;
+  }
+  get shownAlarms(): AlarmTotal[] { return (this.alarmTotals || []).slice(0, SUMMARY_ALARMS); }
+  /** Time in alarm with no alarm named (ms). */
+  get alarmUnnamed(): number { return Number(this.data?.totals?.alarm_unnamed) || 0; }
+
+  /** The Alarms page's details for this machine over the days the bar covers. */
+  get alarmReportLink(): Record<string, string | number> {
+    const sp = this.span;
+    if (!sp) return {};
+    const last = Math.max(sp.start, Math.min(sp.end, this.data?.now ?? sp.end) - 1);
+    return { view: 'details', from: isoDay.format(new Date(sp.start)), to: isoDay.format(new Date(last)), machine_id: this.machineId };
+  }
 
   get summary(): string {
     const tt = this.data?.totals;

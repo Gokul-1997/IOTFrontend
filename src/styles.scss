@@ -2515,6 +2515,9 @@ app-spindle-panel .sp-at{
 /* The Machine Alarms page's rules, keyed to the page (styles/_alarms.scss) */
 @include meta.load-css('styles/alarms');
 
+/* The Shift Timeline's tooltip and alarm names, keyed to the component (styles/_timeline.scss) */
+@include meta.load-css('styles/timeline');
+
 /* The MEXA table header: sort and filter in every column (styles/_table.scss) */
 @include meta.load-css('styles/table');
 

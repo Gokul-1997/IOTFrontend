@@ -1,0 +1,37 @@
+/* The Shift Timeline's tooltip and its alarm names (10 Dec 2026, the user:
+   "the downtime reason shows, but the alarm's name does not"): the lane of
+   Alarm periods under the bar, each named, and the alarms listed in a
+   tooltip. Kept here, keyed to the component, because its own inline styles
+   are at Angular's 4 kB budget. The lane's label (.tl-why-label) is the
+   component's own. */
+
+app-shift-timeline {
+  /* The tooltip marks the point --at along the bar (0 its start, 1 its end; the bar sits 4px in
+     from the box the tooltip is placed in) and shifts by the same share of its own width, so it
+     stays over the bar at either end however wide its alarms make it; its arrow stays on the point. */
+  .tl-tip { position: absolute; bottom: calc(100% + 10px); left: calc(4px + (100% - 8px) * var(--at, .5));
+            transform: translateX(calc(-100% * var(--at, .5))); width: max-content; max-width: calc(100% - 8px);
+            z-index: 5; pointer-events: none; white-space: nowrap; border-radius: 10px; padding: .45rem .7rem;
+            background: #fff; color: #1f2430; border: 1px solid #d5d9e4; box-shadow: 0 6px 18px rgba(17,20,45,.16); }
+  .tl-tip::after { content: ''; position: absolute; top: 100%; left: clamp(12px, calc(100% * var(--at, .5)), calc(100% - 12px));
+                   transform: translateX(-50%); border: 7px solid transparent; border-top-color: #fff; }
+  /* no room for it above the bar, under the app's top bar: it opens under the lanes instead */
+  .tl-tip.is-below { bottom: auto; top: calc(100% + 10px); }
+  .tl-tip.is-below::after { top: auto; bottom: 100%; border-top-color: transparent; border-bottom-color: #fff; }
+
+  .tl-alarm { position: absolute; top: 0; bottom: 0; min-width: 3px; border-radius: 4px; container-type: inline-size; }
+  .tl-alarm, .tl-swatch-alarm { background: #fee2e2; color: #991b1b; border-left: 3px solid #e03131; }
+  /* an Alarm period the machine named no alarm in */
+  .tl-alarm.is-none { background: repeating-linear-gradient(135deg, #fecaca 0 4px, #fff5f5 4px 8px); }
+  .tl-tip-list { margin: .2rem 0 0; padding: 0; list-style: none; white-space: normal; max-width: 19rem;
+                 font-size: 12px; font-weight: 600; color: #b91c1c; }
+}
+
+.dark app-shift-timeline {
+  .tl-tip { background: #1d2230; color: #e8ebf2; border-color: #353c4d; }
+  .tl-tip::after { border-top-color: #1d2230; }
+  .tl-tip.is-below::after { border-top-color: transparent; border-bottom-color: #1d2230; }
+  .tl-alarm, .tl-swatch-alarm { background: #4c1d1d; color: #fecaca; border-color: #f87171; }
+  .tl-alarm.is-none { background: repeating-linear-gradient(135deg, #5b2222 0 4px, #2a1414 4px 8px); }
+  .tl-tip-list { color: #fca5a5; }
+}

@@ -175,3 +175,135 @@ test('new filters on the Charts page draw the new day at once', () => {
   vi.advanceTimersByTime(0);
   expect(charts.getTimeline).toHaveBeenLastCalledWith(9, '2026-12-06', null);
 });
+
+/* 10 Dec 2026, the user: "Shift Timeline — the downtime reason shows, but the
+   alarm's name does not". Each Alarm period with the alarms the machine named. */
+function withAlarms(): any {
+  const d = liveShift();
+  return { ...d,
+    segments: [
+      { state: 'RUNNING', from: at('08:00'), to: at('09:00') }, { state: 'ALARM', from: at('09:00'), to: at('09:30') },
+      { state: 'RUNNING', from: at('09:30'), to: at('11:00') }, { state: 'ALARM', from: at('11:00'), to: at('11:20') },
+      { state: 'RUNNING', from: at('11:20'), to: at('12:00') }
+    ],
+    alarms: [
+      { from: at('09:00'), to: at('09:30'), alarms: [
+        { code: 'SV0401', name: 'SERVO V-READY OFF', detail: null, severity: 'CRITICAL', from: at('09:00') - 15_000, to: at('09:30') - 10_000, open: false },
+        { code: 'EX1046', name: 'SPINDLE ORIENTATION', detail: 'Check the orientation sensor', severity: 'NORMAL', from: at('09:10'), to: at('09:20'), open: false }
+      ] },
+      { from: at('11:00'), to: at('11:20'), alarms: [] }
+    ],
+    totals: { ...d.totals, RUNNING: 190 * 60_000, ALARM: 50 * 60_000,
+      alarms: [{ code: 'SV0401', name: 'SERVO V-READY OFF', severity: 'CRITICAL', ms: 30 * 60_000, count: 1 },
+               { code: 'EX1046', name: 'SPINDLE ORIENTATION', severity: 'NORMAL', ms: 10 * 60_000, count: 1 }],
+      alarm_unnamed: 20 * 60_000 }
+  };
+}
+
+test('the alarms the machine named sit under the bar, with the time on each and a way to the Alarms page', () => {
+  make({ machineId: 7 }, withAlarms());
+  const blocks = [...el().querySelectorAll<HTMLElement>('[data-testid="timeline-alarms"] .tl-alarm')];
+  expect(blocks.map(b => b.textContent!.trim())).toEqual(['SERVO V-READY OFF +1', 'No alarm name sent']);
+  expect(blocks.map(b => b.classList.contains('is-none'))).toEqual([false, true]);
+  expect(parseFloat(blocks[0].style.left)).toBeCloseTo(8.33, 1);          // 9 am on an 8 am – 8 pm shift
+  expect(text()).toContain('Alarm name');                                    // its key, beside the states'
+
+  const summary = el().querySelector('[data-testid="timeline-alarm-summary"]')!;
+  expect(summary.textContent!.replace(/\s+/g, ' ').trim()).toBe(
+    'Alarms: SERVO V-READY OFF (SV0401) 30m · SPINDLE ORIENTATION (EX1046) 10m|In alarm with no alarm name sent: 20m — Alarm details');
+  expect(summary.querySelector('a')!.getAttribute('href'))
+    .toBe('/alarm-report?view=details&from=2026-12-07&to=2026-12-07&machine_id=7');
+});
+
+test('hovering a red period names its alarms; one the machine named none in says so', () => {
+  make({ machineId: 7 }, withAlarms());
+  const bar = el().querySelector<HTMLElement>('.tl-bar')!;
+  bar.getBoundingClientRect = () => ({ left: 0, width: 1200, top: 0, right: 1200, bottom: 36, height: 36, x: 0, y: 0, toJSON() {} });
+  const tip = () => el().querySelector('.tl-tip')?.textContent!.replace(/\s+/g, ' ') ?? '';
+  bar.dispatchEvent(new MouseEvent('mousemove', { clientX: 125, bubbles: true }));      // 9:15 am
+  fixture.detectChanges();
+  expect(tip()).toMatch(/^30mAlarm9:00 am – 9:30 am/);
+  expect(tip()).toContain('SV0401 · SERVO V-READY OFF · Critical');
+  // on for part of the period only: its own times, and what else the controller said
+  expect(tip()).toContain('EX1046 · SPINDLE ORIENTATION · 9:10 am – 9:20 am · Check the orientation sensor');
+
+  bar.dispatchEvent(new MouseEvent('mousemove', { clientX: 317, bubbles: true }));      // 11:10 am
+  fixture.detectChanges();
+  expect(tip()).toContain('The machine did not send which alarm');
+
+  bar.dispatchEvent(new MouseEvent('mousemove', { clientX: 200, bubbles: true }));      // 10 am, running
+  fixture.detectChanges();
+  expect(tip()).toContain('Running');
+  expect(el().querySelector('.tl-tip-list')).toBeNull();
+});
+
+test('the keyboard reads out the alarms of a red period; the alarm lane names them on hover too', () => {
+  make({ machineId: 7 }, withAlarms());
+  const bar = el().querySelector<HTMLElement>('.tl-bar')!;
+  bar.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  bar.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  fixture.detectChanges();
+  expect(el().querySelector('[aria-live="polite"]')!.textContent).toBe(
+    'Alarm, 30m 0s, 9:00 am – 9:30 am. SV0401 · SERVO V-READY OFF · Critical. '
+    + 'EX1046 · SPINDLE ORIENTATION · 9:10 am – 9:20 am · Check the orientation sensor. Period 2 of 5.');
+
+  const lane = el().querySelector<HTMLElement>('[data-testid="timeline-alarms"]')!;
+  lane.getBoundingClientRect = () => ({ left: 0, width: 1200, top: 0, right: 1200, bottom: 22, height: 22, x: 0, y: 0, toJSON() {} });
+  lane.dispatchEvent(new MouseEvent('mousemove', { clientX: 110, bubbles: true }));     // 9:06 am
+  fixture.detectChanges();
+  const tip = el().querySelector('.tl-tip')!.textContent!.replace(/\s+/g, ' ');
+  expect(tip).toContain('SV0401 · SERVO V-READY OFF · Critical');
+  expect(tip).toContain('EX1046 · SPINDLE ORIENTATION');
+});
+
+test('the tooltip marks the point on the bar, so a wide one stays over the bar; near the top of the window it opens below', () => {
+  make({ machineId: 7 }, withAlarms());
+  const bar = el().querySelector<HTMLElement>('.tl-bar')!;
+  bar.getBoundingClientRect = () => ({ left: 0, width: 1200, top: 404, right: 1200, bottom: 440, height: 36, x: 0, y: 404, toJSON() {} });
+  let top = 400;                                                                          // the box the tooltip is placed in
+  bar.parentElement!.getBoundingClientRect = () => ({ left: 0, width: 1208, top, right: 1208, bottom: top + 120, height: 120, x: 0, y: top, toJSON() {} });
+  const tip = () => el().querySelector<HTMLElement>('.tl-tip')!;
+  const hover = (clientX: number) => { bar.dispatchEvent(new MouseEvent('mousemove', { clientX, bubbles: true })); fixture.detectChanges(); };
+
+  hover(0);                                                                               // 8 am, the bar's start
+  expect(tip().style.getPropertyValue('--at')).toBe('0');
+  expect(tip().classList.contains('is-below')).toBe(false);
+  hover(125);                                                                           // 9:15 am: two alarms, one over two lines
+  expect(+tip().style.getPropertyValue('--at')).toBeCloseTo(125 / 1200, 6);
+  expect(tip().classList.contains('is-below')).toBe(false);
+
+  top = 100;                                    // scrolled up near the top of the window: no room above for the alarms
+  hover(126);
+  expect(tip().classList.contains('is-below')).toBe(true);
+  hover(200);                                                                             // 10 am: a running period's two lines fit
+  expect(tip().textContent).toContain('Running');
+  expect(tip().classList.contains('is-below')).toBe(false);
+
+  // the app's top bar, while it is on screen, is the top of the window
+  const shell = document.body.appendChild(document.createElement('app-header'));
+  const head = shell.appendChild(document.createElement('header'));
+  head.getBoundingClientRect = () => ({ left: 0, width: 1440, top: 0, right: 1440, bottom: 64, height: 64, x: 0, y: 0, toJSON() {} });
+  top = 180;
+  hover(126);
+  expect(tip().classList.contains('is-below')).toBe(true);
+  shell.remove();
+  hover(127);
+  expect(tip().classList.contains('is-below')).toBe(false);
+});
+
+test('no alarm named at all: no lane, the summary says how long it was in alarm with no name', () => {
+  const d = withAlarms();
+  d.alarms = d.alarms.map((p: any) => ({ ...p, alarms: [] }));
+  d.totals = { ...d.totals, alarms: [], alarm_unnamed: 50 * 60_000 };
+  make({ machineId: 7 }, d);
+  expect(el().querySelector('[data-testid="timeline-alarms"]')).toBeNull();
+  expect(text()).not.toContain('Alarm name');
+  expect(el().querySelector('[data-testid="timeline-alarm-summary"]')!.textContent!.replace(/\s+/g, ' ').trim())
+    .toBe('In alarm with no alarm name sent: 50m — Alarm details');
+});
+
+test('an API from before the alarm names shows the timeline as it was', () => {
+  make({ machineId: 7 }, liveShift());
+  expect(el().querySelector('[data-testid="timeline-alarms"]')).toBeNull();
+  expect(el().querySelector('[data-testid="timeline-alarm-summary"]')).toBeNull();
+});
