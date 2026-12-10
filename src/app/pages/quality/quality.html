@@ -310,21 +310,42 @@
 
     <form (ngSubmit)="saveQualityEdit()" class="contents" novalidate>
       <div class="ui-dialog-body">
-        <div *ngIf="qualitySaveError" class="ui-alert ui-alert-error mb-4" role="alert">{{ qualitySaveError }}</div>
-        <div *ngIf="overProduced" class="ui-alert ui-alert-error mb-4" role="alert">
-          Rejected and rework parts ({{ editTotal }}) are more than the
-          {{ dashboardData?.production?.produced }} parts made in this shift. Check the quantities.
+        <div *ngIf="qualitySaveError" class="ui-alert ui-alert-error mb-4" role="alert" data-testid="qe-save-error">
+          {{ qualitySaveError }}
+          <button *ngIf="changedElsewhere" type="button" class="ui-alert-action" (click)="loadLatest()">Load the latest</button>
         </div>
-        <p *ngIf="componentRequired" class="ui-hint qe-ran" data-testid="qe-ran">
+        <div *ngIf="limitError" class="ui-alert ui-alert-error mb-4" role="alert" data-testid="qe-limit">{{ limitError }}</div>
+        <!-- 10 Dec 2026: parts can be rejected or reworked only once they are made -->
+        <div *ngIf="notStarted" class="ui-alert ui-alert-warn mb-4" data-testid="qe-none-made">{{ notStartedText }}</div>
+        <div *ngIf="nothingMade" class="ui-alert ui-alert-warn mb-4" data-testid="qe-none-made">{{ nothingMadeText }}</div>
+        <p *ngIf="componentRequired && canAddLines" class="ui-hint qe-ran" data-testid="qe-ran">
           {{ ranComponents.length }} components ran in this shift: choose which one each line's parts are from.
         </p>
 
-        <section class="qe-kind" role="group" aria-labelledby="qeTitle" [attr.data-testid]="'qe-' + editKind">
+        <!-- what each component made, and how many of them the lines take (10 Dec 2026: no more than it made) -->
+        <table *ngIf="madeRows.length" class="qe-made" data-testid="qe-made">
+          <caption>Parts made {{ made?.live ? 'so far in this shift' : 'in this shift' }}</caption>
+          <thead><tr><th scope="col">Component</th><th scope="col" class="num">Made</th><th scope="col" class="num">Rejected + rework</th><th scope="col" class="num">Good</th></tr></thead>
+          <tbody>
+            <tr *ngFor="let r of madeRows" [class.is-over]="r.used > r.made">
+              <th scope="row">{{ r.label }}</th>
+              <td class="num">{{ r.made }}</td>
+              <td class="num">{{ r.used }}</td>
+              <td class="num">
+                <ng-container *ngIf="r.used <= r.made; else overBy">{{ r.made - r.used }}</ng-container>
+                <ng-template #overBy><span class="qe-over-by">{{ r.used - r.made }} too many</span></ng-template>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <!-- nothing to record and no line saved: the warning above is all there is to say -->
+        <section *ngIf="canAddLines || qualityLines[editKind].length" class="qe-kind" role="group" aria-labelledby="qeTitle" [attr.data-testid]="'qe-' + editKind">
           <div class="qe-kind-head">
             <span class="ui-label !mb-0">Each reason with its own quantity</span>
             <span class="qe-total">Total {{ lineTotal(editKind) }}</span>
           </div>
-          <p class="qe-cols" [class.has-comp]="showComponents" aria-hidden="true">
+          <p *ngIf="qualityLines[editKind].length" class="qe-cols" [class.has-comp]="showComponents" aria-hidden="true">
             <span *ngIf="showComponents" class="qe-col-comp">Component</span><span>Parts</span><span>Reason</span>
           </p>
 
@@ -332,15 +353,15 @@
             <select *ngIf="showComponents" [id]="'qe-' + editKind + '-comp-' + i" class="ui-input qe-comp"
                     [(ngModel)]="line.component_id" [ngModelOptions]="{ standalone: true }"
                     [attr.aria-label]="'Component, line ' + (i + 1)"
-                    [class.is-invalid]="lineErrors[editKind][i] && componentRequired && line.component_id === null"
-                    [attr.aria-invalid]="lineErrors[editKind][i] && componentRequired && line.component_id === null ? true : null"
+                    [class.is-invalid]="fieldInvalid(editKind, i, 'comp')"
+                    [attr.aria-invalid]="fieldInvalid(editKind, i, 'comp') ? true : null"
                     [attr.aria-describedby]="lineErrors[editKind][i] ? 'qe-' + editKind + '-err-' + i : null">
               <option [ngValue]="null">{{ componentRequired ? 'Choose a component' : 'Not specified' }}</option>
               <optgroup *ngIf="ranComponents.length" label="Ran in this shift">
-                <option *ngFor="let c of ranComponents" [ngValue]="c.id">{{ componentLabel(c) }}</option>
+                <option *ngFor="let c of ranComponents" [ngValue]="c.id" [disabled]="optionDisabled(c, line)">{{ ranLabel(c) }}</option>
               </optgroup>
-              <optgroup *ngIf="otherComponents.length" [attr.label]="ranComponents.length ? 'Other components of this machine' : 'Components of this machine'">
-                <option *ngFor="let c of otherComponents" [ngValue]="c.id">{{ componentLabel(c) }}</option>
+              <optgroup *ngIf="otherComponents.length" [attr.label]="otherGroupLabel">
+                <option *ngFor="let c of otherComponents" [ngValue]="c.id" [disabled]="optionDisabled(c, line)">{{ componentLabel(c) }}</option>
               </optgroup>
               <optgroup *ngIf="earlierComponents.length" label="Saved before">
                 <option *ngFor="let c of earlierComponents" [ngValue]="c.id">{{ c.name }}</option>
@@ -349,12 +370,15 @@
             <input [id]="'qe-' + editKind + '-qty-' + i" type="number" min="1" step="1" inputmode="numeric" class="ui-input"
                    [(ngModel)]="line.qty" [ngModelOptions]="{ standalone: true }"
                    [attr.aria-label]="editing.title + ', line ' + (i + 1)"
-                   [class.is-invalid]="lineErrors[editKind][i] && !(componentRequired && line.component_id === null)"
-                   [attr.aria-invalid]="lineErrors[editKind][i] && !(componentRequired && line.component_id === null) ? true : null"
+                   [class.is-invalid]="fieldInvalid(editKind, i, 'qty')"
+                   [attr.aria-invalid]="fieldInvalid(editKind, i, 'qty') ? true : null"
                    [attr.aria-describedby]="lineErrors[editKind][i] ? 'qe-' + editKind + '-err-' + i : null" />
             <input [id]="'qe-' + editKind + '-reason-' + i" type="text" maxlength="500" class="ui-input" [attr.list]="editing.list"
                    [(ngModel)]="line.reason" [ngModelOptions]="{ standalone: true }" autocomplete="off"
-                   [attr.aria-label]="editing.reason + ', line ' + (i + 1)" [placeholder]="editing.example" />
+                   [attr.aria-label]="editing.reason + ', line ' + (i + 1)" [placeholder]="editing.example"
+                   [class.is-invalid]="fieldInvalid(editKind, i, 'reason')"
+                   [attr.aria-invalid]="fieldInvalid(editKind, i, 'reason') ? true : null"
+                   [attr.aria-describedby]="lineErrors[editKind][i] ? 'qe-' + editKind + '-err-' + i : null" />
             <button type="button" class="ux-icon-btn is-danger" (click)="removeLine(editKind, i)"
                     [attr.aria-label]="'Remove ' + editing.title.toLowerCase() + ' line ' + (i + 1)" title="Remove this line">
               <span class="material-icons" aria-hidden="true">close</span>
@@ -362,8 +386,8 @@
             <p *ngIf="lineErrors[editKind][i]" [id]="'qe-' + editKind + '-err-' + i" class="ui-error qe-err" role="alert">{{ lineErrors[editKind][i] }}</p>
           </div>
 
-          <p *ngIf="!qualityLines[editKind].length" class="ui-hint !mt-0">None. Use {{ editing.add }} to record some.</p>
-          <button type="button" [id]="'qe-' + editKind + '-add'" class="ui-btn ui-btn-ghost ui-btn-xs qe-add"
+          <p *ngIf="!qualityLines[editKind].length && canAddLines" class="ui-hint !mt-0">None. Use {{ editing.add }} to record some.</p>
+          <button *ngIf="canAddLines" type="button" [id]="'qe-' + editKind + '-add'" class="ui-btn ui-btn-ghost ui-btn-xs qe-add"
                   (click)="addLine(editKind)" [disabled]="qualityLines[editKind].length >= maxLines">
             <span class="material-icons" aria-hidden="true">add</span>{{ editing.add }}
           </button>
@@ -373,13 +397,17 @@
       </div>
 
       <div class="ui-dialog-footer is-split">
-        <p class="ui-hint !mt-0" aria-live="polite">
-          <ng-container *ngIf="acceptedAfter !== null; else plainHint">Good parts after this: <strong>{{ acceptedAfter }}</strong> of {{ dashboardData?.production?.produced }}</ng-container>
+        <p class="ui-hint !mt-0" aria-live="polite" data-testid="qe-good-after">
+          <ng-container *ngIf="acceptedAfter !== null; else plainHint">
+            <ng-container *ngIf="acceptedAfter >= 0; else overMade">Good parts after this: <strong>{{ acceptedAfter }}</strong> of {{ madeTotal }}</ng-container>
+            <ng-template #overMade><span class="qe-over-by">Rejected and rework are <strong>{{ -acceptedAfter }}</strong> more than the {{ madeTotal }} made</span></ng-template>
+          </ng-container>
           <ng-template #plainHint>For this machine, shift and day.</ng-template>
         </p>
         <div class="flex items-center gap-2">
-          <button type="button" class="ui-btn ui-btn-ghost" (click)="closeQualityEdit()" [disabled]="savingQuality">Cancel</button>
-          <button type="submit" class="ui-btn ui-btn-primary" [disabled]="savingQuality">
+          <!-- nothing to record and nothing saved: only a way out -->
+          <button type="button" class="ui-btn ui-btn-ghost" (click)="closeQualityEdit()" [disabled]="savingQuality">{{ canSave ? 'Cancel' : 'Close' }}</button>
+          <button *ngIf="canSave" type="submit" class="ui-btn ui-btn-primary" [disabled]="savingQuality">
             <span *ngIf="savingQuality" class="ui-spinner" aria-hidden="true"></span>
             {{ savingQuality ? 'Saving…' : 'Save counts' }}
           </button>

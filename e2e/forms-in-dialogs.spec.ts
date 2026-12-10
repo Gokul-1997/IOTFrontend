@@ -256,11 +256,17 @@ test('Quality: rejected and rework parts are edited in the dialog, not in the ti
   await expect(d.getByText('Enter how many parts: a whole number, 1 or more.')).toBeVisible();
   expect(entry).toBeNull();
   await d.getByLabel('Rejected parts, line 1', { exact: true }).fill('4');
+  // every line says why its parts were rejected (10 Dec 2026)
+  await d.getByRole('button', { name: 'Save counts' }).click();
+  await expect(d.getByText('Enter the reason for these parts.')).toBeVisible();
+  await expect(d.getByLabel('Rejection reason, line 1', { exact: true })).toBeFocused();
+  expect(entry).toBeNull();
+  await d.getByLabel('Rejection reason, line 1', { exact: true }).fill('Hole oversize');
   await d.getByRole('button', { name: 'Save counts' }).click();
   await expect(d).toHaveCount(0);
   // the rework goes as it was saved: the API changes only the rejects
   expect(entry).toMatchObject({ machine_id: 1, shift_id: 5, kind: 'REJECT', reject_qty: 4, rework_qty: 1,
-    lines: [{ kind: 'REJECT', qty: 4, reason: null }, { kind: 'REWORK', qty: 1, reason: null }] });
+    lines: [{ kind: 'REJECT', qty: 4, reason: 'Hole oversize' }, { kind: 'REWORK', qty: 1, reason: null }] });
 });
 
 test('the old /machines/create address opens the Machines list, not a dialog with nothing behind it', async ({ authedPage: page }) => {
