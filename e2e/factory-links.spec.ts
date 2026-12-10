@@ -104,7 +104,7 @@ test('the cards open their pages too; Critical alarms opens the Alarm Report on 
     ['Energy Cost Analysis', 'Energy Dashboard', '/energy-dashboard'], ['Downtime Reasons', 'Downtime Analysis', '/downtime-analysis'],
     ['Production Trend', 'Production report', '/reports'], ['Alarm Summary', 'Alarms', '/alarm-report']
   ]) {
-    const a = page.locator('section.mexa-card', { has: page.getByRole('heading', { name: card, exact: true }) }).getByRole('link', { name: link });
+    const a = page.locator('section.mexa-card', { has: page.getByRole('heading', { name: card, exact: true }) }).getByRole('link', { name: link, exact: true });
     await expect(a).toHaveAttribute('href', new RegExp(`^${href}\\?`));
   }
   await page.getByRole('link', { name: 'Critical alarms', exact: true }).click();
@@ -123,5 +123,5 @@ test('a page this role cannot open is not offered: the tile stays a plain figure
   await expect(page.getByRole('button', { name: /open the Energy Dashboard/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /OEE Dashboard|Live Dashboard|Production report|Downtime Analysis/ })).toHaveCount(0);
   await expect(page.locator('.mexa-kpi', { hasText: 'Overall' }).first()).toContainText('61%');
-  await expect(page.getByRole('link', { name: 'Alarm Report' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Alarms', exact: true })).toHaveCount(0);
 });
