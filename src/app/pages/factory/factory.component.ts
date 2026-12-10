@@ -45,7 +45,7 @@ const TARGETS = {
   oee:        { path: '/oee-dashboard',     permission: 'page:analytics-oee',      name: 'OEE Dashboard',     day: true,  shift: true,  machine: true },
   downtime:   { path: '/downtime-analysis', permission: 'page:analytics-downtime', name: 'Downtime Analysis', day: true,  shift: true,  machine: true },
   energy:     { path: '/energy-dashboard',  permission: 'page:analytics-energy',   name: 'Energy Dashboard',  day: true,  shift: false, machine: true },
-  alarms:     { path: '/alarm-report',      permission: 'page:analytics-alarms',   name: 'Alarm Report',      day: true,  shift: false, machine: true },
+  alarms:     { path: '/alarm-report',      permission: 'page:analytics-alarms',   name: 'Alarms',            day: true,  shift: false, machine: true },
   production: { path: '/reports',           permission: 'page:reports',            name: 'Production report', day: true, shift: true,  machine: true }
 } as const;
 export type FactoryTarget = keyof typeof TARGETS;
@@ -284,13 +284,21 @@ export class FactoryComponent implements OnInit, OnDestroy {
     return Number.isFinite(n) ? Math.round(n * 10) / 10 : 0;
   }
 
-  /** Running share of manned time — the "Overall Utilization" tile. */
-  get utilisation(): number | null {
-    const run = Number(this.data?.time?.run_seconds || 0);
-    const idle = Number(this.data?.time?.idle_seconds || 0);
-    // null rather than 0 when nothing was recorded: "0% utilised" and
-    // "nothing reported" are different claims.
-    return (run + idle) > 0 ? Math.round((run / (run + idle)) * 100) : null;
+  get downtimeCostText(): string {
+    const downtime = this.data?.downtime;
+    if (downtime?.downtime_cost === undefined) return '—';
+    if (!downtime.downtime_cost_machines?.of) return '₹0';
+    if (downtime.downtime_cost === null) return 'Not set';
+    return `₹${qty(downtime.downtime_cost, 0)}`;
+  }
+
+  get downtimeCostCoverage(): string {
+    const coverage = this.data?.downtime?.downtime_cost_machines;
+    if (!coverage) return '';
+    if (!coverage.of) return 'No recorded stops';
+    if (!coverage.priced) return 'No hour rates for these machines';
+    if (coverage.priced < coverage.of) return `${coverage.priced} of ${coverage.of} machines priced`;
+    return 'Recorded machine stops';
   }
 
   /** Seconds → "8h 12m", the format the shop floor reads fastest. */

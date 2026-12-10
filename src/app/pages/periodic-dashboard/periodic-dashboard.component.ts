@@ -1,6 +1,7 @@
 import { Component, OnInit, OnDestroy, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { NgApexchartsModule } from 'ng-apexcharts';
 import { Subject, Subscription, takeUntil, catchError, of, Subject as RxSubject, debounceTime, distinctUntilChanged } from 'rxjs';
@@ -20,6 +21,7 @@ import { SearchSelectDirective } from '../../shared/search-select.directive';
 import { MEXA_TABLE } from '../../shared/table/mexa-table';
 import { TableState, codes } from '../../shared/table/table-state';
 import { MultiOption, MultiSelectComponent } from '../../shared/multi-select/multi-select.component';
+import { PreventiveDashboardComponent } from '../preventive-dashboard/preventive-dashboard.component';
 
 /** Charts | Maintenance Details (upcoming, by type, the tickets and the plan), under the tiles both share. */
 const TABS: DashTab[] = [
@@ -42,19 +44,28 @@ const TABS: DashTab[] = [
 @Component({
   selector: 'app-periodic-dashboard',
   standalone: true,
-  imports: [DashViewTabsComponent, MexaPagerComponent, AutoApplyDirective, FilterPanelDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent, SearchSelectDirective, MultiSelectComponent, ...MEXA_TABLE],
+  imports: [DashViewTabsComponent, MexaPagerComponent, AutoApplyDirective, FilterPanelDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent, SearchSelectDirective, MultiSelectComponent, PreventiveDashboardComponent, ...MEXA_TABLE],
   templateUrl: './periodic-dashboard.component.html'
 })
 export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHooks {
   /** "Are you sure?" in the app's own dialog, not the browser's confirm() box. */
   private readonly confirm = inject(ConfirmService);
+  private readonly auth = inject(AuthService);
+  private readonly route = inject(ActivatedRoute);
+  readonly canViewSchedule = this.auth.hasPermission('page:analytics-periodic');
+  private readonly tabs: DashTab[] = [
+    ...(this.canViewSchedule ? TABS : []),
+    ...(this.auth.hasPermission('page:analytics-preventive')
+      ? [{ key: 'breakdown', label: 'Breakdown', icon: 'build', parts: [] }]
+      : [])
+  ];
 
 
   /* ── Charts | Maintenance Details ──
      Each part of the page is asked for only while it is on screen and out
      of date (shared/dash-view). */
-  private url = viewInUrl(TABS);
-  readonly views = new DashViews(this, TABS, this.url.initial);
+  private url = viewInUrl(this.tabs);
+  readonly views = new DashViews(this, this.tabs, this.url.initial);
 
   /** Chart options keep the same reference until apply() bumps this. */
   private charts = new ChartMemo();
@@ -153,8 +164,7 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
   constructor(
     private svc: PeriodicDashboardService,
     private toast: ToastService,
-    private cdr: ChangeDetectorRef,
-    private auth: AuthService
+    private cdr: ChangeDetectorRef
   ) {}
 
   /** Export is its own grant — a company can have this page without being able to take data off it. */
@@ -174,6 +184,8 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
   }
 
   ngOnInit(): void {
+    const linkedMachine = Number(this.route.snapshot.queryParamMap.get('machine_id'));
+    if (Number.isSafeInteger(linkedMachine) && linkedMachine > 0) this.selectedMachine = linkedMachine;
     this.svc.getMeta()
       .pipe(takeUntil(this.destroy$), catchError(() => of(null)))
       .subscribe(res => {

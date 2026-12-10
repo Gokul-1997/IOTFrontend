@@ -1,0 +1,72 @@
+import { test, expect, seedAuth } from './fixtures/auth';
+import type { Page } from '@playwright/test';
+
+const machine = { id: 2, machine_serial_no: 'CNC-02' };
+const shift = { id: 10, shift_name: 'Night Shift', shift_code: 'N1' };
+const operator = { id: 4, name: 'Fixture Operator' };
+const defect = { machine: 'CNC-02', shift: 'Night Shift', operator: operator.name, part_name: 'Valve body',
+  operation_number: 'OP20', rejections: 3, reworks: 2 };
+
+async function mock(page: Page) {
+  const requests: URL[] = [];
+  await page.route('**/api/**', route => route.fulfill({ json: { success: true, status: 'success', data: [] } }));
+  await page.route('**/api/reports/**', route => {
+    const url = new URL(route.request().url());
+    requests.push(url);
+    const name = url.pathname.split('/').at(-1);
+    if (name === 'quality' && url.searchParams.get('format') === 'pdf') {
+      return route.fulfill({ contentType: 'application/pdf', headers: { 'Content-Disposition': 'attachment; filename="quality.pdf"' }, body: '%PDF-fixture' });
+    }
+    const rows = [{ ...defect, date: '2026-12-10', recorded_by: 'quality-reviewer',
+      rejection_reason: 'Diameter out of tolerance', rework_reason: 'Deburr' }];
+    const data = name === 'machines' ? [machine] : name === 'shifts' ? [shift] : name === 'operators' ? [operator] :
+      { rows, summary: { rejections: 3, reworks: 2 } };
+    return route.fulfill({ json: { success: true, status: 'success', data } });
+  });
+  return requests;
+}
+
+test('Production shows stored job fields and the shift defect quantities', async ({ authedPage: page }) => {
+  await mock(page);
+  await page.goto('/reports?tab=production');
+  for (const column of ['Part Name', 'Operation No.', 'Operator Name', 'Shift Rejections', 'Shift Reworks']) {
+    await expect(page.getByRole('columnheader', { name: column, exact: true })).toBeVisible();
+  }
+  await expect(page.getByRole('row', { name: /CNC-02.*Valve body.*OP20/ })).toContainText(operator.name);
+});
+
+test('Quality page opens its report for a Quality-only role with machine and shift filters', async ({ page }) => {
+  await seedAuth(page, { user_type: 'company_user', roles: ['SUPERVISOR'], permissions: ['page:quality:view'] });
+  const requests = await mock(page);
+  await page.route('**/api/master/machines*', route => route.fulfill({ json: { success: true, data: [machine] } }));
+  await page.route('**/api/master/shifts*', route => route.fulfill({ json: { success: true, data: [shift] } }));
+  await page.goto('/quality');
+  const report = page.getByRole('link', { name: 'Quality Report', exact: true });
+  await expect(report).toHaveAttribute('href', /machine_id=2&shift_id=10/);
+  const sent = new URL(await report.getAttribute('href') ?? '', 'https://fixture.invalid').searchParams;
+  expect(sent.get('from')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  await report.click();
+  const tabs = page.getByRole('tablist', { name: 'Report type' }).getByRole('tab');
+  await expect(tabs).toHaveCount(1);
+  await expect(tabs.first()).toContainText('Quality');
+  const row = page.getByRole('row', { name: /Diameter out of tolerance/ });
+  for (const value of ['CNC-02', operator.name, 'quality-reviewer', 'Valve body', 'OP20', 'Deburr']) {
+    await expect(row).toContainText(value);
+  }
+  await expect(page.getByRole('button', { name: /Export PDF/ })).toHaveCount(0);
+  const query = requests.find(url => url.pathname.endsWith('/quality-data'))!.searchParams;
+  expect([query.get('date_from'), query.get('date_to'), query.get('machine_id'), query.get('shift_id')])
+    .toEqual([sent.get('from'), sent.get('to'), sent.get('machine_id'), sent.get('shift_id')]);
+});
+
+test('Quality PDF uses the selected machine, shift, and exported report fields', async ({ authedPage: page }) => {
+  const requests = await mock(page);
+  await page.goto('/reports?tab=quality&machine_id=2&shift_id=10');
+  await expect(page.getByRole('cell', { name: 'Deburr', exact: true })).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export PDF: Quality', exact: true }).click();
+  await download;
+  const query = requests.find(url => url.pathname.endsWith('/quality') && url.searchParams.get('format') === 'pdf')!.searchParams;
+  expect([query.get('machine_id'), query.get('shift_id')]).toEqual(['2', '10']);
+  expect(query.get('columns')).toContain('rejection_reason');
+});

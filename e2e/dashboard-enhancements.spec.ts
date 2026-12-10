@@ -181,7 +181,7 @@ test('operator estimate and report PDF action are visible; renamed dashboards ke
   await page.goto('/reports?tab=production');
   await expect(page.getByRole('button', { name: 'Export PDF: Production', exact: true })).toBeVisible();
   await page.goto('/preventive-maintenance');
-  await expect(page.getByRole('heading', { name: 'Breakdown Dashboard', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Breakdown', exact: true })).toHaveAttribute('aria-selected', 'true');
   await page.goto('/periodic-maintenance');
   await expect(page.getByRole('heading', { name: 'Schedule Dashboard', exact: true })).toBeVisible();
 });

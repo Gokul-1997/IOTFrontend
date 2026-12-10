@@ -32,8 +32,9 @@ export const routes: Routes = [
       { path: 'dashboard', canActivate: [permissionGuard('page:dashboard')], loadComponent: () => import('./pages/dashboard/dashboard.component').then(m => m.DashboardComponent) },
       { path: 'factory', canActivate: [permissionGuard('page:analytics-factory')], loadComponent: () => import('./pages/factory/factory.component').then(m => m.FactoryComponent) },
       { path: 'maintenance-dashboard', canActivate: [permissionGuard('page:analytics-maintenance')], loadComponent: () => import('./pages/maintenance-dashboard/maintenance-dashboard.component').then(m => m.MaintenanceDashboardComponent) },
-      { path: 'preventive-maintenance', canActivate: [permissionGuard('page:analytics-preventive')], loadComponent: () => import('./pages/preventive-dashboard/preventive-dashboard.component').then(m => m.PreventiveDashboardComponent) },
-      { path: 'periodic-maintenance', canActivate: [permissionGuard('page:analytics-periodic')], loadComponent: () => import('./pages/periodic-dashboard/periodic-dashboard.component').then(m => m.PeriodicDashboardComponent) },
+      { path: 'preventive-maintenance', pathMatch: 'full', redirectTo: ({ queryParams }) =>
+        inject(Router).createUrlTree(['/periodic-maintenance'], { queryParams: { view: 'breakdown', machine_id: queryParams['machine_id'] } }) },
+      { path: 'periodic-maintenance', canActivate: [anyPermissionGuard(['page:analytics-periodic', 'page:analytics-preventive'])], loadComponent: () => import('./pages/periodic-dashboard/periodic-dashboard.component').then(m => m.PeriodicDashboardComponent) },
       { path: 'alarm-report', canActivate: [permissionGuard('page:analytics-alarms')], loadComponent: () => import('./pages/alarm-dashboard/alarm-dashboard.component').then(m => m.AlarmDashboardComponent) },
       { path: 'downtime-analysis', canActivate: [permissionGuard('page:analytics-downtime')], loadComponent: () => import('./pages/downtime-dashboard/downtime-dashboard.component').then(m => m.DowntimeDashboardComponent) },
       { path: 'operator-performance', canActivate: [permissionGuard('page:analytics-operators')], loadComponent: () => import('./pages/operator-dashboard/operator-dashboard.component').then(m => m.OperatorDashboardComponent) },
@@ -68,7 +69,7 @@ export const routes: Routes = [
 
       { path: 'lines', canActivate: [permissionGuard('page:lines')], loadComponent: () => import('./pages/lines/lines.component').then(m => m.LinesComponent) },
 
-      { path: 'reports', canActivate: [anyPermissionGuard(['page:reports', 'page:oee-reports'])], loadComponent: () => import('./pages/reports/reports').then(m => m.Reports) },
+      { path: 'reports', canActivate: [anyPermissionGuard(['page:reports', 'page:oee-reports', 'page:quality'])], loadComponent: () => import('./pages/reports/reports').then(m => m.Reports) },
       // One Reports page: the old OEE Reports address opens its tab there
       { path: 'oee-reports', pathMatch: 'full', redirectTo: () => inject(Router).createUrlTree(['/reports'], { queryParams: { tab: 'oee-records' } }) },
       { path: 'charts', canActivate: [permissionGuard('page:charts')], loadComponent: () => import('./pages/charts/charts').then(m => m.Charts) },

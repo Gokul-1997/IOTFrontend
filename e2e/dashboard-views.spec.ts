@@ -27,7 +27,7 @@ const meta = {
 
 type Screen = { path: string; title: string; api: RegExp; machine: string; details: string; tabs: RegExp[] };
 const screens: Screen[] = [
-  { path: '/alarm-report',           title: 'Alarm Report Dashboard',           api: /\/api\/dashboard\/alarms\?/,             machine: '#alMachine',
+  { path: '/alarm-report',           title: 'Alarms',           api: /\/api\/dashboard\/alarms\?/,             machine: '#alMachine',
     details: 'Alarms Details',               tabs: [/Charts/, /Alarms Details/] },
   { path: '/downtime-analysis',      title: 'Downtime Reason Analysis',         api: /\/api\/dashboard\/downtime\?/,           machine: '#dtMachine',
     details: 'Downtime Details',             tabs: [/Charts/, /Downtime Details/] },
@@ -38,9 +38,7 @@ const screens: Screen[] = [
   { path: '/operator-performance',   title: 'Operator Performance Dashboard',   api: /\/api\/dashboard\/operators\?/,          machine: '#opMachine',
     details: 'Operator Performance Details', tabs: [/Charts/, /Operator Performance Details/] },
   { path: '/periodic-maintenance',   title: 'Schedule Dashboard',   api: /\/api\/dashboard\/periodic\?/,           machine: '#peMachine',
-    details: 'Maintenance Details',          tabs: [/Charts/, /Maintenance Details/] },
-  { path: '/preventive-maintenance', title: 'Breakdown Dashboard', api: /\/api\/dashboard\/preventive\?/,         machine: '#pvMachine',
-    details: 'Breakdown Ticket Details',            tabs: [/Charts/, /Breakdown Ticket Details/] }
+    details: 'Maintenance Details',          tabs: [/Charts/, /Maintenance Details/, /Breakdown/] }
 ];
 
 const partOf = (url: string) => new URL(url).searchParams.get('part');
@@ -55,7 +53,7 @@ async function open(page: any, s: Screen, path = s.path, width = 1440) {
   });
   await page.setViewportSize({ width, height: 900 });
   await page.goto(path);
-  await expect(page.getByRole('heading', { name: s.title })).toBeVisible();
+  await expect(page.getByRole('heading', { name: s.title, level: 1, exact: true })).toBeVisible();
   return seen;
 }
 
@@ -125,7 +123,7 @@ for (const s of screens) {
 
 test('the tabs follow the arrow keys; Enter opens the one in focus', async ({ authedPage: page }) => {
   const seen = await open(page, screens[0]);
-  const tabs = page.getByRole('tablist', { name: 'Alarm Report views' }).getByRole('tab');
+  const tabs = page.getByRole('tablist', { name: 'Alarm views' }).getByRole('tab');
   await tabs.first().focus();
   await page.keyboard.press('ArrowRight');
   await expect(tabs.nth(1)).toBeFocused();
@@ -204,30 +202,6 @@ for (const s of screens) {
   });
 }
 
-test('Preventive: the alarm rules are asked for when shown, once', async ({ authedPage: page }) => {
-  const rules: string[] = [];
-  const seen = await open(page, screens[6], '/preventive-maintenance?view=details');
-  await page.route('**/api/dashboard/preventive/thresholds*', (r: any) => {
-    rules.push(r.request().url());
-    return r.fulfill(json({ status: 'success', data: [{ id: 1, alarm_type: 'SPINDLE OVERLOAD', threshold_count: 3, window_hours: 24, due_hours: 48, priority: 'HIGH', is_active: true }] }));
-  });
-  await expect.poll(() => seen.length).toBe(1);
-  await page.waitForTimeout(300);
-  expect(rules).toHaveLength(0);
-
-  const button = page.getByRole('button', { name: 'Alarm rules' });
-  await button.click();
-  await expect(page.getByRole('cell', { name: 'SPINDLE OVERLOAD' })).toBeVisible();
-  expect(rules).toHaveLength(1);
-
-  // hidden and shown again: the company's rules have not changed, nothing is asked
-  await page.getByRole('button', { name: 'Hide alarm rules' }).click();
-  await page.getByRole('button', { name: 'Alarm rules' }).click();
-  await expect(page.getByRole('cell', { name: 'SPINDLE OVERLOAD' })).toBeVisible();
-  await page.waitForTimeout(300);
-  expect(rules).toHaveLength(1);
-});
-
 test('Periodic: the plan is asked for when Maintenance Details is shown, and follows the machine there', async ({ authedPage: page }) => {
   const plans: string[] = [];
   const seen = await open(page, screens[5]);
@@ -263,51 +237,13 @@ test('Periodic: the plan is asked for when Maintenance Details is shown, and fol
   expect(plans).toHaveLength(2);
 });
 
-test('the setup notes come with the tiles: no rule or plan list is loaded to know there is none', async ({ authedPage: page }) => {
+test('the schedule setup note does not request the plan list until opened', async ({ authedPage: page }) => {
   const lists: string[] = [];
-  page.on('request', (r: any) => { if (detailsOnly.test(r.url())) lists.push(r.url()); });
-  await page.route('**/api/**', (r: any) => r.fulfill(json({ status: 'success', success: true, data: [] })));
-  await page.route('**/api/charts/meta*', (r: any) => r.fulfill(json(meta)));
-  await page.route(/\/api\/dashboard\/preventive\?/, (r: any) => r.fulfill(json({ status: 'success', data: {
-    updated_at: new Date().toISOString(), kpis: { rules: 0, pm_generated: 0 } } })));
-  await page.route(/\/api\/dashboard\/periodic\?/, (r: any) => r.fulfill(json({ status: 'success', data: {
-    updated_at: new Date().toISOString(), kpis: { plans: 0, scheduled: 0 } } })));
-  await page.setViewportSize({ width: 1440, height: 900 });
-
-  await page.goto('/preventive-maintenance');
-  await expect(page.getByText('No alarm rules yet')).toBeVisible();
+  page.on('request', r => { if (detailsOnly.test(r.url())) lists.push(r.url()); });
+  await page.route('**/api/**', r => r.fulfill(json({ status: 'success', data: [] })));
+  await page.route('**/api/charts/meta*', r => r.fulfill(json(meta)));
+  await page.route('**/api/dashboard/periodic?*', r => r.fulfill(json({ status: 'success', data: { kpis: { plans: 0, scheduled: 0 } } })));
   await page.goto('/periodic-maintenance');
   await expect(page.getByText('No maintenance plan yet')).toBeVisible();
   expect(lists).toEqual([]);
-
-  // a company with rules sees no note
-  await page.route(/\/api\/dashboard\/preventive\?/, (r: any) => r.fulfill(json({ status: 'success', data: {
-    updated_at: new Date().toISOString(), kpis: { rules: 2, pm_generated: 0 } } })));
-  await page.goto('/preventive-maintenance');
-  await expect(page.locator('.mexa-kpi').first()).toBeVisible();
-  await expect(page.getByText('No alarm rules yet')).toHaveCount(0);
-});
-
-/* 26 Oct 2026, the user: the Preventive page "not professional" — its setup
-   note scrolled by as a marquee, and between passes the yellow bar stood
-   empty. Every setup note is still now, in one line, with its fix beside it. */
-test('the setup note stands still and says what to do; its link opens the alarm rules', async ({ authedPage: page }) => {
-  await page.route('**/api/**', (r: any) => r.fulfill(json({ status: 'success', success: true, data: [] })));
-  await page.route('**/api/charts/meta*', (r: any) => r.fulfill(json(meta)));
-  await page.route(/\/api\/dashboard\/preventive\?/, (r: any) => r.fulfill(json({ status: 'success', data: {
-    updated_at: new Date().toISOString(), kpis: { rules: 0, pm_generated: 0 } } })));
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/preventive-maintenance');
-
-  const note = page.locator('.mexa-note-warn');
-  // the page calls them Breakdown tickets since 25 Nov 2026 (4569703)
-  await expect(note).toHaveText(/No alarm rules yet\s*— Breakdown tickets are raised from repeated critical alarms\.\s*Add an alarm rule/);
-  await expect(page.locator('marquee, .marquee')).toHaveCount(0);
-  const at = (await note.getByText('No alarm rules yet').boundingBox())!;
-  await page.waitForTimeout(600);
-  expect((await note.getByText('No alarm rules yet').boundingBox())!.x).toBe(at.x);   // not moving
-
-  await note.getByRole('button', { name: 'Add an alarm rule' }).click();
-  await expect(page.getByRole('tab', { name: 'Breakdown Ticket Details' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('heading', { name: 'Alarm Rules' })).toBeInViewport();
 });

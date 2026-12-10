@@ -27,13 +27,13 @@
   </div>
   <!-- a new schedule, in the dialog every page uses; the plan's list is on Maintenance Details.
        Outside the filters, so a phone shows it without opening them. -->
-  <button type="button" class="mexa-submit" (click)="openSchedule()" aria-haspopup="dialog">
+  <button *ngIf="canViewSchedule && views.tab !== 'breakdown'" type="button" class="mexa-submit" (click)="openSchedule()" aria-haspopup="dialog">
     <span class="ui-tab-icon material-icons" aria-hidden="true">sticky_note_2</span>
     Create Ticket
   </button>
 </form>
 
-<div class="last-updated-vertical">
+<div *ngIf="views.tab !== 'breakdown'" class="last-updated-vertical">
   <svg
     class="refresh-icon"
     xmlns="http://www.w3.org/2000/svg"
@@ -66,7 +66,7 @@
   <app-skeleton kind="kpis" [count]="5" label="Loading dashboard"></app-skeleton>
 </ng-container>
 
-<ng-container *ngIf="views.has('kpis')">
+<ng-container *ngIf="views.tab !== 'breakdown' && views.has('kpis')">
 
   <!-- No plan means no tickets are ever generated. A setup gap, not an
        empty result, so it is said in words with the fix attached. -->
@@ -149,6 +149,9 @@
                     label="Schedule views"></app-dash-view-tabs>
 
 <div class="ui-tab-content">
+  <div *ngIf="views.tab === 'breakdown'" id="dashPanel-breakdown" role="tabpanel" aria-labelledby="dashTab-breakdown">
+    <app-preventive-dashboard [machines]="machines" [selectedMachine]="selectedMachine"></app-preventive-dashboard>
+  </div>
   <div *ngIf="views.tab === 'charts'" id="dashPanel-charts" role="tabpanel" aria-labelledby="dashTab-charts" class="mexa-card">
   <div *ngIf="loading && !views.has('charts')" class="mexa-grid lg:grid-cols-3">
     <section class="mexa-card" *ngFor="let i of [1, 2, 3]"><app-skeleton kind="chart" label="Loading the charts"></app-skeleton></section>

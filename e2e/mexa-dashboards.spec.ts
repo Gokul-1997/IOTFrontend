@@ -340,10 +340,9 @@ async function mockApi(page: any) {
 /** Every screen must show the field, a title bar and at least one KPI tile. */
 const screens: { path: string; title: string; kpis: number; file: string }[] = [
   // the design's Maintenance screen has no KPI row: machine card, gauges, fans
-  { path: '/maintenance-dashboard',  title: 'Maintenance Dashboard',             kpis: 0, file: 'mexa-02-maintenance.png' },
-  { path: '/preventive-maintenance', title: 'Breakdown Dashboard',  kpis: 5, file: 'mexa-03-preventive.png' },
+  { path: '/maintenance-dashboard',  title: 'Machine Health',             kpis: 0, file: 'mexa-02-maintenance.png' },
   { path: '/periodic-maintenance',   title: 'Schedule Dashboard',    kpis: 5, file: 'mexa-04-periodic.png' },
-  { path: '/alarm-report',           title: 'Alarm Report Dashboard',            kpis: 5, file: 'mexa-05-alarms.png' },
+  { path: '/alarm-report',           title: 'Alarms',            kpis: 5, file: 'mexa-05-alarms.png' },
   { path: '/downtime-analysis',      title: 'Downtime Reason Analysis',          kpis: 6, file: 'mexa-06-downtime.png' },
   { path: '/operator-performance',   title: 'Operator Performance Dashboard',    kpis: 5, file: 'mexa-07-operator.png' },
   { path: '/oee-dashboard',          title: 'OEE Dashboard',                     kpis: 6, file: 'mexa-08-oee.png' },
@@ -421,7 +420,7 @@ test('Reports holds every report as a tab, and Analytics has one Reports entry',
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.goto('/reports');
   const tabs = page.getByRole('tablist', { name: 'Report type' }).getByRole('tab');
-  await expect(tabs).toHaveText([/Production/, /OEE Hourly/, /Shift OEE/, /OEE Records/, /Machine OEE/]);
+  await expect(tabs).toHaveText([/Production/, /Quality/, /OEE Hourly/, /Shift OEE/, /OEE Records/, /Machine OEE/]);
 
   await page.getByRole('button', { name: 'Analytics' }).first().click();
   const menu = page.locator('.nav-dropdown');
@@ -530,45 +529,6 @@ test('Alarm Report: a card click narrows the table to that card', async ({ authe
   expect(seen.at(-1)).not.toContain('show=');
 });
 
-/* The design draws the Preventive date filter as a range ("18 Jun 2026 -
-   18 Jul 2026"); it was a single date. */
-test('Preventive: a From–To range, checked before it is sent', async ({ authedPage: page }) => {
-  const seen: string[] = [];
-  await mockApi(page);
-  page.on('request', (r: any) => { if (/\/dashboard\/preventive(\?|$)/.test(r.url())) seen.push(r.url()); });
-  await page.goto('/preventive-maintenance');
-
-  await expect.poll(() => seen.length).toBeGreaterThan(0);
-  const first = new URL(seen[0]);
-  expect(first.searchParams.get('from')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-  expect(first.searchParams.get('to')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-  expect(first.searchParams.has('date')).toBe(false);
-  // the last 7 days by default
-  const span = (Date.parse(first.searchParams.get('to')!) - Date.parse(first.searchParams.get('from')!)) / 86_400_000;
-  expect(span).toBe(6);
-
-  /* Each change applies itself once the date has settled. The two ends
-     cannot cross: a To typed before the From is pulled up to it (the
-     three-month window, ReportDateDirective), so an inverted range is never
-     sent. Dates relative to today, so the test does not age out. */
-  const day = (back: number) => new Date(Date.now() + 330 * 60000 - back * 86_400_000).toISOString().slice(0, 10);
-  await page.getByLabel('From date').fill(day(3));
-  await expect.poll(() => seen.at(-1)).toContain(`from=${day(3)}`);
-  await page.getByLabel('To date').fill(day(20));
-  await page.getByLabel('To date').blur();
-  await expect(page.getByLabel('To date')).toHaveValue(day(3));
-  await expect.poll(() => seen.at(-1)).toContain(`to=${day(3)}`);
-  const inverted = (u: string) => { const q = new URL(u).searchParams; return q.get('from')! > q.get('to')!; };
-  expect(seen.some(inverted)).toBe(false);
-
-  await page.getByLabel('From date').fill(day(23));
-  await page.getByLabel('To date').fill(day(0));
-  await expect.poll(() => seen.at(-1)).toContain(`from=${day(23)}`);
-  expect(seen.at(-1)).toContain(`to=${day(0)}`);
-  expect(seen.some(inverted)).toBe(false);
-  await expect(page.locator('#pvRangeError')).toHaveCount(0);
-});
-
 /* 26 Oct 2026, the user. Maintenance: the machine card's four boxes, two by
    two — Operator Name first, Run Time, Part Name, Part No (no Machine Id;
    Part No for Component ID, Operator Name for Operation Number). Operator
@@ -611,18 +571,4 @@ test('Operator Performance → OEE: still a chart — the three side by side, ea
   const tip = card.locator('.apexcharts-tooltip.apexcharts-active');
   await expect(tip).toContainText(/— OEE \d+(\.\d)?%/);
   for (const f of ['Availability', 'Performance', 'Quality']) await expect(tip).toContainText(f);
-});
-
-test('Preventive: machines and reasons are rows, their counts inside the bars; the trend\'s days stand level', async ({ authedPage: page }) => {
-  await page.routeWebSocket(/.*/, (ws: any) => ws.close());
-  await mockApi(page);
-  await page.setViewportSize({ width: 1600, height: 1200 });
-  await page.goto('/preventive-maintenance');
-  const machines = page.locator('section', { has: page.getByRole('heading', { name: 'Machine Wise Critical Alarms' }) });
-  await expect(machines.locator('.apexcharts-yaxis-label').first()).toContainText('CNC-01');      // names down the side
-  await expect(machines.locator('.apexcharts-datalabel').first()).toHaveText('12');
-  const trend = page.locator('section', { has: page.getByRole('heading', { name: 'Critical Alarm Trend' }) });
-  const tick = trend.locator('.apexcharts-xaxis-label').first();
-  await expect(tick).toBeVisible();
-  expect(await tick.getAttribute('transform') ?? '').not.toMatch(/rotate\(-/);                  // not slanted
 });

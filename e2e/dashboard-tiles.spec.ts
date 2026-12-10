@@ -1,4 +1,4 @@
-import { test, expect, seedAuth } from './fixtures/auth';
+import { test, expect } from './fixtures/auth';
 
 /*
  * A dashboard tile opens the records behind its number — the Alarm Report's
@@ -41,10 +41,6 @@ const cases: Case[] = [
     narrow: [[/^Still open:/, 'open', /tickets still open/], [/^Resolved or closed:/, 'settled', /resolved and closed tickets/],
              [/^Mean time to repair:/, 'repaired', /repaired tickets/], [/^Recorded downtime:/, 'downtime', /tickets with downtime entered/]],
     whole: [/^Total tickets:/] },
-  { path: '/preventive-maintenance', api: /\/api\/dashboard\/preventive\?/, details: 'Breakdown Ticket Details', heading: 'Breakdown tickets', param: 'show',
-    narrow: [[/^Open Breakdown tickets:/, 'open', /open Breakdown tickets/], [/^Completed Breakdown tickets:/, 'completed', /completed Breakdown tickets/],
-             [/^Average resolution time:/, 'resolved', /resolved Breakdown tickets/], [/^Compliance:/, 'raised', /every PM ticket/]],
-    whole: [] },
   { path: '/periodic-maintenance', api: /\/api\/dashboard\/periodic\?/, details: 'Maintenance Details', heading: 'Schedule Tickets', param: 'due',
     narrow: [[/^Due today:/, 'today', /tickets due today/], [/^Overdue:/, 'overdue', /overdue tickets/], [/^Completed:/, 'completed', /completed tickets/]],
     whole: [/^Scheduled tickets:/, /^Compliance:/] },
@@ -120,33 +116,6 @@ test('a click anywhere on a tile opens it, not just on the number', async ({ aut
   const box = (await tile.boundingBox())!;
   await page.mouse.click(box.x + 12, box.y + box.height - 10);   // the tile's corner, away from the number
   await expect.poll(() => tableAsks(seen).at(-1)?.searchParams.get('show')).toBe('needs_help');
-});
-
-test('Preventive: Total Critical Alarms opens the Alarm Report, critical only, on the same dates and machine', async ({ authedPage: page }) => {
-  const alarmAsks: URL[] = [];
-  await open(page, '/preventive-maintenance', /\/api\/dashboard\/preventive\?/);
-  await page.route(/\/api\/dashboard\/alarms\?/, (r: any) => {
-    alarmAsks.push(new URL(r.request().url()));
-    return r.fulfill(json({ status: 'success', data: { updated_at: new Date().toISOString() } }));
-  });
-  const from = await page.locator('#pvFrom').inputValue();
-  await page.locator('#pvMachine').selectOption({ label: 'CNC-02' });
-
-  await page.getByRole('button', { name: /^Total critical alarms:/ }).click();
-  await expect(page).toHaveURL(/\/alarm-report\?view=details$/);   // taken, then dropped from the address
-  await expect(page.getByRole('tab', { name: 'Alarms Details' })).toHaveAttribute('aria-selected', 'true');
-  await expect.poll(() => alarmAsks.find(u => (u.searchParams.get('part') || '').includes('table'))?.searchParams.get('show')).toBe('critical');
-  const ask = alarmAsks.at(-1)!;
-  expect(ask.searchParams.get('from')).toBe(from);
-  expect(ask.searchParams.get('machine_id')).toBe('2');
-  await expect(page.locator('.mexa-drill')).toContainText('critical alarms only');
-});
-
-test('Preventive: without the Alarm Report, Total Critical Alarms is a plain number', async ({ page }) => {
-  await seedAuth(page, { roles: ['SUPERVISOR'], permissions: ['page:analytics-preventive:view'], company_permissions: [] });
-  await open(page, '/preventive-maintenance', /\/api\/dashboard\/preventive\?/);
-  await expect(page.getByRole('button', { name: /^Total critical alarms:/ })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /^Open Breakdown tickets:/ })).toBeVisible();
 });
 
 test('OEE Dashboard: a tile opens Reports → Machine OEE on the same dates, ranked by its figure', async ({ authedPage: page }) => {

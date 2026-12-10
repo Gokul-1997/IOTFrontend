@@ -4,13 +4,13 @@ const ts = require('typescript');
 const root = path.resolve(__dirname, '../..');
 const LABELS = {
  '/login':'Sign in','/forgot-password':'Forgot password','/reset-password/:token':'Reset / set password',
- '/dashboard':'Live machine overview','/factory':'Factory overall','/maintenance-dashboard':'Maintenance dashboard',
- '/preventive-maintenance':'Breakdown dashboard','/periodic-maintenance':'Schedule dashboard','/alarm-report':'Alarm analytics',
+ '/dashboard':'Live machine overview','/factory':'Factory overall','/maintenance-dashboard':'Machine Health',
+ '/periodic-maintenance':'Schedule dashboard','/alarm-report':'Alarms',
  '/downtime-analysis':'Downtime analytics','/operator-performance':'Operator performance','/oee-dashboard':'OEE dashboard',
  '/energy-tariff':'Energy tariff','/hour-rates':'Machine hour rates','/energy-dashboard':'Energy dashboard','/maintenance-report':'Maintenance report',
  '/dashboard/live/:id':'Machine live detail','/component':'Components','/machines':'Machines','/shifts':'Shifts','/operators':'Operators',
  '/assignments':'Operator-machine assignment','/assignments/operator-shift':'Operator-shift assignment','/machine-shifts':'Machine-shift assignment',
- '/plants':'Plants','/lines':'Production lines','/reports':'Reports (five tabs)','/charts':'Production charts','/quality':'Quality',
+ '/plants':'Plants','/lines':'Production lines','/reports':'Reports','/charts':'Production charts','/quality':'Quality',
  '/job':'Jobs','/programs':'Program transfer','/alarms':'Alarm management','/downtime':'Downtime management','/maintenance':'Maintenance tickets',
  '/profile':'Profile','/settings':'Settings','/notifications':'Notifications','/assistant':'Mexa AI full page',
  '/admin/companies':'Companies and access','/admin/plans':'Plan catalogue','/admin/licensing':'Deployment licensing',

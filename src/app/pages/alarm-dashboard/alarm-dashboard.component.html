@@ -9,7 +9,7 @@
 <div class="mexa-titlebar justify-between" >
   <div class="titlebar w-fit flex items-center gap-2 text-white">
         <span class="material-icons" aria-hidden="true">notifications_active</span>
-  <h1 class="mexa-title">Alarm Report Dashboard</h1></div>
+  <h1 class="mexa-title">Alarms</h1></div>
   <!-- <p class="mexa-updated" *ngIf="updatedAt || loading">
     <mat-icon class="!w-4 !h-4 !text-base" [class.mexa-spin]="loading" aria-hidden="true">refresh</mat-icon>
     
@@ -179,7 +179,7 @@
      The charts and the alarm list on two tabs, under the cards. Each tab
      asks the API for its own part, and only when it is open (shared/dash-view). -->
 <app-dash-view-tabs [tabs]="views.tabs" [active]="views.tab" (activeChange)="setView($event)"
-                    label="Alarm Report views"></app-dash-view-tabs>
+                    label="Alarm views"></app-dash-view-tabs>
 
 <div class="ui-tab-content">
   <div *ngIf="views.tab === 'charts'" id="dashPanel-charts" role="tabpanel" aria-labelledby="dashTab-charts" class="mexa-card">

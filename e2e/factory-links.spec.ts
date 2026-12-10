@@ -21,6 +21,7 @@ const factory = { status: 'success', data: {
   energy: { kwh: 148.25, month_kwh: 3120.5, currency: 'INR', rate_per_kwh: 8, cost_day: 1186, cost_month: 24964 },
   shiftwise: [{ shift_id: 10, shift_code: 'MS01', start_time: '06:00:00', end_time: '14:00:00', produced: 220, actual: 200, target: 300 }],
   downtime: { total_seconds: 3600, planned_seconds: 1200, unplanned_seconds: 2400,
+              downtime_cost: 1250, downtime_cost_machines: { priced: 1, of: 2 }, downtime_unpriced_seconds: 1200,
               by_reason: [{ reason: 'Breakdown', category: 'UNPLANNED', seconds: 2400, events: 2 }] },
   alarms: { total: 9, critical: 2, non_critical: 4, information: 3, open: 5 },
   trend: [{ hour: '2026-10-21T02:00:00.000Z', kwh: 12.5, produced: 40, target: 37 }]
@@ -85,13 +86,23 @@ test('Overall Production opens the Production report on the same day, shift and 
   expect([q.get('date_from'), q.get('date_to'), q.get('shift_id'), q.get('machine_id')]).toEqual([day, day, '10', '2']);
 });
 
+test('Downtime Cost shows the recorded cost and opens the stops with matching filters', async ({ authedPage: page }) => {
+  const last = await mock(page);
+  const day = await openFactory(page);
+  await page.getByRole('button', { name: /^Downtime cost: ₹1,250/ }).click();
+  await expect(page).toHaveURL(/\/downtime-analysis\?view=details$/);
+  await expect.poll(() => last('/api/dashboard/downtime')?.searchParams.get('machine_id')).toBe('2');
+  const query = last('/api/dashboard/downtime')!.searchParams;
+  expect([query.get('from'), query.get('to'), query.get('shift_id')]).toEqual([day, day, '10']);
+});
+
 test('the cards open their pages too; Critical alarms opens the Alarm Report on the critical ones', async ({ authedPage: page }) => {
   const last = await mock(page);
   const day = await openFactory(page);
   for (const [card, link, href] of [
     ['Overall OEE', 'OEE Dashboard', '/oee-dashboard'], ['Runtime vs Idle Time', 'Downtime Analysis', '/downtime-analysis'],
     ['Energy Cost Analysis', 'Energy Dashboard', '/energy-dashboard'], ['Downtime Reasons', 'Downtime Analysis', '/downtime-analysis'],
-    ['Production Trend', 'Production report', '/reports'], ['Alarm Summary', 'Alarm Report', '/alarm-report']
+    ['Production Trend', 'Production report', '/reports'], ['Alarm Summary', 'Alarms', '/alarm-report']
   ]) {
     const a = page.locator('section.mexa-card', { has: page.getByRole('heading', { name: card, exact: true }) }).getByRole('link', { name: link });
     await expect(a).toHaveAttribute('href', new RegExp(`^${href}\\?`));

@@ -56,7 +56,9 @@ interface KpiCard {
 const COL_DEFS: Record<ReportType, ColDef[]> = {
   'production': [
     { key: 'machine',      label: 'Machine',       align: 'left',   default: true  },
-    { key: 'operator',     label: 'Operator',      align: 'left',   default: true  },
+    { key: 'part_name',    label: 'Part Name',     default: true },
+    { key: 'operation_number', label: 'Operation No.', default: true },
+    { key: 'operator',     label: 'Operator Name', align: 'left',   default: true  },
     { key: 'shift',        label: 'Shift',         align: 'left',   default: true  },
     { key: 'hour',         label: 'Hour',          align: 'left',   default: true  },
     { key: 'run_time',     label: 'Run Time',      align: 'center', default: true  },
@@ -65,7 +67,22 @@ const COL_DEFS: Record<ReportType, ColDef[]> = {
     { key: 'off_time',     label: 'Off Time',      align: 'center', default: false },
 
     { key: 'produced_qty', label: 'Parts Made',    align: 'center', default: true  },
+    { key: 'rejections',   label: 'Shift Rejections', align: 'right', default: true },
+    { key: 'reworks',      label: 'Shift Reworks', align: 'right', default: true },
     { key: 'energy_kwh',   label: 'Energy (kWh)',  align: 'right',  default: true  },
+  ],
+  'quality': [
+    { key: 'date', label: 'Shift Date', default: true },
+    { key: 'machine', label: 'Machine', default: true },
+    { key: 'shift', label: 'Shift', default: true },
+    { key: 'operator', label: 'Assigned Operator', default: true },
+    { key: 'recorded_by', label: 'Recorded By', default: true },
+    { key: 'part_name', label: 'Part Name', default: true },
+    { key: 'operation_number', label: 'Operation No.', default: true },
+    { key: 'rejections', label: 'Rejections', align: 'right', default: true },
+    { key: 'rejection_reason', label: 'Rejection Reason', default: true },
+    { key: 'reworks', label: 'Reworks', align: 'right', default: true },
+    { key: 'rework_reason', label: 'Rework Reason', default: true }
   ],
   'oee-hourly': [
     { key: 'machine',      label: 'Machine',         align: 'left',   default: true },
@@ -104,6 +121,7 @@ export class Reports implements OnInit, OnDestroy {
   /** The report assistant answers about what is on screen when a question does not say. */
   private shareContext(): void {
     if (!this.isBuilt) return;                           // the OEE tabs share their own
+    if (this.rt === 'quality') { this.assistant.setContext(null); return; }
     const f = this.filters;
     this.assistant.setContext({
       report: this.rt, title: this.tabLabel + ' report', from: f.date_from, to: f.date_to,
@@ -169,6 +187,8 @@ export class Reports implements OnInit, OnDestroy {
      need OEE Reports (and the machine summary the OEE Dashboard's data too). */
   private readonly allTabs: { id: Tab; label: string; icon: string; allowed: () => boolean }[] = [
     { id: 'production',  label: 'Production',  icon: 'settings', allowed: () => this.auth.hasPermission('page:reports') },
+    { id: 'quality', label: 'Quality', icon: 'verified',
+      allowed: () => this.auth.hasPermission('page:quality') || this.auth.hasPermission('page:reports') },
     { id: 'oee-hourly',  label: 'OEE Hourly',  icon: 'bar_chart', allowed: () => this.auth.hasPermission('page:reports') },
     { id: 'shift-oee',   label: 'Shift OEE',   icon: 'loop', allowed: () => this.auth.hasPermission('page:reports') },
     { id: 'oee-records', label: 'OEE Records', icon: 'note', allowed: () => this.auth.hasPermission('page:oee-reports') },
@@ -182,7 +202,7 @@ export class Reports implements OnInit, OnDestroy {
   private get rt(): ReportType { return this.activeTab as ReportType; }
 
   /** The three reports this page builds itself (columns, filters, table). */
-  get isBuilt(): boolean { return ['production', 'oee-hourly', 'shift-oee'].includes(this.activeTab); }
+  get isBuilt(): boolean { return ['production', 'quality', 'oee-hourly', 'shift-oee'].includes(this.activeTab); }
 
   /* ── filters ── */
   filters: ReportFilters = {
@@ -290,7 +310,7 @@ export class Reports implements OnInit, OnDestroy {
     this.filterListsError = '';
     this.svc.getMachines().subscribe({  next: r => { this.machines  = r.data; this.cdr.markForCheck(); }, error: () => this.filterLookupFailed() });
     this.svc.getShifts().subscribe({    next: r => { this.shifts    = r.data; this.cdr.markForCheck(); }, error: () => this.filterLookupFailed() });
-    this.loadOperators();
+    this.loadOperators(this.filters.machine_id || undefined);
   }
 
   private filterLookupFailed(): void {
@@ -393,6 +413,7 @@ export class Reports implements OnInit, OnDestroy {
 
     const obs$ =
       this.activeTab === 'production' ? this.svc.getProductionData(this.filters) :
+      this.activeTab === 'quality' ? this.svc.getQualityData(this.filters) :
       this.activeTab === 'oee-hourly' ? this.svc.getOeeHourlyData(this.filters)  :
                                         this.svc.getShiftOeeData(this.filters);
 
@@ -475,6 +496,10 @@ export class Reports implements OnInit, OnDestroy {
 
   /* ── KPI cards ── */
   private buildKpis(tab: ReportType, s: any): KpiCard[] {
+    if (tab === 'quality') return [
+      { label: 'Rejections', value: qty(s.rejections ?? 0, 0), unit: 'pcs', icon: 'block', color: 'purple', help: 'rejected' },
+      { label: 'Reworks', value: qty(s.reworks ?? 0, 0), unit: 'pcs', icon: 'build', color: 'yellow', help: 'rework' }
+    ];
     if (tab === 'production') return [
       { label: 'Total Parts',  value: qty(s.total_parts ?? 0, 0), unit: 'pcs', icon: 'inventory_2', color: 'blue',   help: 'produced' },
       { label: 'Run Hours',    value: s.run_hours       ?? '0', unit: 'hrs', icon: 'play_arrow',  color: 'green',  help: 'run_hours' },

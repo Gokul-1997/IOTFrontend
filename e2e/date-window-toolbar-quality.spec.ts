@@ -29,7 +29,6 @@ test.describe('the three-month date window', () => {
   for (const [path, from, to] of [
     ['/alarm-report', '#alFrom', '#alTo'],
     ['/oee-dashboard', '#oeFrom', '#oeTo'],
-    ['/preventive-maintenance', '#pvFrom', '#pvTo'],
     ['/downtime-analysis', '#dtFrom', '#dtTo']
   ]) {
     test(`${path}: no future date, nothing before three months, ends cannot cross`, async ({ page }) => {

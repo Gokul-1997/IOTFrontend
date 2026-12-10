@@ -3,7 +3,7 @@ import { HttpClient, HttpResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 
-export type ReportType = 'production' | 'oee-hourly' | 'shift-oee';
+export type ReportType = 'production' | 'quality' | 'oee-hourly' | 'shift-oee';
 
 /** Mirrors MAX_DIRECT_DAYS in Backend report.limits.js; the server is the
  *  authority and re-states it on GET /reports/columns. */
@@ -21,6 +21,7 @@ export function rangeDays(from: string, to: string): number {
 /** Where each report's file is downloaded from. */
 const EXPORT_PATHS: Record<ReportType, string> = {
   'production': 'production',
+  'quality':    'quality',
   'oee-hourly': 'hourly-oee',
   'shift-oee':  'shift-oee'
 };
@@ -50,6 +51,10 @@ export class ReportsService {
 
   getProductionData(f: ReportFilters): Observable<any> {
     return this.http.get(`${this.api}/production-data`, { params: this.toParams(f) });
+  }
+
+  getQualityData(f: ReportFilters): Observable<any> {
+    return this.http.get(`${this.api}/quality-data`, { params: this.toParams(f) });
   }
 
   getOeeHourlyData(f: ReportFilters): Observable<any> {

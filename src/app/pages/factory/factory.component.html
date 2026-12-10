@@ -135,13 +135,13 @@
 
     <div class="mexa-kpi kpi2" [class.mexa-kpi-drill]="can('downtime')">
       <div class="mexa-kpi-head">
-        <span class="mexa-kpi-label">Overall<br>Utilisation <app-metric-help topic="running_share"></app-metric-help></span>
+        <span class="mexa-kpi-label">Downtime<br>Cost <app-metric-help topic="downtime_cost"></app-metric-help></span>
         <span class="mexa-kpi-icon sky" style="background:#3b9ae1" aria-hidden="true">
-          <mat-icon>trending_up</mat-icon>
+          <mat-icon>currency_rupee</mat-icon>
         </span>
       </div>
-      <!-- a dash, not 0%, when nothing was reported -->
-      <p class="mexa-kpi-value"><button *ngIf="can('downtime'); else utilPlain" type="button" class="mexa-kpi-open" (click)="open('downtime')" aria-labelledby="fk4-name fk4-value fk4-act"><span id="fk4-value">{{ utilisation === null ? '--' : utilisation + '%' }}</span></button><ng-template #utilPlain>{{ utilisation === null ? '--' : utilisation + '%' }}</ng-template></p><span hidden id="fk4-name">Overall utilisation:</span><span hidden id="fk4-act">see run and idle time in Downtime Analysis</span>
+      <p class="mexa-kpi-value"><button *ngIf="can('downtime'); else costPlain" type="button" class="mexa-kpi-open" (click)="open('downtime', {view: 'details'})" aria-labelledby="fk4-name fk4-value fk4-act"><span id="fk4-value">{{ downtimeCostText }}</span></button><ng-template #costPlain>{{ downtimeCostText }}</ng-template></p><span hidden id="fk4-name">Downtime cost:</span><span hidden id="fk4-act">see the recorded stops in Downtime Analysis</span>
+      <p class="mexa-kpi-sub" *ngIf="downtimeCostCoverage">{{ downtimeCostCoverage }}</p>
     </div>
 
     <div class="mexa-kpi kpi3" [class.mexa-kpi-drill]="can('production')">
@@ -522,7 +522,7 @@
           <p class="empty-text">Machines are not reporting alarm states yet.</p>
         </div>
       </div>
-      <p class="fx-more" *ngIf="can('alarms')"><a [routerLink]="targets.alarms.path" [queryParams]="linkParams('alarms')">Alarm Report<mat-icon aria-hidden="true">chevron_right</mat-icon></a></p>
+      <p class="fx-more" *ngIf="can('alarms')"><a [routerLink]="targets.alarms.path" [queryParams]="linkParams('alarms')">Alarms<mat-icon aria-hidden="true">chevron_right</mat-icon></a></p>
     </section>
   </div>
 </ng-container>

@@ -12,6 +12,10 @@
 
     
 
+    <a routerLink="/reports" class="mexa-submit"
+       [queryParams]="{ tab: 'quality', from: selectedDate, to: selectedDate, machine_id: selectedMachine, shift_id: selectedShift }">
+      <span class="material-icons" aria-hidden="true">summarize</span> Quality Report
+    </a>
     <div class="toolbar-right">
       <div class="flex items-center gap-3 w-full">
       <!-- The filters apply themselves, as on the dashboards: machine and shift

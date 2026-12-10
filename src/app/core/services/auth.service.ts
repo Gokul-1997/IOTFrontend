@@ -367,7 +367,7 @@ export class AuthService implements OnDestroy {
     { permission: 'page:analytics-factory',     path: '/factory' },
     { permission: 'page:analytics-oee',         path: '/oee-dashboard' },
     { permission: 'page:analytics-maintenance', path: '/maintenance-dashboard' },
-    { permission: 'page:analytics-preventive',  path: '/preventive-maintenance' },
+    { permission: 'page:analytics-preventive',  path: '/periodic-maintenance' },
     { permission: 'page:analytics-periodic',    path: '/periodic-maintenance' },
     { permission: 'page:analytics-downtime',    path: '/downtime-analysis' },
     { permission: 'page:analytics-alarms',      path: '/alarm-report' },
