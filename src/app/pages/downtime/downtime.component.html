@@ -49,6 +49,30 @@
 
 <!-- Events -->
 <div *ngIf="activeTab === 'events'" class="mexa-card mexa-card-flush" role="tabpanel">
+  <div class="tbl-toolbar event-filters" role="group" aria-label="Downtime event filters">
+    <div class="ui-field event-filter">
+      <label class="ui-label" for="downtime-event-machine">Machine</label>
+      <select appSearchSelect id="downtime-event-machine" class="ui-input"
+              [(ngModel)]="machineId" (ngModelChange)="applyEventFilters()" [disabled]="filterOptionsState !== 'ready'">
+        <option [ngValue]="null">All machines</option>
+        <option *ngFor="let machine of machines" [ngValue]="machine.id">{{ machine.machine_serial_no }}</option>
+      </select>
+    </div>
+    <div class="ui-field event-filter">
+      <label class="ui-label" for="downtime-event-shift">Shift</label>
+      <select id="downtime-event-shift" class="ui-input"
+              [(ngModel)]="shiftId" (ngModelChange)="applyEventFilters()" [disabled]="filterOptionsState !== 'ready'">
+        <option [ngValue]="null">All shifts</option>
+        <option *ngFor="let shift of shifts" [ngValue]="shift.id">{{ shift.shift_name || shift.shift_code }}</option>
+      </select>
+    </div>
+    <button *ngIf="hasEventFilters" type="button" class="ui-btn ui-btn-ghost" (click)="clearEventFilters()">Clear filters</button>
+    <span *ngIf="filterOptionsState === 'loading'" class="ui-hint" role="status">Loading filter choices…</span>
+    <p *ngIf="filterOptionsState === 'error'" class="ui-error" role="alert">
+      Could not load the filter choices.
+      <button type="button" class="underline" (click)="loadFilterOptions()">Retry filter choices</button>
+    </p>
+  </div>
   <div class="p-4">
   <div class="mexa-tablewrap" tabindex="0" role="region" aria-label="Downtime events">
     
@@ -84,8 +108,8 @@
           </tr>
           <tr *ngIf="!events.length">
             <td colspan="6" class="mexa-empty">
-              <app-state *ngIf="eventTable.anyFilter; else noEventsAtAll" title="No events match these filters"
-                         action="Clear filters" (act)="eventTable.reset()"></app-state>
+              <app-state *ngIf="hasEventFilters; else noEventsAtAll" title="No events match these filters"
+                         action="Clear filters" (act)="clearEventFilters()"></app-state>
               <ng-template #noEventsAtAll>
                 <app-state kind="empty" title="No downtime events yet" text="Events appear here as they are logged."></app-state>
               </ng-template>
