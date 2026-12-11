@@ -145,6 +145,7 @@ export class Reports implements OnInit, OnDestroy {
   @ViewChild(MachineOeeReportComponent) machineOee?: MachineOeeReportComponent;
 
   get canExportTab(): boolean {
+    if (this.activeTab === 'quality') return this.auth.hasAction('quality-report', 'export');
     if (this.isBuilt) return this.auth.hasWidget('reports', 'export');
     if (this.activeTab === 'oee-records') return this.auth.hasWidget('oee-reports', 'export');
     return this.auth.hasAction('analytics-oee', 'export');
@@ -186,14 +187,14 @@ export class Reports implements OnInit, OnDestroy {
      role that may open it: the production reports need Reports, the OEE ones
      need OEE Reports (and the machine summary the OEE Dashboard's data too). */
   private readonly allTabs: { id: Tab; label: string; icon: string; allowed: () => boolean }[] = [
-    { id: 'production',  label: 'Production',  icon: 'settings', allowed: () => this.auth.hasPermission('page:reports') },
+    { id: 'production',  label: 'Production',  icon: 'settings', allowed: () => this.auth.hasAction('reports', 'view') },
     { id: 'quality', label: 'Quality', icon: 'verified',
-      allowed: () => this.auth.hasPermission('page:quality') || this.auth.hasPermission('page:reports') },
-    { id: 'oee-hourly',  label: 'OEE Hourly',  icon: 'bar_chart', allowed: () => this.auth.hasPermission('page:reports') },
-    { id: 'shift-oee',   label: 'Shift OEE',   icon: 'loop', allowed: () => this.auth.hasPermission('page:reports') },
-    { id: 'oee-records', label: 'OEE Records', icon: 'note', allowed: () => this.auth.hasPermission('page:oee-reports') },
+      allowed: () => this.auth.hasAction('quality-report', 'view') },
+    { id: 'oee-hourly',  label: 'OEE Hourly',  icon: 'bar_chart', allowed: () => this.auth.hasAction('reports', 'view') },
+    { id: 'shift-oee',   label: 'Shift OEE',   icon: 'loop', allowed: () => this.auth.hasAction('reports', 'view') },
+    { id: 'oee-records', label: 'OEE Records', icon: 'note', allowed: () => this.auth.hasAction('oee-reports', 'view') },
     { id: 'machine-oee', label: 'Machine OEE', icon: 'precision_manufacturing',
-      allowed: () => this.auth.hasPermission('page:oee-reports') && this.auth.hasPermission('page:analytics-oee') },
+      allowed: () => this.auth.hasAction('oee-reports', 'view') && this.auth.hasAction('analytics-oee', 'view') },
   ];
   tabs: { id: Tab; label: string; icon: string }[] = [];
   activeTab: Tab = 'production';

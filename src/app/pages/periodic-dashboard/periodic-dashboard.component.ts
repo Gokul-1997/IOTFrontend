@@ -52,10 +52,10 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
   private readonly confirm = inject(ConfirmService);
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
-  readonly canViewSchedule = this.auth.hasPermission('page:analytics-periodic');
+  readonly canViewSchedule = this.auth.hasAction('analytics-periodic', 'view');
   private readonly tabs: DashTab[] = [
     ...(this.canViewSchedule ? TABS : []),
-    ...(this.auth.hasPermission('page:analytics-preventive')
+    ...(this.auth.hasAction('analytics-preventive', 'view')
       ? [{ key: 'breakdown', label: 'Breakdown', icon: 'build', parts: [] }]
       : [])
   ];
@@ -169,6 +169,7 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
 
   /** Export is its own grant — a company can have this page without being able to take data off it. */
   get canExport(): boolean { return this.auth.hasAction('analytics-periodic', 'export'); }
+  get canEditSchedule(): boolean { return this.canViewSchedule && this.auth.hasAction('maintenance', 'edit'); }
 
   /** Upcoming Maintenance: the design's Today | This Week | This Month. */
   upcomingWindow: 'today' | 'week' | 'month' = 'week';
@@ -221,6 +222,7 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
 
   /** Create Ticket — the title bar's button, or the "no plan yet" note's: a new schedule, in the dialog. */
   openSchedule(): void {
+    if (!this.canEditSchedule) return;
     this.scheduleForm = this.blankSchedule();
     this.scheduleTried = false;
     this.scheduleError = '';
@@ -473,6 +475,7 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
   }
 
   runEngine(): void {
+    if (!this.canEditSchedule) return;
     this.running = true;
     this.cdr.markForCheck();
     this.svc.runEngine()

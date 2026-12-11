@@ -28,7 +28,7 @@ export const NAV_MENUS: NavItem[] = [
       { label: 'Live Dashboard', path: '/dashboard', icon: 'sensors', permission: 'page:dashboard', hint: 'Every machine, right now' },
       { label: 'Factory Overall', path: '/factory', icon: 'factory', permission: 'page:analytics-factory', hint: 'Whole factory at a glance' },
       { label: 'Machine Health', path: '/maintenance-dashboard', icon: 'build_circle', permission: 'page:analytics-maintenance', hint: 'Machine condition and health' },
-      { label: 'Schedule', path: '/periodic-maintenance', icon: 'update', permission: ['page:analytics-periodic', 'page:analytics-preventive'], hint: 'Scheduled service and breakdown tickets' },
+      { label: 'Schedule', path: '/periodic-maintenance', icon: 'update', permission: ['page:analytics-periodic:view', 'page:analytics-preventive:view'], hint: 'Scheduled service and breakdown tickets' },
       { label: 'Alarms', path: '/alarm-report', icon: 'notifications_active', permission: 'page:analytics-alarms', hint: 'Alarm counts and trends' },
       { label: 'Downtime', path: '/downtime-analysis', icon: 'timer_off', permission: 'page:analytics-downtime', hint: 'Why machines stopped' },
       { label: 'Operators', path: '/operator-performance', icon: 'groups', permission: 'page:analytics-operators', hint: 'Output by operator' },
@@ -40,14 +40,14 @@ export const NAV_MENUS: NavItem[] = [
     label: 'Analytics', icon: 'insights',
     children: [
       // one Reports page holds every report, the OEE ones included
-      { label: 'Reports', path: '/reports', icon: 'summarize', permission: ['page:reports', 'page:oee-reports'], hint: 'Download production and OEE reports' },
+      { label: 'Reports', path: '/reports', icon: 'summarize', permission: ['page:reports:view', 'page:oee-reports:view', 'page:quality-report:view'], hint: 'Production, quality and OEE reports' },
       { label: 'Charts', path: '/charts', icon: 'bar_chart', permission: 'page:charts', hint: 'Parts and run time by hour' },
       { label: 'Alarms', path: '/alarms', icon: 'warning_amber', permission: 'page:alarms', hint: 'Active alarms to resolve' },
       { label: 'Maintenance', path: '/maintenance', icon: 'handyman', permission: 'page:maintenance', hint: 'Tickets, schedules and logs' },
       { label: 'Maintenance Report', path: '/maintenance-report', icon: 'assignment', permission: 'page:maintenance-report', hint: 'Repairs, tickets and repair time' }
     ]
   },
-  { label: 'Quality', path: '/quality', icon: 'verified', permission: 'page:quality', hint: 'Enter rejected and rework parts' },
+  { label: 'Quality', path: '/quality', icon: 'verified', permission: 'page:quality:view', hint: 'Enter rejected and rework parts' },
   { label: 'Downtime', path: '/downtime', icon: 'pause_circle', permission: 'page:downtime', hint: 'Record why a machine stopped' },
   { label: 'Program Transfer', path: '/programs', icon: 'swap_horiz', permission: 'page:programs', hint: 'Upload and transfer machine programs' },
   {
@@ -64,7 +64,7 @@ export const NAV_MENUS: NavItem[] = [
       /* Two pages since 8 Dec 2026 (they were one, "Tariff & Rates"): S&T gives a company
          either without the other — not every customer has Energy, and every one prices downtime. */
       { label: 'Energy Tariff', path: '/energy-tariff', icon: 'bolt', permission: 'page:analytics-energy:settings' },
-      { label: 'Machine Hour Rates', path: '/hour-rates', icon: 'currency_rupee', permission: 'page:hour-rates' }
+      { label: 'Machine Hour Rates', path: '/hour-rates', icon: 'currency_rupee', permission: 'page:hour-rates:view' }
     ]
   },
   /* S&T's whole menu (it opens on Companies). A company admin reaches Users

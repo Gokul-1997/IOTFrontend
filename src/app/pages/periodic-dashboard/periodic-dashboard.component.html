@@ -27,7 +27,7 @@
   </div>
   <!-- a new schedule, in the dialog every page uses; the plan's list is on Maintenance Details.
        Outside the filters, so a phone shows it without opening them. -->
-  <button *ngIf="canViewSchedule && views.tab !== 'breakdown'" type="button" class="mexa-submit" (click)="openSchedule()" aria-haspopup="dialog">
+  <button *ngIf="canEditSchedule && views.tab !== 'breakdown'" type="button" class="mexa-submit" (click)="openSchedule()" aria-haspopup="dialog">
     <span class="ui-tab-icon material-icons" aria-hidden="true">sticky_note_2</span>
     Create Ticket
   </button>
@@ -72,7 +72,7 @@
        empty result, so it is said in words with the fix attached. -->
   <p *ngIf="isUnconfigured" class="mexa-note mexa-note-warn" role="status">
     <strong>No maintenance plan yet</strong> — tickets come from the schedules in the plan.
-    <button type="button" class="mexa-note-action" (click)="openSchedule()" aria-haspopup="dialog">Add a schedule</button>
+    <button *ngIf="canEditSchedule" type="button" class="mexa-note-action" (click)="openSchedule()" aria-haspopup="dialog">Add a schedule</button>
   </p>
 
   <!-- ══════════ KPI TILES ══════════
@@ -442,7 +442,7 @@
             <span class="material-icons" aria-hidden="true">picture_as_pdf</span>{{ exporting === 'pdf' ? 'Preparing…' : 'PDF' }}
           </button>
         </span>
-        <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="runEngine()" [disabled]="running">
+        <button *ngIf="canEditSchedule" type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="runEngine()" [disabled]="running">
           <span class="material-icons" aria-hidden="true">playlist_add_check</span>{{ running ? 'Generating…' : 'Generate due tickets' }}
         </button>
         <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="reset()"><span class="material-icons" aria-hidden="true">restart_alt</span>Reset filters</button>

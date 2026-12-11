@@ -12,7 +12,7 @@
 
     
 
-    <a routerLink="/reports" class="mexa-submit"
+    <a *ngIf="auth.hasAction('quality-report', 'view')" routerLink="/reports" class="mexa-submit"
        [queryParams]="{ tab: 'quality', from: selectedDate, to: selectedDate, machine_id: selectedMachine, shift_id: selectedShift }">
       <span class="material-icons" aria-hidden="true">summarize</span> Quality Report
     </a>
@@ -247,9 +247,14 @@
       </div>
     </div>
 
+    <div *ngIf="auth.hasAction('quality', 'edit') && !auth.hasWidget('quality', 'production-cards')" class="ui-btn-row my-3">
+      <button type="button" class="ui-btn ui-btn-ghost" (click)="openQualityEdit('REJECT')" [disabled]="!dashboardData">Edit rejected quantity</button>
+      <button type="button" class="ui-btn ui-btn-ghost" (click)="openQualityEdit('REWORK')" [disabled]="!dashboardData">Edit rework quantity</button>
+    </div>
+
     <section *ngIf="dashboardData && auth.hasWidget('quality', 'production-cards')" class="bg-common" aria-labelledby="qualityReasonsTitle">
       <h2 id="qualityReasonsTitle" class="mexa-card-title mexa-card-title-left mb-2">Rejection / Rework Reasons</h2>
-      <p class="ui-hint">Each reason with its own quantity<ng-container *ngIf="showComponents"> and the component it was for</ng-container>, for the selected machine, shift and day. Use Edit on the Rejected or Rework card to add or change them.</p>
+      <p class="ui-hint">Each reason with its own quantity<ng-container *ngIf="showComponents"> and the component it was for</ng-container>, for the selected machine, shift and day.<ng-container *ngIf="auth.hasAction('quality', 'edit')"> Use Edit on the Rejected or Rework card to add or change them.</ng-container></p>
       <div class="mexa-tablewrap" tabindex="0" role="region" aria-label="Reasons — scroll sideways to see every column">
         <table class="mexa-table" style="min-width:0" data-testid="quality-reasons">
           <caption class="sr-only">Rejected and rework parts by reason<ng-container *ngIf="showComponents"> and component</ng-container></caption>

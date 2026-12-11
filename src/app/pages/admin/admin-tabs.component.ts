@@ -8,8 +8,7 @@ import { Subject, takeUntil } from 'rxjs';
 
 /**
  * The Admin section's tabs, shared by its four pages (it was copied into
- * each). S&T sees Companies, Plans and Company Admins; a company admin sees
- * Users and Roles & Permissions.
+ * each). S&T selects a company in Roles & Permissions.
  */
 @Component({
   selector: 'app-admin-tabs',
@@ -48,8 +47,7 @@ import { Subject, takeUntil } from 'rxjs';
     {{ auth.isSntSuper() ? 'Company Admins' : 'Users' }}
   </a>
 
-  <a *ngIf="!auth.isSntSuper()"
-     class="ui-tab"
+  <a class="ui-tab"
      routerLink="/admin/roles"
      routerLinkActive="is-active"
      #roles="routerLinkActive"

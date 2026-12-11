@@ -38,16 +38,24 @@ export class AdminService {
   }
 
   // ========== ROLES ==========
-  getRoles(): Observable<any> {
-    return this.http.get(`${this.baseUrl}/roles`);
+  private roleScope(companyId?: number) {
+    return companyId === undefined ? {} : { params: { company_id: companyId } };
+  }
+
+  getRoles(companyId?: number): Observable<any> {
+    return this.http.get(`${this.baseUrl}/roles`, this.roleScope(companyId));
+  }
+
+  getRoleMembers(companyId: number): Observable<any> {
+    return this.http.get(`${this.baseUrl}/roles/members`, this.roleScope(companyId));
   }
 
   getRoleById(id: string | number): Observable<any> {
     return this.http.get(`${this.baseUrl}/roles/${id}`);
   }
 
-  createRole(data: any): Observable<any> {
-    return this.http.post(`${this.baseUrl}/roles`, data);
+  createRole(data: any, companyId?: number): Observable<any> {
+    return this.http.post(`${this.baseUrl}/roles`, data, this.roleScope(companyId));
   }
 
   updateRole(id: string | number, data: any): Observable<any> {
@@ -55,16 +63,16 @@ export class AdminService {
   }
 
   /** Copy a default role (or one of the company's own) into a new company role. */
-  copyRole(id: string | number, data: { role_name: string }): Observable<any> {
-    return this.http.post(`${this.baseUrl}/roles/${id}/copy`, data);
+  copyRole(id: string | number, data: { role_name: string }, companyId?: number): Observable<any> {
+    return this.http.post(`${this.baseUrl}/roles/${id}/copy`, data, this.roleScope(companyId));
   }
 
-  deleteRole(id: string | number): Observable<any> {
-    return this.http.delete(`${this.baseUrl}/roles/${id}`);
+  deleteRole(id: string | number, companyId?: number): Observable<any> {
+    return this.http.delete(`${this.baseUrl}/roles/${id}`, this.roleScope(companyId));
   }
 
-  assignRolesToUser(userId: string | number, roleIds: number[]): Observable<any> {
-    return this.http.post(`${this.baseUrl}/roles/assign/${userId}`, { role_ids: roleIds });
+  assignRolesToUser(userId: string | number, roleIds: number[], companyId?: number): Observable<any> {
+    return this.http.post(`${this.baseUrl}/roles/assign/${userId}`, { role_ids: roleIds }, this.roleScope(companyId));
   }
 
   // ========== PERMISSIONS ==========
@@ -72,13 +80,13 @@ export class AdminService {
     return this.http.get(`${this.baseUrl}/roles/permissions/list`);
   }
 
-  assignPermissionsToRole(roleId: string | number, permissionIds: number[]): Observable<any> {
-    return this.http.put(`${this.baseUrl}/roles/${roleId}/permissions`, { permission_ids: permissionIds });
+  assignPermissionsToRole(roleId: string | number, permissionIds: number[], companyId?: number): Observable<any> {
+    return this.http.put(`${this.baseUrl}/roles/${roleId}/permissions`, { permission_ids: permissionIds }, this.roleScope(companyId));
   }
 
   // ========== PAGE PERMISSIONS ==========
-  getPagePermissions(): Observable<any> {
-    return this.http.get(`${this.baseUrl}/roles/pages/list`);
+  getPagePermissions(companyId?: number): Observable<any> {
+    return this.http.get(`${this.baseUrl}/roles/pages/list`, this.roleScope(companyId));
   }
 
 }

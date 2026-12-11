@@ -105,10 +105,10 @@ describe('companyRolesGuard', () => {
     expect(runRoles()).toBe(true);
   });
 
-  test('sends SNT_SUPER to /admin/companies — there is nothing for S&T to do here', () => {
+  test('allows SNT_SUPER to choose a company and manage its roles', () => {
     seedUser(['SNT_SUPER']);
-    expect(runRoles()).toBe(false);
-    expect(routerSpy.navigate).toHaveBeenCalledWith(['/admin/companies']);
+    expect(runRoles()).toBe(true);
+    expect(routerSpy.navigate).not.toHaveBeenCalled();
   });
 
   test('blocks an ordinary role → /dashboard', () => {

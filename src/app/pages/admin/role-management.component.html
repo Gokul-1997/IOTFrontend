@@ -2,12 +2,12 @@
   <div class="mexa-titlebar">
     <div>
         <h1 class="mexa-title">Roles & Permissions</h1>
-        <p class="mexa-subtitle">
+        <p *ngIf="!isSuperAdmin" class="mexa-subtitle">
           Your company started with five default roles. Change them to fit how you work, copy one, or create a new role.
         </p>
     </div>
     <span class="mexa-titlebar-spacer"></span>
-    <button type="button" (click)="openCreateModal()"
+    <button *ngIf="!isSuperAdmin || companyId" type="button" (click)="openCreateModal()" [disabled]="loading || !!scopeError || savingAssignments"
         class="ui-btn ui-btn-primary">
         + Create Role
       </button>
@@ -15,10 +15,23 @@
 
   <app-admin-tabs></app-admin-tabs>
 
-  <div class="mexa-card">
+  <section *ngIf="isSuperAdmin" class="mexa-card mb-3">
+    <label class="ui-label" for="roleCompany">Company</label>
+    <select id="roleCompany" class="ui-input" [ngModel]="companyId" (ngModelChange)="selectCompany($event)"
+            [disabled]="loading || showPagesModal || showCopyModal || showCreateModal || savingAssignments">
+      <option [ngValue]="undefined">Select a company</option>
+      <option *ngFor="let company of companies" [ngValue]="company.id">{{ company.company_name }}</option>
+    </select>
+    <p *ngIf="scopeError" class="ui-alert ui-alert-error mt-2" role="alert">
+      {{ scopeError }}
+      <button type="button" class="ui-btn ui-btn-ghost" (click)="companyId ? selectCompany(companyId) : loadCompanies()">Retry</button>
+    </p>
+  </section>
+
+  <div *ngIf="!isSuperAdmin || (companyId && !scopeError)" class="mexa-card">
 
     <!-- Info Banner -->
-    <div class="ui-alert ui-alert-info admin-info">
+    <div *ngIf="!isSuperAdmin" class="ui-alert ui-alert-info admin-info">
       <div class="flex items-start gap-2">
         <svg class="w-4 h-4 text-blue-500 mt-0.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
@@ -116,6 +129,27 @@
       </table>
     </div>
   </div>
+
+  <section *ngIf="isSuperAdmin && companyId && !scopeError && !loading" class="mexa-card mt-3">
+    <h2 class="mexa-card-title mexa-card-title-left">User roles</h2>
+    <p *ngIf="!members.length" class="ui-hint">This company has no users available for role assignment.</p>
+    <ng-container *ngIf="members.length">
+      <label class="ui-label" for="roleMember">User</label>
+      <select id="roleMember" class="ui-input" [ngModel]="memberId" (ngModelChange)="selectMember($event)" [disabled]="savingAssignments">
+        <option [ngValue]="null">Select a user</option>
+        <option *ngFor="let member of members" [ngValue]="member.id">{{ member.username }} ({{ member.email }})</option>
+      </select>
+      <fieldset *ngIf="memberId" class="mt-3" [disabled]="savingAssignments">
+        <legend class="ui-label">Assigned roles</legend>
+        <p class="ui-hint">Saving replaces this user's role assignments. To give report-only access, assign a role with only the Quality Report permissions.</p>
+        <label *ngFor="let role of assignableRoles" class="flex items-center gap-2 py-1">
+          <input type="checkbox" [checked]="memberRoles.has(role.id)" (change)="toggleMemberRole(role.id, $any($event.target).checked)">
+          {{ role.role_name }}
+        </label>
+        <button type="button" class="ui-btn ui-btn-primary mt-2" (click)="saveAssignments()" [disabled]="!assignmentsChanged || savingAssignments">Save user roles</button>
+      </fieldset>
+    </ng-container>
+  </section>
 </div>
 
 <!-- ──────────────── CREATE ROLE MODAL ──────────────── -->

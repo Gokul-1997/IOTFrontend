@@ -480,12 +480,15 @@ describe('AuthService.getFirstAccessibleRoute', () => {
    them (company S AND T). */
 describe('AuthService.getFirstAccessibleRoute — every default role lands on a page it has', () => {
   const company = ['page:programs:view', 'page:programs:upload', 'page:quality:view', 'page:quality:edit',
-    'page:analytics-oee:view', 'page:analytics-operators:view', 'page:operators:view', 'page:maintenance:view'];
+    'page:analytics-oee:view', 'page:analytics-operators:view', 'page:operators:view', 'page:maintenance:view',
+    'page:quality-report:view', 'page:hour-rates:view'];
 
   test.each([
     ['SETTER — Program Transfer only', ['page:programs:view', 'page:programs:upload', 'machine.view'], '/programs'],
     ['QUALITY — OEE dashboard and Quality', ['page:analytics-oee:view', 'page:quality:view', 'line.view'], '/oee-dashboard'],
     ['a role with Quality alone', ['page:quality:view'], '/quality'],
+    ['a role with Quality Report alone', ['page:quality-report:view'], '/reports'],
+    ['a role with Machine Hour Rates alone', ['page:hour-rates:view'], '/hour-rates'],
     ['HR — Operator Performance and Operators', ['page:analytics-operators:view', 'page:operators:view', 'operator.view'], '/operator-performance'],
     ['a role with Maintenance tickets alone', ['page:maintenance:view'], '/maintenance'],
   ])('%s', (_label, permissions, landing) => {

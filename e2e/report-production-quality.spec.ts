@@ -35,8 +35,9 @@ test('Production shows stored job fields and the shift defect quantities', async
   await expect(page.getByRole('row', { name: /CNC-02.*Valve body.*OP20/ })).toContainText(operator.name);
 });
 
-test('Quality page opens its report for a Quality-only role with machine and shift filters', async ({ page }) => {
-  await seedAuth(page, { user_type: 'company_user', roles: ['SUPERVISOR'], permissions: ['page:quality:view'] });
+test('Quality entry page opens its report with machine and shift filters when both views are granted', async ({ page }) => {
+  await seedAuth(page, { user_type: 'company_user', roles: ['SUPERVISOR'],
+    permissions: ['page:quality:view', 'page:quality-report:view'] });
   const requests = await mock(page);
   await page.route('**/api/master/machines*', route => route.fulfill({ json: { success: true, data: [machine] } }));
   await page.route('**/api/master/shifts*', route => route.fulfill({ json: { success: true, data: [shift] } }));
@@ -59,7 +60,28 @@ test('Quality page opens its report for a Quality-only role with machine and shi
     .toEqual([sent.get('from'), sent.get('to'), sent.get('machine_id'), sent.get('shift_id')]);
 });
 
-test('Quality PDF uses the selected machine, shift, and exported report fields', async ({ authedPage: page }) => {
+test('a report-only user lands on Quality Report and cannot open the entry page', async ({ page }) => {
+  const view = 'page:quality-report:view';
+  await seedAuth(page, { user_type: 'company_user', roles: ['REPORT VIEWER'], permissions: [view], company_permissions: [view] });
+  const requests = await mock(page);
+  await page.setViewportSize({ width: 1500, height: 950 });
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/reports$/);
+  const tabs = page.getByRole('tablist', { name: 'Report type' }).getByRole('tab');
+  await expect(tabs).toHaveCount(1);
+  await expect(tabs.first()).toContainText('Quality');
+  await expect(page.getByRole('cell', { name: 'Fixture Operator', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Export PDF/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Analytics', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Reports', exact: true })).toBeVisible();
+  expect(requests.some(url => url.pathname.endsWith('/production-data'))).toBe(false);
+  await page.goto('/quality');
+  await expect(page).toHaveURL(/\/no-access$/);
+});
+
+test('independent Quality PDF export uses the selected machine, shift, and report fields', async ({ page }) => {
+  const grants = ['page:quality-report:view', 'page:quality-report:export'];
+  await seedAuth(page, { user_type: 'company_user', roles: ['REPORT EXPORTER'], permissions: grants, company_permissions: grants });
   const requests = await mock(page);
   await page.goto('/reports?tab=quality&machine_id=2&shift_id=10');
   await expect(page.getByRole('cell', { name: 'Deburr', exact: true })).toBeVisible();

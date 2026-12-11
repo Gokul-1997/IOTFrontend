@@ -4,15 +4,6 @@ import { test, expect } from './fixtures/auth';
  * The full SNT_SUPER flow, top to bottom: Companies → Usage & Plan History →
  * Assign Plan → Manage Access → Plans → Users → Roles & Permissions.
  *
- * Written after two real bugs surfaced from reading the code alone:
- *   - the "Company" field required to create a user was backed by a
- *     dropdown that was never populated (loadCompanies() existed, was
- *     never called) — an SNT_SUPER could not create a user for any company
- *   - the Roles & Permissions screen was hidden from SNT_SUPER entirely,
- *     although every backend route already supported them. (Since reversed
- *     on purpose: each company now owns and manages its roles, and the page
- *     had nothing left for S&T — see the test below.)
- * Both are asserted against directly below, not just implied by a fix.
  */
 
 const ok = (data: any) => ({ status: 'success', data });
@@ -477,21 +468,46 @@ test('Company Admins: a disabled company\'s admin reads "Company disabled"', asy
   await expect(row.getByText('Active', { exact: true })).toHaveCount(0);
 });
 
-/* Each company owns its roles and its admin manages them; S&T creates the
-   company and its admin and sets Manage Access. The Roles page had nothing
-   left for S&T, so it is not offered — and the URL sends S&T home. */
-test('Roles & Permissions is not on the S&T side — no tab, and the URL goes to Companies', async ({ sntSuperPage: page }) => {
+test('S&T scopes a report-only role and its user assignment to the selected company', async ({ sntSuperPage: page }) => {
   await mockAdminApi(page);
+  const puts: { company: string | null; payload: unknown }[] = [];
+  const view = { id: 21, permission_key: 'page:quality-report:view', action: 'view', actionLabel: 'View Quality Report' };
+  const role = { id: 42, role_name: 'QUALITY REPORT ONLY', company_id: 4, is_system: false, permissions: [] };
+  await page.route('**/api/roles?company_id=*', route => {
+    const company = new URL(route.request().url()).searchParams.get('company_id');
+    return route.fulfill({ json: company === '4' ? [role] : [] });
+  });
+  await page.route('**/api/roles/pages/list?company_id=4', route => route.fulfill({ json: [
+    { module: 'quality-report', label: 'Quality Report', group: 'Analytics', permissions: [view] }
+  ] }));
+  await page.route('**/api/roles/members?company_id=4', route => route.fulfill({ json: [
+    { id: 81, username: 'Quality User', email: 'quality@example.test', role_ids: [] }
+  ] }));
+  for (const path of ['42/permissions', 'assign/81']) {
+    await page.route(`**/api/roles/${path}?company_id=4`, route => {
+      puts.push({ company: new URL(route.request().url()).searchParams.get('company_id'), payload: route.request().postDataJSON() });
+      return route.fulfill({ json: { success: true } });
+    });
+  }
+
   await page.setViewportSize({ width: 1500, height: 1100 });
   await page.goto('/admin/companies');
-  await expect(page.getByRole('link', { name: 'Companies' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Roles & Permissions' })).toHaveCount(0);
-
-  await page.goto('/admin/roles');
-  await expect(page).toHaveURL(/\/admin\/companies$/);
+  await page.getByRole('link', { name: 'Roles & Permissions' }).click();
+  await expect(page.getByRole('button', { name: 'Edit Permissions' })).toHaveCount(0);
+  await page.getByLabel('Company', { exact: true }).selectOption({ label: 'S AND T' });
+  await page.getByRole('button', { name: 'Edit Permissions' }).click();
+  await page.getByRole('checkbox', { name: 'View Quality Report' }).check();
+  await page.getByRole('button', { name: 'Save Permissions' }).click();
+  await page.getByLabel('User', { exact: true }).selectOption({ label: 'Quality User (quality@example.test)' });
+  await page.getByRole('checkbox', { name: 'QUALITY REPORT ONLY', exact: true }).check();
+  await page.getByRole('button', { name: 'Save user roles' }).click();
+  await expect.poll(() => puts).toEqual([
+    { company: '4', payload: { permission_ids: [21] } },
+    { company: '4', payload: { role_ids: [42] } }
+  ]);
 });
 
-test('S&T\'s three admin tabs are present and consistent across every S&T admin page', async ({ sntSuperPage: page }) => {
+test('S&T\'s admin tabs are present and consistent across every S&T admin page', async ({ sntSuperPage: page }) => {
   await mockAdminApi(page);
   await page.setViewportSize({ width: 1500, height: 1100 });
 
@@ -502,7 +518,7 @@ test('S&T\'s three admin tabs are present and consistent across every S&T admin 
     // S&T's side of users is each company's admin, and the tab says so
     await expect(page.getByRole('link', { name: 'Company Admins' })).toHaveCount(1);
     await expect(page.getByRole('link', { name: 'Users', exact: true })).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'Roles & Permissions' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Roles & Permissions' })).toBeVisible();
   }
 });
 
@@ -561,6 +577,26 @@ const openAccess = async (page: any) => {
   await page.goto('/admin/companies');
   await page.getByRole('row', { name: /S AND T/ }).getByRole('button', { name: 'Access' }).click();
 };
+
+test('Manage Access grants Quality Report view independently of report export and entry', async ({ sntSuperPage: page }) => {
+  const state = await mockAccessApi(page);
+  await page.route('**/api/plans/permissions', route => route.fulfill({ json: [...catalogue, {
+    module: 'quality-report', label: 'Quality Report', group: 'Analytics',
+    permissions: [
+      { id: 21, permission_key: 'page:quality-report:view', action: 'view', actionLabel: 'View Quality Report' },
+      { id: 22, permission_key: 'page:quality-report:export', action: 'export', actionLabel: 'Export Quality Report (CSV, Excel, PDF)' }
+    ]
+  }, {
+    module: 'quality', label: 'Quality', group: 'Main',
+    permissions: [{ id: 23, permission_key: 'page:quality:edit', action: 'edit', actionLabel: 'Edit quality entries' }]
+  }] }));
+  await openAccess(page);
+  await page.getByRole('checkbox', { name: 'View Quality Report', exact: true }).check();
+  await expect(page.getByRole('checkbox', { name: /Export Quality Report/ })).not.toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Edit quality entries', exact: true })).not.toBeChecked();
+  await page.getByRole('button', { name: 'Save Access' }).click();
+  await expect.poll(() => state.puts[0]?.permission_ids).toEqual([1, 2, 3, 21]);
+});
 
 test('Manage Access: opens with the company\'s current grants ticked, Save waits for a change', async ({ sntSuperPage: page }, testInfo) => {
   await mockAccessApi(page);
@@ -660,10 +696,10 @@ test('Manage Access: if the current grants cannot be loaded, nothing is editable
  */
 const analytics = [
   ['factory', 'Factory Overall', ['view']],
-  ['maintenance', 'Maintenance Dashboard', ['view']],
-  ['preventive', 'Breakdown', ['view']],
+  ['maintenance', 'Machine Health', ['view']],
+  ['preventive', 'Schedule · Breakdown', ['view']],
   ['periodic', 'Schedule', ['view', 'export']],
-  ['alarms', 'Alarm Report', ['view', 'export']],
+  ['alarms', 'Alarms Dashboard', ['view', 'export']],
   ['downtime', 'Downtime Analysis', ['view', 'export']],
   ['operators', 'Operator Performance', ['view', 'export']],
   ['oee', 'OEE Dashboard', ['view', 'export']],
