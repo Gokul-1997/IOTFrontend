@@ -2,7 +2,6 @@ import { StoredImageDirective } from '../../shared/stored-image.directive';
 import { Component, ViewChild, OnInit, OnDestroy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { NgApexchartsModule, ChartComponent } from "ng-apexcharts";
 import { QualityService } from './quality.service';
 import { AuthService } from '../../core/services/auth.service';
@@ -42,7 +41,7 @@ type LineField = 'qty' | 'reason' | 'comp';
 @Component({
   selector: 'app-quality',
   standalone: true,
-  imports: [StoredImageDirective, MetricHelpComponent, StateComponent, ReportDateDirective, AutoApplyDirective, CommonModule, FormsModule, RouterLink, NgApexchartsModule, SearchSelectDirective],
+  imports: [StoredImageDirective, MetricHelpComponent, StateComponent, ReportDateDirective, AutoApplyDirective, CommonModule, FormsModule, NgApexchartsModule, SearchSelectDirective],
   templateUrl: './quality.html',
   styleUrl: './quality.scss'
 })

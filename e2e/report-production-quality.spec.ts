@@ -35,18 +35,22 @@ test('Production shows stored job fields and the shift defect quantities', async
   await expect(page.getByRole('row', { name: /CNC-02.*Valve body.*OP20/ })).toContainText(operator.name);
 });
 
-test('Quality entry page opens its report with machine and shift filters when both views are granted', async ({ page }) => {
+test('the Quality entry page has no Quality Report button; the report opens from Reports in the menu', async ({ page }) => {
   await seedAuth(page, { user_type: 'company_user', roles: ['SUPERVISOR'],
     permissions: ['page:quality:view', 'page:quality-report:view'] });
-  const requests = await mock(page);
+  await mock(page);
   await page.route('**/api/master/machines*', route => route.fulfill({ json: { success: true, data: [machine] } }));
   await page.route('**/api/master/shifts*', route => route.fulfill({ json: { success: true, data: [shift] } }));
+  await page.setViewportSize({ width: 1500, height: 950 });
   await page.goto('/quality');
-  const report = page.getByRole('link', { name: 'Quality Report', exact: true });
-  await expect(report).toHaveAttribute('href', /machine_id=2&shift_id=10/);
-  const sent = new URL(await report.getAttribute('href') ?? '', 'https://fixture.invalid').searchParams;
-  expect(sent.get('from')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-  await report.click();
+  // The button stood in the title bar beside this heading, drawn with it; the user
+  // had it taken off (11 Dec 2026). The report stays one menu step away.
+  await expect(page.getByRole('heading', { name: 'Quality', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Quality Report/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Quality Report/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Analytics', exact: true }).click();
+  await page.getByRole('link', { name: 'Reports', exact: true }).click();
+  await expect(page).toHaveURL(/\/reports$/);
   const tabs = page.getByRole('tablist', { name: 'Report type' }).getByRole('tab');
   await expect(tabs).toHaveCount(1);
   await expect(tabs.first()).toContainText('Quality');
@@ -55,9 +59,6 @@ test('Quality entry page opens its report with machine and shift filters when bo
     await expect(row).toContainText(value);
   }
   await expect(page.getByRole('button', { name: /Export PDF/ })).toHaveCount(0);
-  const query = requests.find(url => url.pathname.endsWith('/quality-data'))!.searchParams;
-  expect([query.get('date_from'), query.get('date_to'), query.get('machine_id'), query.get('shift_id')])
-    .toEqual([sent.get('from'), sent.get('to'), sent.get('machine_id'), sent.get('shift_id')]);
 });
 
 test('a report-only user lands on Quality Report and cannot open the entry page', async ({ page }) => {
