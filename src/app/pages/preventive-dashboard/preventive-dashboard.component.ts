@@ -69,10 +69,19 @@ export class PreventiveDashboardComponent implements OnInit, OnDestroy, OnChange
     { key: 'active', value: r => (r.is_active ? 'Active' : 'Off'), filter: 'list' }
   ]);
   showRules = false;
+  get canViewRules(): boolean { return this.auth.hasAction('analytics-preventive', 'rules'); }
+  get canEditRules(): boolean { return this.canViewRules && this.auth.hasAction('analytics-preventive', 'edit'); }
+  get canDeleteRules(): boolean { return this.canViewRules && this.auth.hasAction('analytics-preventive', 'delete'); }
+  get canManageCompanyRules(): boolean { return this.auth.isCompanyAdmin() || !this.auth.getUser().plant_id; }
+  get canRunRules(): boolean {
+    return this.auth.hasAction('analytics-preventive', 'generate') && this.canManageCompanyRules;
+  }
   /** The rules were asked for (they are company-wide: once is enough until one changes). */
   private rulesAsked = false;
   private rulesSub = Subscription.EMPTY;
   savingRule = false;
+  runningRules = false;
+  editingRule = false;
   ruleForm: any = this.blankRule();
 
   private destroy$ = new Subject<void>();
@@ -195,13 +204,14 @@ export class PreventiveDashboardComponent implements OnInit, OnDestroy, OnChange
 
   /** The Alarm rules button: the rules are asked for when they are first shown, never on landing. */
   toggleRules(): void {
+    if (!this.canViewRules) return;
     this.showRules = !this.showRules;
     this.ensureRules();
     this.cdr.markForCheck();
   }
 
   private ensureRules(): void {
-    if (!this.showRules || this.rulesAsked) return;
+    if (!this.canViewRules || !this.showRules || this.rulesAsked) return;
     this.rulesAsked = true;
     this.rulesSub.unsubscribe();
     this.rulesSub = this.svc.getThresholds()
@@ -223,6 +233,11 @@ export class PreventiveDashboardComponent implements OnInit, OnDestroy, OnChange
   }
 
   saveRule(): void {
+    if (!this.canEditRules || this.savingRule) return;
+    if (!this.canManageCompanyRules && !this.ruleForm.machine_id) {
+      this.toast.error('Choose a machine for this rule');
+      return;
+    }
     if (!this.ruleForm.alarm_type?.trim()) {
       this.toast.error('Alarm name is required');
       return;
@@ -234,7 +249,7 @@ export class PreventiveDashboardComponent implements OnInit, OnDestroy, OnChange
       .subscribe({
         next: () => {
           this.savingRule = false;
-          this.ruleForm = this.blankRule();
+          this.resetRule();
           this.toast.success('Rule saved');
           this.reloadRules();
           this.reloadAll();
@@ -248,19 +263,51 @@ export class PreventiveDashboardComponent implements OnInit, OnDestroy, OnChange
   }
 
   async deleteRule(r: any): Promise<void> {
+    if (!this.canDeleteRules || (!this.canManageCompanyRules && !r.machine_id)) return;
     const yes = await this.confirm.ask({
       title: `Delete the rule for "${r.alarm_type}"?`,
       message: 'Tickets it already raised are kept.',
       confirmText: 'Delete rule',
       icon: 'delete_forever'
     });
-    if (!yes) return;
+    if (!yes || !this.canDeleteRules) return;
     this.svc.deleteThreshold(r.id)
       .pipe(takeUntil(this.destroy$))
       .subscribe({
-        next: () => { this.toast.success('Rule deleted'); this.reloadRules(); this.reloadAll(); },
+        next: () => { this.resetRule(); this.toast.success('Rule deleted'); this.reloadRules(); this.reloadAll(); },
         error: err => this.toast.error(err?.error?.message || 'Could not delete the rule')
       });
+  }
+
+  editRule(rule: any): void {
+    if (!this.canEditRules || this.savingRule || !rule.is_active || (!this.canManageCompanyRules && !rule.machine_id)) return;
+    const { machine_id, alarm_type, threshold_count, window_hours, due_hours, priority } = rule;
+    this.ruleForm = { machine_id, alarm_type, threshold_count, window_hours, due_hours, priority, is_active: true };
+    this.editingRule = true;
+  }
+
+  resetRule(): void {
+    this.ruleForm = this.blankRule();
+    this.editingRule = false;
+  }
+
+  runRules(): void {
+    if (!this.canRunRules || this.runningRules) return;
+    this.runningRules = true;
+    this.svc.runEngine().pipe(takeUntil(this.destroy$)).subscribe({
+      next: res => {
+        this.runningRules = false;
+        this.toast.success(res?.message || 'Alarm rules evaluated');
+        this.reloadRules();
+        this.reloadAll();
+        this.cdr.markForCheck();
+      },
+      error: err => {
+        this.runningRules = false;
+        this.toast.error(err?.error?.message || 'Could not run the alarm rules');
+        this.cdr.markForCheck();
+      }
+    });
   }
 
   age(h: number | null | undefined): string {

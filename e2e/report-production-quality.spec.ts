@@ -79,6 +79,20 @@ test('a report-only user lands on Quality Report and cannot open the entry page'
   await expect(page).toHaveURL(/\/no-access$/);
 });
 
+test('a Shift OEE user opens its own tab and general report export gives no download', async ({ page }) => {
+  const grants = ['page:shift-oee-report:view', 'page:reports:export'];
+  await seedAuth(page, { user_type: 'company_user', roles: ['SHIFT REPORT VIEWER'], permissions: grants, company_permissions: grants });
+  const requests = await mock(page);
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/reports$/);
+  const tabs = page.getByRole('tablist', { name: 'Report type' }).getByRole('tab');
+  await expect(tabs).toHaveCount(1);
+  await expect(tabs.first()).toContainText('Shift OEE');
+  await expect.poll(() => requests.some(url => url.pathname.endsWith('/shift-oee-data'))).toBe(true);
+  expect(requests.some(url => url.pathname.endsWith('/production-data'))).toBe(false);
+  await expect(page.getByRole('button', { name: /Export PDF/ })).toHaveCount(0);
+});
+
 test('independent Quality PDF export uses the selected machine, shift, and report fields', async ({ page }) => {
   const grants = ['page:quality-report:view', 'page:quality-report:export'];
   await seedAuth(page, { user_type: 'company_user', roles: ['REPORT EXPORTER'], permissions: grants, company_permissions: grants });

@@ -5,7 +5,7 @@
     <p class="mexa-subtitle">( Track and classify machine downtime events )</p>
   </div>
   <span class="mexa-titlebar-spacer"></span>
-  <button *ngIf="activeTab === 'reasons' && auth.hasAction('downtime', 'create')" type="button" class="ui-btn ui-btn-primary" (click)="openReasonForm()">
+  <button *ngIf="activeTab === 'reasons' && auth.hasAction('downtime', 'create-reason')" type="button" class="ui-btn ui-btn-primary" (click)="openReasonForm()">
     + Add reason code
   </button>
 </div>
@@ -159,7 +159,8 @@
           </tr>
           <tr *ngIf="!reasons.length">
             <td [attr.colspan]="reasonColumnCount" class="mexa-empty">
-              <app-state kind="empty" title="No reason codes yet" text="Add one with “Add reason code” to classify downtime."></app-state>
+              <app-state kind="empty" title="No reason codes yet"
+                [text]="auth.hasAction('downtime', 'create-reason') ? 'Add one with “Add reason code” to classify downtime.' : ''"></app-state>
             </td>
           </tr>
           <tr *ngIf="reasons.length && !shownReasons.length">

@@ -69,9 +69,22 @@ test('legacy Breakdown link works for a Breakdown-only role and fits a phone', a
   await page.goto('/preventive-maintenance?machine_id=2');
   await expect(page).toHaveURL(/\/periodic-maintenance\?view=breakdown&machine_id=2$/);
   await expect(page.getByRole('heading', { name: 'Breakdown summary' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Alarm rules', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Generate breakdown tickets' })).toHaveCount(0);
   await expect(page.getByRole('tab', { name: 'Charts', exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: /^Critical alarms:/ })).toHaveCount(0);
   expect(breakdown[0].searchParams.get('machine_id')).toBe('2');
   expect(schedule).toHaveLength(0);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+});
+
+test('Schedule editing is independent of manual ticket generation and general Maintenance', async ({ page }) => {
+  await seedAuth(page, { user_type: 'company_user', roles: ['SCHEDULE EDITOR'],
+    permissions: ['page:analytics-periodic:view', 'page:analytics-periodic:edit'] });
+  await mock(page);
+  await page.goto('/periodic-maintenance');
+  await expect(page.getByRole('button', { name: 'Create Ticket', exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: 'Maintenance Details' }).click();
+  await expect(page.getByRole('heading', { name: 'Schedule Tickets' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Generate due tickets' })).toHaveCount(0);
 });

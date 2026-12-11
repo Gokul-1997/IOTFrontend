@@ -610,6 +610,28 @@ test('Manage Access: opens with the company\'s current grants ticked, Save waits
   await page.screenshot({ path: testInfo.outputPath('mexa-admin-access.png'), fullPage: true });
 });
 
+test('Manage Access searches split Schedule actions without clearing other grants', async ({ sntSuperPage: page }) => {
+  const state = await mockAccessApi(page);
+  await page.route('**/api/plans/permissions', route => route.fulfill({ json: [...catalogue, {
+    module: 'analytics-periodic', label: 'Schedule', group: 'Analytics',
+    permissions: [
+      { id: 24, permission_key: 'page:analytics-periodic:view', action: 'view', actionLabel: 'View schedules and tickets' },
+      { id: 25, permission_key: 'page:analytics-periodic:edit', action: 'edit', actionLabel: 'Add or edit schedules' },
+      { id: 26, permission_key: 'page:analytics-periodic:generate', action: 'generate', actionLabel: 'Run schedules now' }
+    ]
+  }] }));
+  await openAccess(page);
+  const search = page.getByRole('searchbox', { name: 'Search pages and actions' });
+  await search.fill('edit schedules');
+  await page.getByRole('checkbox', { name: 'View schedules and tickets', exact: true }).check();
+  await page.getByRole('checkbox', { name: 'Add or edit schedules', exact: true }).check();
+  await expect(page.getByRole('checkbox', { name: 'Run schedules now', exact: true })).not.toBeChecked();
+  await search.fill('no such access option');
+  await expect(page.getByText('No pages or actions match your search.')).toBeVisible();
+  await page.getByRole('button', { name: 'Save Access' }).click();
+  await expect.poll(() => state.puts[0]?.permission_ids).toEqual([1, 2, 3, 24, 25]);
+});
+
 /* 23 Oct 2026, the user: "super admin decides for each company whether it gets
    the AI". It is its own module under AI, and opt-in: a company with no limits
    (every other page open) does not have it until S&T ticks it — and ticking it

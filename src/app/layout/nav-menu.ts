@@ -40,7 +40,7 @@ export const NAV_MENUS: NavItem[] = [
     label: 'Analytics', icon: 'insights',
     children: [
       // one Reports page holds every report, the OEE ones included
-      { label: 'Reports', path: '/reports', icon: 'summarize', permission: ['page:reports:view', 'page:oee-reports:view', 'page:quality-report:view'], hint: 'Production, quality and OEE reports' },
+      { label: 'Reports', path: '/reports', icon: 'summarize', permission: ['page:reports:view', 'page:oee-reports:view', 'page:quality-report:view', 'page:oee-hourly-report:view', 'page:shift-oee-report:view'], hint: 'Production, quality and OEE reports' },
       { label: 'Charts', path: '/charts', icon: 'bar_chart', permission: 'page:charts', hint: 'Parts and run time by hour' },
       { label: 'Alarms', path: '/alarms', icon: 'warning_amber', permission: 'page:alarms', hint: 'Active alarms to resolve' },
       { label: 'Maintenance', path: '/maintenance', icon: 'handyman', permission: 'page:maintenance', hint: 'Tickets, schedules and logs' },

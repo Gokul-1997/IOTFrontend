@@ -442,7 +442,7 @@
             <span class="material-icons" aria-hidden="true">picture_as_pdf</span>{{ exporting === 'pdf' ? 'Preparing…' : 'PDF' }}
           </button>
         </span>
-        <button *ngIf="canEditSchedule" type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="runEngine()" [disabled]="running">
+        <button *ngIf="canRunSchedules" type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="runEngine()" [disabled]="running">
           <span class="material-icons" aria-hidden="true">playlist_add_check</span>{{ running ? 'Generating…' : 'Generate due tickets' }}
         </button>
         <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="reset()"><span class="material-icons" aria-hidden="true">restart_alt</span>Reset filters</button>
@@ -552,6 +552,7 @@
             <th class="col-lg" scope="col" mexaCol="grace_days">Grace</th>
             <th class="col-md" scope="col" mexaCol="assigned_to_name">Assignee</th>
             <th scope="col" mexaCol="active">Active</th>
+            <th *ngIf="canEditSchedule || canStopSchedule" scope="col">Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -570,9 +571,13 @@
                 {{ s.is_active ? 'Active' : 'Off' }}
               </span>
             </td>
+            <td *ngIf="canEditSchedule || canStopSchedule">
+              <button *ngIf="canEditSchedule && s.is_active" type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="editSchedule(s)">Edit</button>
+              <button *ngIf="canStopSchedule && s.is_active" type="button" class="ui-btn ui-btn-danger-ghost ui-btn-sm" (click)="deleteSchedule(s)">Stop</button>
+            </td>
           </tr>
           <tr *ngIf="!schedules.length">
-            <td colspan="7" class="mexa-empty">
+            <td [attr.colspan]="canEditSchedule || canStopSchedule ? 8 : 7" class="mexa-empty">
 
               <div class="mexa-empty">
         

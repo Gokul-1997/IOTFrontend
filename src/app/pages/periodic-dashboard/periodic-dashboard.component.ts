@@ -169,7 +169,12 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
 
   /** Export is its own grant — a company can have this page without being able to take data off it. */
   get canExport(): boolean { return this.auth.hasAction('analytics-periodic', 'export'); }
-  get canEditSchedule(): boolean { return this.canViewSchedule && this.auth.hasAction('maintenance', 'edit'); }
+  get canEditSchedule(): boolean { return this.canViewSchedule && this.auth.hasAction('analytics-periodic', 'edit'); }
+  get canStopSchedule(): boolean { return this.canViewSchedule && this.auth.hasAction('analytics-periodic', 'delete'); }
+  get canRunSchedules(): boolean {
+    return this.canViewSchedule && this.auth.hasAction('analytics-periodic', 'generate') &&
+      (this.auth.isCompanyAdmin() || !this.auth.getUser().plant_id);
+  }
 
   /** Upcoming Maintenance: the design's Today | This Week | This Month. */
   upcomingWindow: 'today' | 'week' | 'month' = 'week';
@@ -395,6 +400,7 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
   }
 
   editSchedule(s: any): void {
+    if (!this.canEditSchedule) return;
     this.scheduleForm = {
       ...s,
       next_due_at: s.next_due_at ? String(s.next_due_at).slice(0, 10) : this.todayStr()
@@ -419,7 +425,7 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
   }
 
   saveSchedule(): void {
-    if (this.savingSchedule) return;
+    if (!this.canEditSchedule || this.savingSchedule) return;
     this.scheduleTried = true;
     this.scheduleError = '';
     const missing = this.scheduleMissing;
@@ -460,12 +466,13 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
   }
 
   async deleteSchedule(s: any): Promise<void> {
+    if (!this.canStopSchedule) return;
     const yes = await this.confirm.ask({
       title: `Stop scheduling "${s.title}"?`,
       message: 'No new tickets are raised for it. Its next ticket goes if nobody has started it; the others are kept.',
       confirmText: 'Stop scheduling'
     });
-    if (!yes) return;
+    if (!yes || !this.canStopSchedule) return;
     this.svc.deleteSchedule(s.id)
       .pipe(takeUntil(this.destroy$))
       .subscribe({
@@ -475,7 +482,7 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
   }
 
   runEngine(): void {
-    if (!this.canEditSchedule) return;
+    if (!this.canRunSchedules || this.running) return;
     this.running = true;
     this.cdr.markForCheck();
     this.svc.runEngine()

@@ -7,7 +7,7 @@
   <span class="mexa-titlebar-spacer"></span>
   <ng-container *ngIf="auth.hasAction('maintenance', 'create')">
     <button *ngIf="activeTab === 'tickets'" type="button" class="ui-btn ui-btn-primary" (click)="openTicketForm()" [disabled]="!!machinesError">+ Create ticket</button>
-    <button *ngIf="activeTab === 'schedules'" type="button" class="ui-btn ui-btn-primary" (click)="openScheduleForm()" [disabled]="!!machinesError">+ New schedule</button>
+    <button *ngIf="activeTab === 'schedules' && auth.hasAction('maintenance', 'create')" type="button" class="ui-btn ui-btn-primary" (click)="openScheduleForm()" [disabled]="!!machinesError">+ New schedule</button>
     <button *ngIf="activeTab === 'logs'" type="button" class="ui-btn ui-btn-primary" (click)="openLogForm()" [disabled]="!!machinesError">+ Log maintenance</button>
   </ng-container>
 </div>
@@ -269,7 +269,7 @@
               <td class="num">{{ s.scheduled_at | date:'d MMM y, h:mm a' }}</td>
               <td class="col-md">{{ s.assigned_to || '--' }}</td>
               <td><span class="mexa-badge" [ngClass]="statusClass(s.status)">{{ s.status | enumLabel }}</span></td>
-              <td class="actions"><button *ngIf="auth.hasAction('maintenance', 'delete')" type="button" (click)="deleteSchedule(s)"
+              <td class="actions"><button *ngIf="canDeleteSchedule(s)" type="button" (click)="deleteSchedule(s)"
                   class="ui-btn ui-btn-danger-ghost ui-btn-xs" [attr.aria-label]="'Remove schedule ' + s.title">Remove</button></td>
             </tr>
           </ng-container>
@@ -509,7 +509,7 @@
             <label class="ui-label" for="sc-who">Assigned to</label>
             <input id="sc-who" name="who" [(ngModel)]="form.assigned_to" class="ui-input" maxlength="200" placeholder="Technician's name" />
           </div>
-          <div>
+          <div *ngIf="canCreateRecurring">
             <label class="ui-label" for="sc-rec">Repeats</label>
             <select id="sc-rec" name="repeats" [(ngModel)]="form.recurrence" class="ui-input">
               <option *ngFor="let r of recurrences" [value]="r">{{ r | enumLabel }}</option>

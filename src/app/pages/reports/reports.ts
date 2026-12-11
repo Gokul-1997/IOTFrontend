@@ -35,6 +35,13 @@ import { TableState } from '../../shared/table/table-state';
 
 type Tab = ReportType | 'oee-records' | 'machine-oee';
 
+const REPORT_MODULE: Record<ReportType, string> = {
+  production: 'reports',
+  quality: 'quality-report',
+  'oee-hourly': 'oee-hourly-report',
+  'shift-oee': 'shift-oee-report'
+};
+
 /* ── Column definition ── */
 interface ColDef {
   key:      string;
@@ -145,10 +152,12 @@ export class Reports implements OnInit, OnDestroy {
   @ViewChild(MachineOeeReportComponent) machineOee?: MachineOeeReportComponent;
 
   get canExportTab(): boolean {
-    if (this.activeTab === 'quality') return this.auth.hasAction('quality-report', 'export');
-    if (this.isBuilt) return this.auth.hasWidget('reports', 'export');
+    if (this.isBuilt) return this.auth.hasAction(REPORT_MODULE[this.rt], 'export');
     if (this.activeTab === 'oee-records') return this.auth.hasWidget('oee-reports', 'export');
     return this.auth.hasAction('analytics-oee', 'export');
+  }
+  get canViewSummary(): boolean {
+    return this.activeTab === 'quality' || this.auth.hasWidget(REPORT_MODULE[this.rt], 'kpi');
   }
   get tabLabel(): string { return this.tabs.find(t => t.id === this.activeTab)?.label || 'report'; }
 
@@ -182,16 +191,13 @@ export class Reports implements OnInit, OnDestroy {
   onOeeRecordsTotal(total: number): void { this.oeeRecordsTotal = total; this.cdr.markForCheck(); }
 
   /* ── tabs ── */
-  /* Every report lives here — the OEE Reports page and the OEE Dashboard's
-     machine summary used to be separate places. Each tab shows only to a
-     role that may open it: the production reports need Reports, the OEE ones
-     need OEE Reports (and the machine summary the OEE Dashboard's data too). */
+  /* Each tab uses its report's view grant. Machine OEE uses OEE Dashboard data. */
   private readonly allTabs: { id: Tab; label: string; icon: string; allowed: () => boolean }[] = [
     { id: 'production',  label: 'Production',  icon: 'settings', allowed: () => this.auth.hasAction('reports', 'view') },
     { id: 'quality', label: 'Quality', icon: 'verified',
       allowed: () => this.auth.hasAction('quality-report', 'view') },
-    { id: 'oee-hourly',  label: 'OEE Hourly',  icon: 'bar_chart', allowed: () => this.auth.hasAction('reports', 'view') },
-    { id: 'shift-oee',   label: 'Shift OEE',   icon: 'loop', allowed: () => this.auth.hasAction('reports', 'view') },
+    { id: 'oee-hourly',  label: 'OEE Hourly',  icon: 'bar_chart', allowed: () => this.auth.hasAction(REPORT_MODULE['oee-hourly'], 'view') },
+    { id: 'shift-oee',   label: 'Shift OEE',   icon: 'loop', allowed: () => this.auth.hasAction(REPORT_MODULE['shift-oee'], 'view') },
     { id: 'oee-records', label: 'OEE Records', icon: 'note', allowed: () => this.auth.hasAction('oee-reports', 'view') },
     { id: 'machine-oee', label: 'Machine OEE', icon: 'precision_manufacturing',
       allowed: () => this.auth.hasAction('oee-reports', 'view') && this.auth.hasAction('analytics-oee', 'view') },
@@ -475,7 +481,7 @@ export class Reports implements OnInit, OnDestroy {
      range, not one day (the Excel was the first day only). A large one is
      emailed instead; the message says so. */
   private exportBuilt(format: 'csv' | 'xlsx' | 'pdf'): void {
-    if (this.exporting) return;
+    if (!this.canExportTab || this.exporting) return;
     this.exporting = format;
     this.cdr.markForCheck();
     const f = this.filters;

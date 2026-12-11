@@ -164,6 +164,7 @@ export class CompanyManagementComponent implements OnInit {
   // ── Page Access Modal ──
   showAccessModal = false;
   accessCompany: any = null;
+  accessSearch = '';
   allPermissions: any[] = [];       // all permissions grouped by module
   companyPermIds: Set<number> = new Set();  // selected permission IDs
   accessLoading = false;
@@ -435,6 +436,7 @@ export class CompanyManagementComponent implements OnInit {
   // ── Page Access Modal (Super User assigns page+action per company) ──
   openAccessModal(company: any) {
     this.accessCompany = company;
+    this.accessSearch = '';
     this.showAccessModal = true;
     this.loadAccess();
   }
@@ -507,12 +509,23 @@ export class CompanyManagementComponent implements OnInit {
   }
 
   // Permission helpers for access modal
+  get visibleAccessModules(): any[] {
+    const words = this.accessSearch.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return this.allPermissions;
+    return this.allPermissions.filter(module => {
+      const search = [module.label, module.group, module.module,
+        ...module.permissions.map((permission: any) => permission.actionLabel || permission.action)]
+        .join(' ').toLowerCase();
+      return words.every(word => search.includes(word));
+    });
+  }
+
   getAccessGroups(): string[] {
-    return [...new Set(this.allPermissions.map((m: any) => m.group))] as string[];
+    return [...new Set(this.visibleAccessModules.map(m => m.group))];
   }
 
   getModulesByGroup(group: string): any[] {
-    return this.allPermissions.filter((m: any) => m.group === group);
+    return this.visibleAccessModules.filter(m => m.group === group);
   }
 
   isPermSelected(permId: number): boolean {

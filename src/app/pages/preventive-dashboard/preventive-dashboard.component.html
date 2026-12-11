@@ -35,9 +35,12 @@
           <input id="pvSearch" type="search" class="mexa-search" placeholder="Search ticket, machine or alarm"
                  [(ngModel)]="search" name="search" (ngModelChange)="onSearchInput()">
         </span>
-        <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="toggleRules()"
+        <button *ngIf="canViewRules" type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="toggleRules()"
                 [attr.aria-expanded]="showRules">
           <span class="material-icons" aria-hidden="true">rule</span>{{ showRules ? 'Hide alarm rules' : 'Alarm rules' }}
+        </button>
+        <button *ngIf="canRunRules" type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="runRules()" [disabled]="runningRules">
+          {{ runningRules ? 'Generating…' : 'Generate breakdown tickets' }}
         </button>
         <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="reset()"><span class="material-icons" aria-hidden="true">restart_alt</span>Reset filters</button>
       </span>
@@ -127,24 +130,24 @@
   </section>
 
   <!-- ══════════ ALARM RULES ══════════ -->
-  <section class="mexa-card mexa-scroll-target" id="pvRules" *ngIf="showRules">
+  <section class="mexa-card mexa-scroll-target" id="pvRules" *ngIf="canViewRules && showRules">
     <h2 class="mexa-card-title mexa-card-title-left">Alarm Rules</h2>
     <p class="mexa-card-hint">
       A ticket is raised when an alarm repeats this many times inside the window.
-      Leave the machine blank to apply the rule to every machine.
+      <ng-container *ngIf="canEditRules && canManageCompanyRules">Leave the machine blank to apply the rule to every machine.</ng-container>
     </p>
 
-    <form *ngIf="auth.hasAction('maintenance', 'edit')" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-6 items-end my-4" (ngSubmit)="saveRule()">
+    <form *ngIf="canEditRules" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-6 items-end my-4" (ngSubmit)="saveRule()">
       <div>
         <label for="ruMachine" class="ui-label">Machine</label>
-        <select appSearchSelect id="ruMachine" class="filter-select w-full" [(ngModel)]="ruleForm.machine_id" name="ruMachine">
-          <option [ngValue]="null">All machines</option>
+        <select appSearchSelect id="ruMachine" class="filter-select w-full" [(ngModel)]="ruleForm.machine_id" name="ruMachine" [disabled]="editingRule">
+          <option [ngValue]="null">{{ canManageCompanyRules ? 'All machines' : 'Select a machine' }}</option>
           <option *ngFor="let m of machines" [ngValue]="m.id">{{ m.machine_serial_no }}</option>
         </select>
       </div>
       <div>
         <label for="ruType" class="ui-label">Alarm type</label>
-        <input id="ruType" type="text" class="ui-input" [(ngModel)]="ruleForm.alarm_type" name="ruType">
+        <input id="ruType" type="text" class="ui-input" [(ngModel)]="ruleForm.alarm_type" name="ruType" [readonly]="editingRule">
       </div>
       <div>
         <label for="ruCount" class="ui-label">Occurrences</label>
@@ -165,6 +168,7 @@
         <button type="submit" class="mexa-submit" [disabled]="savingRule">
           {{ savingRule ? 'Saving…' : 'Save rule' }}
         </button>
+        <button *ngIf="editingRule" type="button" class="ui-btn ui-btn-ghost" (click)="resetRule()" [disabled]="savingRule">Cancel edit</button>
       </div>
     </form>
 
@@ -181,6 +185,7 @@
             <th scope="col" mexaCol="priority">Priority</th>
             <th class="qty col-lg" scope="col" mexaCol="tickets_created">Tickets Raised</th>
             <th scope="col" mexaCol="active">Active</th>
+            <th *ngIf="canEditRules || canDeleteRules" scope="col">Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -198,9 +203,15 @@
                 {{ r.is_active ? 'Active' : 'Off' }}
               </span>
             </td>
+            <td *ngIf="canEditRules || canDeleteRules">
+              <button *ngIf="canEditRules && r.is_active && (r.machine_id || canManageCompanyRules)"
+                type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="editRule(r)">Edit rule</button>
+              <button *ngIf="canDeleteRules && (r.machine_id || canManageCompanyRules)"
+                type="button" class="ui-btn ui-btn-danger-ghost ui-btn-sm" (click)="deleteRule(r)">Delete rule</button>
+            </td>
           </tr>
           <tr *ngIf="!thresholds.length">
-            <td colspan="8" >
+            <td [attr.colspan]="canEditRules || canDeleteRules ? 9 : 8">
 
               <div class="mexa-empty">
               <div class="downtime-empty">

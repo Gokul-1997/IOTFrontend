@@ -69,7 +69,7 @@ export const routes: Routes = [
 
       { path: 'lines', canActivate: [permissionGuard('page:lines')], loadComponent: () => import('./pages/lines/lines.component').then(m => m.LinesComponent) },
 
-      { path: 'reports', canActivate: [anyPermissionGuard(['page:reports:view', 'page:oee-reports:view', 'page:quality-report:view'])], loadComponent: () => import('./pages/reports/reports').then(m => m.Reports) },
+      { path: 'reports', canActivate: [anyPermissionGuard(['page:reports:view', 'page:oee-reports:view', 'page:quality-report:view', 'page:oee-hourly-report:view', 'page:shift-oee-report:view'])], loadComponent: () => import('./pages/reports/reports').then(m => m.Reports) },
       // One Reports page: the old OEE Reports address opens its tab there
       { path: 'oee-reports', pathMatch: 'full', redirectTo: () => inject(Router).createUrlTree(['/reports'], { queryParams: { tab: 'oee-records' } }) },
       { path: 'charts', canActivate: [permissionGuard('page:charts')], loadComponent: () => import('./pages/charts/charts').then(m => m.Charts) },

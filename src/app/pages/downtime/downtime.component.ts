@@ -202,7 +202,7 @@ export class DowntimeComponent implements OnInit, OnDestroy {
 
   openReasonForm(reason?: any) {
     if (this.reasonSaving || this.deletingReason) return;
-    if (reason ? !this.canManageReason(reason, 'edit') : !this.auth.hasAction('downtime', 'create')) return;
+    if (reason ? !this.canManageReason(reason, 'edit') : !this.auth.hasAction('downtime', 'create-reason')) return;
     this.editingReasonId = reason ? reason.id : null;
     this.reasonForm = reason ? { code: reason.code, name: reason.name, category: reason.category } :
       { code: '', name: '', category: 'UNPLANNED' };
@@ -221,7 +221,7 @@ export class DowntimeComponent implements OnInit, OnDestroy {
   saveReason() {
     if (this.reasonSaving) return;
     const id = this.editingReasonId;
-    if (!this.auth.hasAction('downtime', id === null ? 'create' : 'edit')) return;
+    if (!this.auth.hasAction('downtime', id === null ? 'create-reason' : 'edit')) return;
     const code = String(this.reasonForm.code || '').trim();
     const name = String(this.reasonForm.name || '').trim();
     this.reasonMissing = { code: !code, name: !name };

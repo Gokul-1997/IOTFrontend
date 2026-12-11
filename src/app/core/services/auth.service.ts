@@ -385,6 +385,8 @@ export class AuthService implements OnDestroy {
     { permission: 'page:maintenance-report', path: '/maintenance-report' },
     { permission: 'page:oee-reports:view',   path: '/reports' },
     { permission: 'page:reports:view',       path: '/reports' },
+    { permission: 'page:oee-hourly-report:view', path: '/reports' },
+    { permission: 'page:shift-oee-report:view',   path: '/reports' },
     { permission: 'page:charts',             path: '/charts' },
     { permission: 'page:quality:view',       path: '/quality' },
     { permission: 'page:quality-report:view', path: '/reports' },

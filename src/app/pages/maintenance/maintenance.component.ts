@@ -132,6 +132,14 @@ export class MaintenanceComponent implements OnInit {
   readonly types = ['PREVENTIVE', 'CORRECTIVE', 'PREDICTIVE', 'INSPECTION'];
   readonly statuses = ['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'];
   readonly recurrences = ['NONE', 'WEEKLY', 'MONTHLY', 'QUARTERLY'];
+  get canCreateRecurring(): boolean {
+    return this.auth.hasAction('analytics-periodic', 'view') && this.auth.hasAction('analytics-periodic', 'edit');
+  }
+
+  canDeleteSchedule(schedule: any): boolean {
+    return this.auth.hasAction('maintenance', 'delete') && (!schedule.frequency ||
+      (this.auth.hasAction('analytics-periodic', 'view') && this.auth.hasAction('analytics-periodic', 'delete')));
+  }
   readonly issueTypes = ['BREAKDOWN', 'ALARM', 'INSPECTION', 'OTHER'];
   readonly priorities = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
   readonly ticketStatuses = ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'];
@@ -396,6 +404,7 @@ export class MaintenanceComponent implements OnInit {
   loadUpcoming() { this.upcomingError = ''; this.svc.getUpcoming(7).subscribe({ next: r => { this.upcoming = r.data || []; this.cdr.markForCheck(); }, error: () => { this.upcomingError = 'Upcoming maintenance could not be loaded.'; this.cdr.markForCheck(); } }); }
 
   openScheduleForm() {
+    if (!this.auth.hasAction('maintenance', 'create')) return;
     this.form = blankSchedule();
     this.scheduleMissing = { title: false, machine: false, when: false };
     this.scheduleError = '';
@@ -405,7 +414,7 @@ export class MaintenanceComponent implements OnInit {
   closeScheduleForm() { this.showForm = false; this.scheduleError = ''; }
 
   saveSchedule() {
-    if (this.scheduleSaving) return;
+    if (this.scheduleSaving || !this.auth.hasAction('maintenance', 'create')) return;
     const title = String(this.form.title || '').trim();
     this.scheduleMissing = { title: !title, machine: !this.form.machine_id, when: !this.form.scheduled_at };
     const first = this.scheduleMissing.title ? 'sc-title' : this.scheduleMissing.machine ? 'sc-machine' : this.scheduleMissing.when ? 'sc-when' : '';
@@ -464,13 +473,14 @@ export class MaintenanceComponent implements OnInit {
 
   /** Asked in the app's own dialog, not the browser's confirm() box. */
   async deleteSchedule(s: any) {
+    if (!this.canDeleteSchedule(s)) return;
     const yes = await this.confirm.ask({
       title: `Remove the schedule "${s.title}"?`,
       message: `${s.machine_serial_no} will no longer have this maintenance planned. Work already logged is kept.`,
       confirmText: 'Remove',
       icon: 'delete_forever'
     });
-    if (!yes) return;
+    if (!yes || !this.canDeleteSchedule(s)) return;
     this.svc.deleteSchedule(s.id).subscribe({
       next: () => { this.toast.success('Schedule removed'); this.loadSchedules(); this.loadUpcoming(); },
       error: err => this.toast.error(err?.error?.message || 'Could not remove the schedule')
