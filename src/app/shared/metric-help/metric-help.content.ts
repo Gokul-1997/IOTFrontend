@@ -116,8 +116,8 @@ export function metricHelp(topic: string, basis: HelpBasis = 'period'): MetricHe
     case 'target':
       return {
         title: 'Target',
-        what: 'The number of parts planned for the job running on the machine. It is set when the job is started on the Job page.',
-        example: 'Target 250 and 198 made: 52 parts still to make.',
+        what: 'The saved shift goal for the job. On Live, a missing goal can be estimated from the cycle time and the full shift minus scheduled breaks.',
+        example: 'An 8-hour shift with a 30-minute break leaves 450 minutes. At 10 minutes per part, the estimated target is 45 parts.',
         why: 'Comparing parts made with the target shows whether the job will finish on time.'
       };
     case 'accepted':

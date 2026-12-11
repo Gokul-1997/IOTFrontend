@@ -234,7 +234,10 @@
             Plan
           </span>
           <span class="font-bold">
-            {{ job?.target_qty || 0 }}
+            {{ job?.target_basis === null ? '—' : (job?.target_qty ?? 0) }}
+          </span>
+          <span *ngIf="job?.target_basis === 'first_cycle_after_setting' || job?.target_basis === 'standard_cycle'" class="text-xs">
+            {{ job?.target_basis === 'first_cycle_after_setting' ? 'Estimated from the first cycle after Setting' : 'Estimated from the configured cycle time' }}
           </span>
         </div>
 

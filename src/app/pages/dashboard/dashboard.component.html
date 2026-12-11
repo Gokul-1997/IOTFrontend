@@ -315,7 +315,9 @@
               <span class="material-icons text-[#272664] dark:text-[#9fb3ff]" aria-hidden="true">flag</span>
               <div class="text-left">
               <div class="text-xs">Target</div>
-              <div class="text-xl text-[var(--color-primary-500)] dark:text-white font-bold -mt-1">{{ m.target_qty || 0 }}</div>
+              <div class="text-xl text-[var(--color-primary-500)] dark:text-white font-bold -mt-1">{{ m.target_basis === null ? '—' : (m.target_qty ?? 0) }}</div>
+              <span *ngIf="m.target_basis === 'first_cycle_after_setting' || m.target_basis === 'standard_cycle'"
+                    class="text-xs" [title]="m.target_basis === 'first_cycle_after_setting' ? 'Based on the first completed cycle after Setting' : 'Based on the configured cycle time'">Estimated</span>
             </div>
             </div>
 

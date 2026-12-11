@@ -273,6 +273,7 @@ duration = 8;
     if (source.utilization   !== undefined) target.utilization   = source.utilization;
     if (source.achieved_qty  !== undefined) target.achieved_qty  = source.achieved_qty;
     if (source.target_qty    !== undefined) target.target_qty    = source.target_qty;
+    if (source.target_basis  !== undefined) target.target_basis  = source.target_basis;
     if (source.produced_qty  !== undefined) target.produced_qty  = source.produced_qty;
     if (source.operator_name !== undefined) target.operator_name = source.operator_name;
     if (source.part_name     !== undefined) target.part_name     = source.part_name;
