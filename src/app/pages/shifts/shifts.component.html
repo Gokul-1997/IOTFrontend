@@ -4,23 +4,18 @@
 <div class="page-wrapper">
 
   <!-- HEADER -->
-   <div class="bg-top-bar flex-wrap">
-<div class="toolbar-left">
-      <div class="page-title">
-        <mat-icon class="title-icon">schedule</mat-icon>
-        <div>
-          <h1>Shifts</h1>
-          
-        </div>
-        <span class="subtitle">{{ filteredRows.length }} shift{{ filteredRows.length !== 1 ? 's' : '' }} total</span>
-      </div>
-    </div>
-
-    <div class="toolbar-right">
+   <header class="workspace-heading">
+  <div class="workspace-heading-main">
+    <p class="workspace-eyebrow">Production calendar</p>
+    <h1 class="workspace-title">Shifts</h1>
+    <p class="workspace-description">Define operating hours and breaks used in availability and OEE calculations.</p>
+    <p class="workspace-meta">{{ filteredRows.length }} shift{{ filteredRows.length !== 1 ? 's' : '' }} total</p>
+  </div>
+  <div class="workspace-toolbar">
       <div class="search-box">
         <mat-icon class="search-icon">search</mat-icon>
         <input type="text" [(ngModel)]="search" (ngModelChange)="onSearchInput()"
-          placeholder="Search code / name…" class="search-input" />
+          placeholder="Search code / name…" class="search-input" aria-label="Search shifts" />
         <button *ngIf="search" mat-icon-button class="clear-btn" (click)="search=''; applyFilter()" aria-label="Clear search" title="Clear search">
           <mat-icon>close</mat-icon>
         </button>
@@ -30,10 +25,9 @@
         New Shift
       </button>
     </div>
-    
-  </div>
+</header>
 
- 
+
 
   <!-- ── TABLE CARD ──────────────────────────────────────────────────────────── -->
   <div class="table-card mat-elevation-z2 shadow-lg">
@@ -42,7 +36,7 @@
       <mat-spinner aria-label="Loading" diameter="40"></mat-spinner>
     </div>
 
-    <div class="table-wrapper">
+    <div class="table-wrapper" tabindex="0" role="region" aria-label="Shifts table">
       <table mat-table [dataSource]="pagedRows" matSort class="ent-table">
 
         <!-- # -->

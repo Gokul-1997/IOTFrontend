@@ -23,7 +23,8 @@ async function mockCommon(page: any) {
     status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, count: 0 }) }));
 }
 
-const header = (page: any) => page.locator('header');
+// Page headings also use <header>; these checks concern signed-in navigation.
+const header = (page: any) => page.locator('app-header');
 
 test('the header has no light/dark button, at any width', async ({ authedPage: page }) => {
   await mockCommon(page);
@@ -50,8 +51,9 @@ test('a company admin finds Users and Roles in Settings, not in the header bar',
   await page.setViewportSize({ width: 1500, height: 900 });
   await page.goto('/settings');
 
-  await expect(header(page).getByRole('link', { name: /^\s*admin_panel_settings\s*Admin\s*$/ })).toHaveCount(0);
-  await expect(header(page).locator('nav[aria-label="Main"] >> text=Admin')).toHaveCount(0);
+  const navigation = header(page).getByRole('navigation', { name: 'Main navigation' });
+  await expect(navigation.getByRole('link', { name: 'Admin', exact: true })).toHaveCount(0);
+  await expect(navigation.getByRole('link', { name: /Users|Roles & Permissions/ })).toHaveCount(0);
 
   const admin = page.getByRole('region', { name: 'Administration' });
   await expect(admin.getByRole('link', { name: /Users/ })).toHaveAttribute('href', '/admin/users');
@@ -77,7 +79,8 @@ test('on a phone the menu has no Admin entry for a company admin either; Setting
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.getByRole('button', { name: 'Open menu' }).click();
     const menu = page.locator('#mobile-menu');
-    await expect(menu.getByRole('link', { name: /Admin/ })).toHaveCount(0);
+    await expect(page.getByRole('dialog', { name: 'Workspace sidebar' })).toBeVisible();
+    await expect(header(page).getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Admin', exact: true })).toHaveCount(0);
     await expect(menu.getByRole('link', { name: 'Settings' })).toBeVisible();
     await menu.getByRole('link', { name: 'Settings' }).click();
     await expect(menu).toHaveCount(0);

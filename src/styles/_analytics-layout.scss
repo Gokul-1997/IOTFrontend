@@ -1,0 +1,70 @@
+/* Layout contracts used by the live meter, quality and analytics dashboards.
+   Machine telemetry, gauges and maintenance illustrations retain their local
+   component styles; shared surfaces use the product tokens in both themes. */
+.apexcharts-canvas, .apexcharts-inner { overflow: visible !important; }
+.apexcharts-canvas { margin-inline: auto; background: transparent !important; }
+.apexcharts-tooltip { z-index: 50; background: var(--card) !important; color: var(--ink) !important; border-color: var(--rule) !important; }
+.apexcharts-tooltip-title { background: var(--card-2) !important; color: var(--ink) !important; border-bottom-color: var(--rule) !important; }
+.apexcharts-tooltip-text, .apexcharts-tooltip-text-y-value, .apexcharts-tooltip-text-y-label { color: var(--ink) !important; }
+.apexcharts-canvas :is(.apexcharts-xaxis, .apexcharts-yaxis) text { fill: var(--chart-muted) !important; }
+.apexcharts-canvas :is(.apexcharts-gridline, .apexcharts-grid-borders line) { stroke: var(--chart-grid) !important; }
+.bar-cht { min-height: 260px; }
+.mexa-card-cht { padding-bottom: 0 !important; }
+.downtime-empty { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: .5rem; min-height: 180px; height: 100%; padding: 1.5rem; text-align: center; background: var(--card-2); border-radius: 8px; }
+.downtime-empty .empty-icon { width: 36px; height: 36px; color: var(--ink-3); }
+.downtime-empty .empty-title { margin: 0; color: var(--ink); font-size: .95rem; font-weight: 600; }
+.downtime-empty .empty-text { margin: 0; color: var(--ink-3); font-size: .82rem; }
+:root .mt-facts .mt-facts-inner dt, :root .mt-facts-top .mt-facts-inner dt { color: var(--ink-3) !important; }
+
+/* Meter layout. R / Y / B identify electrical phases and retain semantic colour. */
+.mp-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14.5rem), 1fr)); gap: 1rem; margin-block: 1rem; }
+.mp-card { min-width: 0; padding: 1.1rem; background: var(--card); border: 1px solid var(--rule); border-radius: var(--radius); }
+.mp-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; }
+.mp-label { margin: 0 0 .5rem; color: var(--ink-3); font-size: .82rem; font-weight: 500; }
+.mp-value { display: flex; align-items: baseline; flex-wrap: wrap; gap: .35rem; margin: 0; color: var(--ink); font-size: clamp(1.65rem, 1.8vw, 2rem); font-weight: 600; line-height: 1.2; letter-spacing: -.045em; overflow-wrap: anywhere; }
+.mp-value small { color: var(--ink-3); font-size: .78rem; font-weight: 500; letter-spacing: 0; }
+.mp-sub { margin: .45rem 0 .9rem; color: var(--ink-3); font-size: .75rem; line-height: 1.5; }
+.mp-icon { display: grid; flex: 0 0 40px; width: 40px; height: 40px; place-items: center; border-radius: 9px; color: var(--link); background: var(--accent-soft); }
+.mp-icon .material-icons { font-size: 22px; }
+.mp-phase-heading { margin: .85rem 0 .55rem; color: var(--ink-3); font-size: .65rem; font-weight: 500; letter-spacing: .08em; }
+.mp-phases { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; margin-bottom: .85rem; }
+.mp-phase { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: .3rem; padding: .55rem .5rem; border: 1px solid var(--rule); border-radius: 7px; }
+.mp-phase b { display: grid; min-width: 21px; min-height: 21px; place-items: center; border-radius: 4px; font-size: .67rem; font-weight: 600; }
+.mp-phase > span { color: var(--ink); font-size: .79rem; font-weight: 600; overflow-wrap: anywhere; }
+.mp-phase-r { --phase-colour: var(--st-alarm); }
+.mp-phase-y { --phase-colour: var(--st-idle); }
+.mp-phase-b { --phase-colour: var(--series-7); }
+.mp-phase:is(.mp-phase-r, .mp-phase-y, .mp-phase-b) { border-color: color-mix(in srgb, var(--phase-colour) 25%, var(--rule)); background: color-mix(in srgb, var(--phase-colour) 8%, var(--card)); }
+.mp-phase.mp-phase-r b { color: var(--st-alarm-ink); }
+.mp-phase.mp-phase-y b { color: var(--st-idle-ink); }
+.mp-phase.mp-phase-b b { color: var(--link); }
+.mp-rows { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: .7rem .5rem; margin: 0; padding-top: .85rem; border-top: 1px solid var(--rule); }
+.mp-rows dt { color: var(--ink-3); font-size: .75rem; line-height: 1.5; }
+.mp-rows dd { margin: 0; color: var(--ink); font-size: .75rem; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.mp-status-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .7rem 0 .2rem; }
+.mp-status { display: inline-flex; align-items: center; gap: .25rem; padding: .28rem .55rem; color: var(--st-run-ink); background: var(--st-run-soft); border-radius: 5px; font-size: .7rem; font-weight: 600; }
+.mp-status .material-icons { font-size: 15px; }
+.mp-status-caption { color: var(--ink-3); font-size: .7rem; }
+.mp-totals-section { margin-top: 1.5rem; }
+.mp-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+.mp-section { margin: 0; color: var(--ink); font-size: 1rem; font-weight: 600; }
+.mp-section-sub { margin: .3rem 0 0; color: var(--ink-3); font-size: .78rem; }
+.mp-section-icon { display: grid; width: 38px; height: 38px; place-items: center; color: var(--link); background: var(--accent-soft); border-radius: 8px; }
+.mp-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .85rem; margin: 0; }
+.mp-total { display: flex; min-width: 0; align-items: center; gap: .75rem; padding: 1rem; background: var(--card-2); border: 1px solid var(--rule); border-radius: 8px; }
+.mp-total-icon { display: grid; flex: 0 0 36px; width: 36px; height: 36px; place-items: center; color: var(--link); background: var(--card); border-radius: 7px; }
+.mp-total-icon .material-icons { font-size: 20px; }
+.mp-total-content { min-width: 0; }
+.mp-total-content dt { margin-bottom: .4rem; color: var(--ink-3); font-size: .75rem; line-height: 1.4; }
+.mp-total-content dd { display: flex; align-items: baseline; flex-wrap: wrap; gap: .3rem; margin: 0; color: var(--ink); font-size: clamp(1rem, 1.2vw, 1.3rem); font-weight: 600; overflow-wrap: anywhere; }
+.mp-total-content small { color: var(--ink-3); font-size: .7rem; font-weight: 500; }
+.mp-title { display: flex; align-items: center; gap: .55rem; color: var(--ink); font-weight: 600; }
+.mp-title .material-icons { display: grid; width: 32px; height: 32px; place-items: center; color: var(--link); background: var(--accent-soft); border-radius: 7px; font-size: 20px; }
+@media (max-width: 640px) {
+  .mp-cards { grid-template-columns: minmax(0, 1fr); gap: .8rem; }
+  .mp-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+  .mp-total { align-items: flex-start; gap: .55rem; padding: .75rem; }
+  .mp-total-icon { flex-basis: 28px; width: 28px; height: 28px; }
+  .mp-total-content dt { font-size: .7rem; }
+  .mp-total-content dd { font-size: .95rem; }
+}

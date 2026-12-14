@@ -1,15 +1,4 @@
-<div class="mexa-titlebar">
-  <div class="titlebar w-fit flex items-center gap-2 text-white">
-        <span class="material-icons" aria-hidden="true">notifications_active</span>
-    
-    <h1 class="mexa-title">Notifications</h1>
-    <p class="mexa-subtitle">( Everything sent to your account )</p>
-  </div>
-  <span class="mexa-titlebar-spacer"></span>
-  <button type="button" class="ui-btn ui-btn-ghost" (click)="markAllRead()" [disabled]="loading || !notifications.length">
-    Mark all read
-  </button>
-</div>
+<header class="workspace-heading"><div class="workspace-heading-main"><span class="workspace-eyebrow">Account / Activity inbox</span><h1>Notifications</h1><p class="workspace-description">Review the updates and alerts sent to your account.</p></div><div class="workspace-toolbar"><button type="button" class="ui-btn ui-btn-ghost" (click)="markAllRead()" [disabled]="loading || !notifications.length">Mark all read</button></div></header>
 
 <div class="ui-tabs ui-tabs-center" role="tablist" aria-label="Filter">
 

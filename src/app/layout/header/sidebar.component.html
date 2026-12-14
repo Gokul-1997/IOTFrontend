@@ -1,0 +1,32 @@
+<aside class="sf-sidebar" [class.is-open]="isOpen" [attr.role]="isOpen ? 'dialog' : null" [attr.aria-modal]="isOpen ? 'true' : null" aria-label="Workspace sidebar">
+    <a class="sf-brand" [routerLink]="homeRoute" [attr.aria-label]="brand.client + ' home'">
+      <span class="sf-brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M24 10a10 10 0 1 0 1 11v-5h-9" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span><strong>{{ brand.client }}</strong><small>Control room</small></span>
+      <span class="sf-brand-dot" aria-hidden="true"></span>
+    </a>
+    <button type="button" class="sf-drawer-close" aria-label="Close navigation" (click)="drawerClosed.emit()"><mat-icon aria-hidden="true">close</mat-icon></button>
+
+    <div class="sf-workspace-label"><span class="sf-workspace-icon" aria-hidden="true"><mat-icon>factory</mat-icon></span><span><strong>{{ companyName || (isSntSuper ? 'Platform workspace' : 'Manufacturing workspace') }}</strong><small>{{ isSntSuper ? 'Platform administration' : 'Industrial Intelligence' }}</small></span></div>
+
+    <nav id="gokul-navigation" class="sf-navigation" aria-label="Main navigation">
+      <p class="sf-nav-label">{{ isSntSuper ? 'Administration' : 'Workspace' }}</p>
+      <div class="sf-nav-group nav-group" *ngFor="let menu of menus; let i = index">
+        <a *ngIf="!menu.children" class="sf-nav-link" [routerLink]="menu.path" [class.is-active]="isActive(menu.path)" [attr.aria-current]="isActive(menu.path) ? 'page' : null"><mat-icon aria-hidden="true">{{ menu.icon }}</mat-icon><span>{{ menu.label }}</span></a>
+        <button *ngIf="menu.children" type="button" class="sf-nav-link" [class.is-active]="isChildActive(menu.children)" [attr.aria-expanded]="openMenu === menu.label" [attr.aria-controls]="'top-menu-' + i" (click)="menuToggled.emit(menu.label)"><mat-icon aria-hidden="true">{{ menu.icon }}</mat-icon><span>{{ menu.label }}</span><mat-icon class="sf-caret" aria-hidden="true">expand_more</mat-icon></button>
+        <div *ngIf="menu.children && openMenu === menu.label" class="sf-nav-children nav-dropdown" [id]="'top-menu-' + i">
+          <a *ngFor="let child of menu.children" [routerLink]="child.path" [class.is-active]="isActive(child.path)" [attr.aria-current]="isActive(child.path) ? 'page' : null" [attr.data-to]="keyOf(child.path)" [title]="child.hint || child.label" (click)="menuClosed.emit()"><mat-icon aria-hidden="true">{{ child.icon || 'chevron_right' }}</mat-icon><span>{{ child.label }}</span></a>
+        </div>
+      </div>
+      <div *ngIf="isOpen" id="mobile-menu" class="sf-mobile-account" role="group" aria-label="Your account">
+        <p class="sf-nav-label">Your account</p>
+        <a class="sf-nav-link" routerLink="/profile" (click)="drawerClosed.emit()"><mat-icon aria-hidden="true">person</mat-icon><span>My Profile</span></a>
+        <a class="sf-nav-link" routerLink="/settings" (click)="drawerClosed.emit()"><mat-icon aria-hidden="true">tune</mat-icon><span>Settings</span></a>
+        <a *ngIf="!isSntSuper" class="sf-nav-link" routerLink="/notifications" (click)="drawerClosed.emit()"><mat-icon aria-hidden="true">notifications</mat-icon><span>Notifications</span></a>
+      </div>
+    </nav>
+
+    <div class="sf-sidebar-bottom">
+      <div class="sf-system-state" [class.is-connected]="connected"><i aria-hidden="true"></i><span>{{ connected ? 'Live connection active' : 'Reconnecting live data' }}<small>{{ connected ? 'Your operations, in sync' : 'Automatic refresh remains active' }}</small></span><mat-icon aria-hidden="true">{{ connected ? 'wifi' : 'sync' }}</mat-icon></div>
+      <span class="sf-edition">{{ planName || 'Industrial workspace' }}<span>G / 01</span></span>
+    </div>
+  </aside>

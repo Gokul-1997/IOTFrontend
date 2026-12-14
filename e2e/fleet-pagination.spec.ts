@@ -1,6 +1,6 @@
 import { test, expect, seedAuth, localFixtureOrigin } from './fixtures/auth';
 
-test('a large fleet uses bounded pages, server totals and recovers a failed page request', async ({ page }) => {
+test('a large fleet uses bounded pages, server totals and recovers a failed page request', async ({ page }, testInfo) => {
   const localOrigin = localFixtureOrigin();
   await seedAuth(page, { roles: ['COMPANY_ADMIN'], plant_id: null });
   // No production traffic: all API requests are fixtures, all sockets are closed,
@@ -34,23 +34,28 @@ test('a large fleet uses bounded pages, server totals and recovers a failed page
     } });
   });
   await page.goto('/dashboard');
-  // GokulDemo's floor: the status buttons read "Total 10000", the cards are links in .floor-grid
-  await expect(page.getByRole('button', { name: /Total\s*10000/ })).toBeVisible();
-  await expect(page.locator('.floor-grid > a')).toHaveCount(6);
-  await page.getByRole('button', { name: /Pause auto-advance/ }).click();
+  // The directory renders one bounded API page while retaining the server fleet totals.
+  await expect(page.getByRole('button', { name: /All machines\s*10000/ })).toBeVisible();
+  await expect(page.locator('.ops-machine-grid > a')).toHaveCount(6);
+  await page.getByRole('button', { name: 'Pause auto-advance', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Resume auto-advance', exact: true })).toHaveAttribute('aria-pressed', 'false');
   await page.getByRole('button', { name: 'Next page' }).click();
   await expect(page.getByRole('alert')).toContainText('retrying automatically');
   await page.getByRole('button', { name: 'Page 2', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'CNC-7', exact: true })).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(page.locator('.floor-grid > a')).toHaveCount(6);
+  await expect(page.locator('.ops-machine-grid > a')).toHaveCount(6);
   await expect(page.getByRole('heading', { name: 'CNC-1', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Operations overview' })).toContainText('7000');
   await page.getByRole('button', { name: /Running\s*7000/ }).click();
   await expect.poll(() => requests.at(-1)?.searchParams.get('status')).toBe('running');
+  await expect(page.getByRole('button', { name: /Running\s*7000/ })).toHaveAttribute('aria-pressed', 'true');
   expect(requests.at(-1)?.searchParams.get('page')).toBe('1');
-  await page.screenshot({ path: 'test-results/fleet-desktop.png', fullPage: true, animations: 'disabled' });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: testInfo.outputPath('foundry-dashboard-desktop.png'), fullPage: true, animations: 'disabled' });
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.locator('.floor-grid > a')).toHaveCount(6);
+  await expect(page.locator('.ops-machine-grid > a')).toHaveCount(6);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await page.screenshot({ path: 'test-results/fleet-mobile.png', fullPage: true, animations: 'disabled' });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: testInfo.outputPath('foundry-dashboard-mobile.png'), fullPage: true, animations: 'disabled' });
 });

@@ -1,13 +1,13 @@
 import type { Page } from '@playwright/test';
-import { test, expect, seedAuth } from './fixtures/auth';
+import { test, expect, seedAuth, localFixtureOrigin } from './fixtures/auth';
 
 const machineName = 'HMC-7-F / Precision Manufacturing Cell 004 — Main Production Line';
 const operatorName = 'Ramakrishnan Subramanian — Senior Production Operator';
 const partName = 'Precision turbine housing / Finish machining — Revision C';
 const componentId = 'COMPONENT-2026-PRECISION-TURBINE-HOUSING-000487';
-const localOrigin = 'http://127.0.0.1:4494';
 
 async function openMachine(page: Page, dark = false) {
+  const localOrigin = localFixtureOrigin();
   await seedAuth(page, { roles: ['COMPANY_ADMIN'], plant_id: null });
   await page.addInitScript(theme => localStorage.setItem('theme', theme), dark ? 'dark' : 'light');
   // Every API, WebSocket and external asset is isolated from production.
@@ -114,7 +114,7 @@ async function expectNoOverflow(page: Page) {
     viewport: window.innerWidth
   })).then(({ document, viewport }) => document <= viewport + 1)).toBe(true);
   for (const text of [machineName, operatorName, partName, componentId]) {
-    // the name is the page's heading; GokulDemo's machine drawing repeats it on its plate
+    // Each long value remains within the viewport, including when the heading wraps.
     const box = await (text === machineName ? page.getByRole('heading', { level: 1, name: text, exact: true })
                                             : page.getByText(text, { exact: true })).boundingBox();
     expect(box, `No visible box for ${text}`).not.toBeNull();
@@ -133,7 +133,7 @@ test('machine detail keeps key information readable from small phones to wide mo
     await expectContent(page);
     await expectNoOverflow(page);
     if (width === 390 || width === 1280) {
-      await page.screenshot({ path: testInfo.outputPath(`machine-${width}.png`), fullPage: true, animations: 'disabled' });
+      await page.screenshot({ path: testInfo.outputPath(`foundry-machine-${width}.png`), fullPage: true, animations: 'disabled' });
     }
   }
   expect(errors).toEqual([]);
@@ -152,5 +152,5 @@ test('dark mode and reduced motion retain readable alarms and machine readings',
     ).length
   );
   expect(continuousAnimations).toBe(0);
-  await page.screenshot({ path: testInfo.outputPath('machine-dark-phone.png'), fullPage: true, animations: 'disabled' });
+  await page.screenshot({ path: testInfo.outputPath('foundry-machine-dark-phone.png'), fullPage: true, animations: 'disabled' });
 });

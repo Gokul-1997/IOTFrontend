@@ -19,13 +19,15 @@ The development server proxies `/api` and `/socket.io` to `http://localhost:8000
 
 Browser integration checks use mocked API fixtures; see the isolated Playwright configurations before running checks against a live environment. Auth fixture tokens never open live WebSocket connections. Playwright starts a local server automatically unless `BASE_URL` is supplied. Browser installation: `npm run e2e:install`.
 
-## Gokul product identity
+## Operations workspace design
 
-The Live Dashboard opens on the plant floor: this screen's machines (six per page) stand as blocks on an isometric floor, each lit by its stack light, filled to its utilization and named on its side, an alarm ringing out under it; beside the floor, a brief of the floor right now — running machines, the shift clock and the machines that need attention. The machine cards follow, each keeping the machine image, operator, part name, part number, utilization, target, achieved quantity and run/idle times together, subject to the existing widget permissions. A block, a card or an attention entry opens the machine page: the machine's cockpit, with spindle-load, OEE and parts dials, a warning panel of state lamps and live readouts, the job's strip, the shift timeline, spindle and feed, shift production and hourly production.
+The Foundry interface uses a persistent navigation rail, a compact workspace bar, and a single forest/limestone design system. The navigation and keyboard search use the same permission-filtered route catalogue. Phone navigation opens a keyboard-contained drawer and restores focus when closed.
 
-Green Running, amber Idle, gray Offline, and red Alarm labels and card accents make states easy to distinguish. Status counts filter the cards. An active alarm receives a red card while its underlying operating state remains labeled, so an alarmed running machine can still appear in the Running filter. The automatic pagination is retained with a pause control. Failed image loads use a neutral machine placeholder, and failed API refreshes retain prior readings with a notice.
+The Live Dashboard brings fleet availability, shift progress, attention items, and a paged machine directory together. Machine detail presents production, effectiveness, spindle load, feed, time allocation, quality, timeline, and history in readable panels. Program Transfer groups machine connection context beside delivery, backup, and files. Jobs, allocations, maintenance, analytics, reports, master data, account screens, and administration share page headings, forms, tables, tabs, and dialogs.
 
-The Gokul name, existing authentication, permissions, routes, APIs, polling, and sockets remain integrated. New visitors see light mode by default; the theme toggle preserves their chosen appearance. The look is the Axis theme in `src/styles/theme` (the floor and the cockpit in `_command.scss`), loaded after every other stylesheet; titles and figures are set in Archivo, the Dharstec brand face, served from `public/fonts`.
+Colours always accompany text labels for running, idle, alarm, offline, and missing readings. Failed refreshes preserve prior readings; empty and failed requests are presented separately. Existing authentication, permissions, API contracts, pagination, caching, and scoped live updates are retained. No frontend dependencies were added.
+
+Design primitives are in `src/styles/theme`; the shell is in `src/app/layout`, and live operations styles are scoped in `src/app/pages/dashboard/_operations.scss`. Fonts are served locally. Light mode is the default; the Settings theme preference persists on the device. See [the audit and coverage inventory](docs/FRONTEND_AUDIT.md) for integration boundaries.
 
 Product metadata and desktop identifiers are in `package.json`, the browser title and favicon are in `src/index.html` and `public/favicon.svg`, and desktop window metadata is in `electron/main.js`.
 
@@ -70,3 +72,7 @@ The app name is **Gokul** and its application ID is `com.gokul.industrialintelli
 `public/` contains the referenced application images, icons, licensed local fonts and the Program Transfer API guide downloaded from the transfer screen. The build copies this directory, so keep source archives and operator-only documents out of it. Server storage and image migration instructions live in the backend repository at `docs/LOCAL_FILE_STORAGE.md`.
 
 Production output is generated under `dist/`; it is not source code. Uploaded machine images are served by the authenticated backend file API and are not stored in this frontend repository.
+
+## Redesign regression checks
+
+`npx playwright test --config=playwright.redesign.config.ts --workers=3` runs the fixture suite with a managed local server and no development hot reload. The responsive workspace checks cover 34 company routes at 390, 1024, and 1440 pixels. Analytics and production flows use dedicated payload fixtures, including a 10,000-machine server-paged fleet. Backend/gateway/device acceptance requires the separate running services.

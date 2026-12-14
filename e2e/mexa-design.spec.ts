@@ -1,9 +1,9 @@
 import { test, expect } from './fixtures/auth';
 
 /*
- * Screenshots the Factory dashboard in the MEXA design so the result can be
- * compared against MEXA_DS_dashboard_UI_02.pdf page 1 by eye. A build that
- * compiles proves the template parses, not that it looks right.
+ * Screenshots the factory workspace with its unified heading, neutral
+ * surfaces, and operational summaries. The browser check also verifies the
+ * heading and machine counts before capturing the page.
  *
  * Reuses factory.spec's mocking approach: the broad /api/** stub is
  * registered first so the specific routes below win.
@@ -56,14 +56,14 @@ async function mockApi(page: any) {
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(factoryResponse) }));
 }
 
-test('factory dashboard renders in the MEXA design', async ({ authedPage: page }) => {
+test('factory dashboard renders in the Foundry workspace', async ({ authedPage: page }) => {
   await mockApi(page);
   await page.setViewportSize({ width: 1600, height: 1200 });
   await page.goto('/factory');
 
-  // the gradient field and the title bar are the design's two anchors
+  // The unified workspace heading names the operational view.
   await expect(page.locator('.gokul-page')).toBeVisible();
-  await expect(page.locator('.mexa-titlebar')).toContainText('Overall Factory Dashboard');
+  await expect(page.locator('.workspace-heading')).toContainText('Overall Factory Dashboard');
 
   // six tiles, in the order the design puts them
   await expect(page.locator('.mexa-kpi')).toHaveCount(6);

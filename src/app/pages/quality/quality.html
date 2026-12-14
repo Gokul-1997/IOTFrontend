@@ -2,27 +2,22 @@
 
 
 <!-- HEADER -->
-   <div class="bg-top-bar flex-wrap">
-    <div class="titlebar w-fit flex items-center gap-2 text-white">
-        <span class="material-icons" aria-hidden="true">verified</span>
-      <h2>
-        Quality
-      </h2>
-    </div>
+   <header class="workspace-heading">
+  <div class="workspace-heading-main">
+    <p class="workspace-eyebrow">Production quality</p>
+    <h1 class="workspace-title">Quality</h1>
+    <p class="workspace-description">Review production quality and record accepted and rejected parts for each shift.</p>
 
-    
-
-    <div class="toolbar-right">
+  </div>
+  <div class="workspace-toolbar">
       <div class="flex items-center gap-3 w-full">
-      <!-- The filters apply themselves, as on the dashboards: machine and shift
-           load at once, the date when it settles. Machine, not line: every
-           machine by name in one list, as on every other page. -->
-      <div class="w-full mt-4 md:mt-0 
-       sm:grid sm:grid-cols-2 
-       md:flex 
+
+      <div class="w-full mt-4 md:mt-0
+       sm:grid sm:grid-cols-2
+       md:flex
        items-end gap-4" appAutoApply (autoApply)="loadDashboard()">
 
-        <!-- MACHINE -->
+
         <div class="flex flex-col md:flex-row gap-2 items-left md:items-center">
           <label class="text-sm font-medium text-white whitespace-nowrap">
             Machine Name
@@ -39,7 +34,7 @@
           </select>
         </div>
 
-        <!-- SHIFT -->
+
         <div class="flex flex-col md:flex-row gap-2 items-left md:items-center">
           <label class="text-sm font-medium text-white">
             Shift
@@ -56,7 +51,7 @@
           </select>
         </div>
 
-        <!-- DATE -->
+
         <div class="flex flex-col md:flex-row gap-2 items-left md:items-center">
           <label class="text-sm font-medium text-white">
             Date
@@ -72,8 +67,7 @@
       </div>
     </div>
     </div>
-    
-  </div>
+</header>
 
 
 

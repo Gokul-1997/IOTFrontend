@@ -3,10 +3,8 @@ import { test, expect } from './fixtures/auth';
 /*
  * The OEE dashboard on a phone, and in dark mode.
  *
- * Both are shipped features — the header carries a theme toggle, and the
- * design system defines a full dark palette — but neither was covered by a
- * test, so a card that overflows sideways or axis text that goes invisible
- * on a dark surface would reach production unnoticed.
+ * The shared design system supports small screens and a full dark palette.
+ * Guard against cards overflowing and axis text losing contrast.
  */
 
 const ok = (data: any) => ({ status: 'success', data });
@@ -52,6 +50,7 @@ test('fits a phone without scrolling sideways', async ({ authedPage: page }) => 
   await mockApi(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/oee-dashboard');
+  await page.getByRole('tab', { name: 'Charts', exact: true }).click();
   await expect(page.locator('.mexa-kpi').first()).toBeVisible();
   await page.waitForTimeout(1200);
 
@@ -74,10 +73,11 @@ test('chart text stays legible on the dark surface', async ({ authedPage: page }
   await mockApi(page);
   await page.setViewportSize({ width: 1500, height: 1100 });
   await page.goto('/oee-dashboard');
+  await page.getByRole('tab', { name: 'Charts', exact: true }).click();
   await expect(page.locator('.mexa-kpi').first()).toBeVisible();
   await page.waitForTimeout(1500);
 
-  /* The header toggles the theme by putting `dark` on <html>; do the same,
+  /* The theme service puts `dark` on <html>; do the same,
      then confirm below that the surface actually changed — otherwise this
      test passes against a light page and proves nothing. */
   await page.evaluate(() => document.documentElement.classList.add('dark'));
@@ -149,7 +149,9 @@ test('every machine, ten to a page, with Top 5 and Bottom 5', async ({ authedPag
   await page.route('**/api/dashboard/oee*', (r: any) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(twenty) }));
   await page.setViewportSize({ width: 1600, height: 1200 });
   await page.goto('/oee-dashboard');
+  await page.getByRole('tab', { name: 'Charts', exact: true }).click();
 
+  await page.getByRole('tab', { name: 'Machine OEE', exact: true }).click();
   const tiles = page.locator('.mexa-oeecard');
   const names = page.locator('.mexa-oeecard-name');
   await expect(tiles).toHaveCount(10);
@@ -190,6 +192,7 @@ test('where OEE is lost adds up to 100 and names the biggest loss', async ({ aut
   await page.route('**/api/dashboard/oee*', (r: any) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(fleet) }));
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/oee-dashboard');
+  await page.getByRole('tab', { name: 'Charts', exact: true }).click();
 
   const panel = page.getByRole('region', { name: 'Where OEE is lost' });
   const rows = panel.locator('.mexa-losslist li');
@@ -213,6 +216,7 @@ test('the loss panel says what it needs when OEE cannot be computed', async ({ a
   await mockApi(page);
   await page.route('**/api/dashboard/oee*', (r: any) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(none) }));
   await page.goto('/oee-dashboard');
+  await page.getByRole('tab', { name: 'Charts', exact: true }).click();
   const panel = page.getByRole('region', { name: 'Where OEE is lost' });
   await expect(panel).toContainText('Needs a machine with a cycle time');
   await expect(panel.locator('.mexa-lossbar')).toHaveCount(0);
@@ -223,6 +227,7 @@ test('fleet downtime reads in hours and minutes, not a 4-digit HH:MM:SS', async 
   await mockApi(page);
   await page.route('**/api/dashboard/oee*', (r: any) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(week) }));
   await page.goto('/oee-dashboard');
+  await page.getByRole('tab', { name: 'Charts', exact: true }).click();
   const card = page.locator('.mexa-kpi').filter({ hasText: 'Downtime' });
   await expect(card.locator('.mexa-kpi-value')).toHaveText('1,594 h 14 m');
   await expect(card.locator('.mexa-kpi-value')).toHaveAttribute('title', '1594:14:50 (HH:MM:SS)');
@@ -236,6 +241,7 @@ test('the trend draws OEE against the target, with its three factors', async ({ 
     body: JSON.stringify(ok({ ...oee.data, trend: days })) }));
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/oee-dashboard');
+  await page.getByRole('tab', { name: 'Charts', exact: true }).click();
   const trend = page.getByRole('region', { name: 'OEE Trend' });
   await expect(trend.locator('.apexcharts-legend-text')).toHaveText(['OEE', 'Availability', 'Performance', 'Quality']);
   await expect(trend.getByText('Target 85%')).toBeVisible();

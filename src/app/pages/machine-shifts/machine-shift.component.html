@@ -1,11 +1,19 @@
-<div class="mexa-titlebar">
-  <div>
-    <h1 class="mexa-title">Machine → Shifts</h1>
-    <p class="mexa-subtitle">Choose which shifts each machine runs</p>
+<header class="workspace-heading">
+  <div class="workspace-heading-main">
+    <p class="workspace-eyebrow">Production calendar</p>
+    <h1 class="workspace-title">Machine → Shifts</h1>
+    <p class="workspace-description">Build each machine’s working calendar from the shifts it runs.</p>
+
   </div>
-</div>
+
+</header>
 
 <div class="mexa-card asg-form">
+  <div>
+    <p class="workspace-eyebrow">Operating calendar</p>
+    <h2 class="mexa-card-title">Configure working shifts</h2>
+    <p class="ui-hint">Select a machine to review its current calendar, then choose the shifts it should run.</p>
+  </div>
   <form [formGroup]="form">
     <div class="ui-field">
       <label class="ui-label" for="ms-machine">Machine</label>

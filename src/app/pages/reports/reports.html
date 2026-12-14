@@ -1,30 +1,22 @@
 <div class="page-wrapper">
 
   <!-- HEADER -->
-   <div class="bg-top-bar flex-wrap">
-<div class="toolbar-left">
-  <div class="titlebar w-fit flex items-center gap-2 text-white">
-        <span class="material-icons" aria-hidden="true">summarize</span>
-    
-      <div>
-      <h1 class="text-xl font-bold text-gray-800 dark:text-white/90">Reports</h1>
-      
-    </div>
-    <p class="mexa-subtitle">{{ nowDisplay() }}</p>
-    </div>
-    </div>
+   <header class="workspace-heading">
+  <div class="workspace-heading-main">
+    <p class="workspace-eyebrow">Production records</p>
+    <h1 class="workspace-title">Reports</h1>
+    <p class="workspace-description">Build, filter, and export production records with the columns your team needs.</p>
 
-    
-
-    <div class="toolbar-right">
+  </div>
+  <div class="workspace-toolbar">
       <div class="flex items-center gap-2 flex-wrap">
 
-      <!-- Column builder button — the built reports' columns -->
+
       <div *ngIf="isBuilt" class="relative">
         <button
           #colBtn
           (click)="toggleColBuilder()"
-          class="flex items-center gap-2 rounded-lg 
+          class="flex items-center gap-2 rounded-lg
                  bg-white dark:bg-[#06224c] px-3 py-2 text-sm font-medium text-gray-700 border border-[#20325b]
                  dark:text-white shadow-sm hover:bg-gray-50 dark:hover:bg-blue-700 transition-colors">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -37,14 +29,14 @@
           </span>
         </button>
 
-        <!-- Column picker panel -->
+
         <div
           #colPanel
           *ngIf="colBuilderOpen"
           class="absolute right-0 top-10 z-30 w-56 rounded-xl border border-gray-200 dark:border-gray-700
                  bg-white dark:bg-gray-800 shadow-xl p-3">
 
-          <!-- panel header -->
+
           <div class="flex items-center justify-between mb-2 pb-2 border-b border-gray-100 dark:border-gray-700">
             <span class="text-xs font-semibold text-gray-600 dark:text-gray-300">Choose Columns</span>
             <div class="flex gap-2">
@@ -56,7 +48,7 @@
             </div>
           </div>
 
-          <!-- column checkboxes -->
+
           <div class="flex flex-col gap-1.5 max-h-64 overflow-y-auto">
             <label
               *ngFor="let col of allColumns"
@@ -71,7 +63,7 @@
             </label>
           </div>
 
-          <!-- reset defaults -->
+
           <button (click)="resetColSelection()"
             class="mt-2 pt-2 border-t border-gray-100 dark:border-gray-700 w-full text-left
                    text-xs text-gray-400 hover:text-gray-600 transition-colors">
@@ -80,9 +72,7 @@
         </div>
       </div>
 
-      <!-- Export CSV / Excel — whichever tab is open, under that tab's
-           permission. No Email button: a report too large to download is
-           emailed by itself, and the message below says so. -->
+
       <button *ngIf="canExportTab" type="button"
         (click)="toolbarCsv()" [attr.aria-label]="'Export CSV: ' + tabLabel"
         [disabled]="exportDisabled"
@@ -101,8 +91,7 @@
 
     </div>
     </div>
-    
-  </div>
+</header>
 
 
   <!-- ══════════════════════════════════════════════

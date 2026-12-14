@@ -41,15 +41,15 @@ test('the machine page shows the alarm beside IDLE, and names it', async ({ auth
   await expect(banner).toContainText('EX1032 AIR PRESSURE LOW');
   await expect(banner).toContainText('since 24 Sep, 10:51 AM');   // plant time
   await expect(banner).toContainText('Status shows IDLE because a machine in alarm stops cutting');
-  // the same red card the machine list uses
-  await expect(page.locator('.alarm-blink')).toHaveCount(1);
+  // An explicit alarm banner carries the alarm state without relying on motion.
+  await expect(page.locator('.detail-notice.alarm')).toHaveCount(1);
 });
 
 test('no alarm: no badge, no banner, no red card', async ({ authedPage: page }) => {
   await openMachine(page, { alarm: false, active_alarms: [] });
   await expect(page.locator('header').filter({ has: page.getByRole('heading', { name: 'HMC - 7 - F' }) })).not.toContainText('ALARM');
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(page.locator('.alarm-blink')).toHaveCount(0);
+  await expect(page.locator('.detail-notice.alarm')).toHaveCount(0);
 });
 
 test('an alarm with no recorded code still says the machine is in alarm', async ({ authedPage: page }) => {
@@ -78,13 +78,18 @@ test('the list follows the poll when the socket is silent', async ({ authedPage:
   await page.goto('/dashboard');
 
   await expect(page.getByText('HMC - 7 - F').first()).toBeVisible();
-  await expect(page.locator('.alarm-blink')).toHaveCount(1);
+  await expect(page.locator('.ops-machine-card.alarm')).toHaveCount(1);
   await expect(page.getByRole('button', { name: /^Alarm 1/ })).toBeVisible();
 
   alarm = false;                              // the alarm clears on the machine
   // the next poll: returning to the tab re-fetches at once, as the 30 s
   // timer would (the page's own visibilitychange handler)
-  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  await expect(page.locator('.alarm-blink')).toHaveCount(0);
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(page.locator('.ops-machine-card.alarm')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Alarm 0/ })).toBeVisible();
 });

@@ -1,25 +1,19 @@
 <!-- Phase 2 · Screen 1 — Overall Factory Dashboard, MEXA design. -->
-<!-- 
+<!--
 <p class="mexa-updated" *ngIf="updatedAt">
   <mat-icon class="!w-4 !h-4 !text-base" aria-hidden="true">refresh</mat-icon>
   Updated {{ updatedAt }}
 </p> -->
 
 <!-- ══════════ TITLE BAR ══════════ -->
-<form class="mexa-titlebar" (ngSubmit)="submit()" appAutoApply (autoApply)="submit()">
-  <div class="flex gap-2">
-    <div class="titlebar w-fit flex items-center gap-2 text-white">
-        <span class="material-icons" aria-hidden="true">factory</span>
-  <h1 class="mexa-title">Overall Factory Dashboard</h1>
-  </div>
-  <!-- <p class="mexa-updated" *ngIf="updatedAt || loading">
-  <mat-icon class="!w-4 !h-4 !text-base" [class.mexa-spin]="loading" aria-hidden="true">refresh</mat-icon>
-  {{ loading ? 'Updating…' : 'Updated ' + updatedAt }}
-</p> -->
-</div>
-  
+<form class="workspace-heading" (ngSubmit)="submit()" appAutoApply (autoApply)="submit()">
+  <div class="workspace-heading-main">
+    <p class="workspace-eyebrow">Factory intelligence</p>
+    <h1 class="workspace-title">Overall Factory Dashboard</h1>
+    <p class="workspace-description">See production, availability, and machine status across the selected factory shift.</p>
 
-  <div class="mexa-filters" appFilterPanel>
+  </div>
+  <div class="workspace-filterbar mexa-filters" appFilterPanel>
     <span class="mexa-filter-set">
       <label class="mexa-filter-label" for="fShift">Shift</label>
       <select id="fShift" class="mexa-select" [(ngModel)]="selectedShift" name="shift">
@@ -174,7 +168,7 @@
     <section class="mexa-card">
       <div class="flex flex-col justify-center">
       <h2 class="mexa-card-title">Overall OEE</h2>
-      
+
       <div class="">
       <apx-chart *ngIf="oeeRadialSeries.length"
         [series]="oeeRadialSeries" [chart]="oeeRadial.chart" [plotOptions]="oeeRadial.plotOptions"
@@ -184,19 +178,19 @@
 
       <div class="grid grid-cols-3 gap-2 text-center mt-3">
         <div>
-          <span class="mexa-rank-sub"><span class="circ avail"></span> Availability 
+          <span class="mexa-rank-sub"><span class="circ avail"></span> Availability
           <!-- <app-metric-help topic="availability"></app-metric-help> -->
         </span>
           <p class="font-bold text-[--mexa-ink]">{{ pctText(data.oee.availability) }}</p>
         </div>
         <div>
-          <span class="mexa-rank-sub"><span class="circ perf"></span> Performance 
+          <span class="mexa-rank-sub"><span class="circ perf"></span> Performance
           <!-- <app-metric-help topic="performance"></app-metric-help> -->
         </span>
           <p class="font-bold text-[--mexa-ink]">{{ pctText(data.oee.performance) }}</p>
         </div>
         <div>
-          <span class="mexa-rank-sub"><span class="circ qual"></span> Quality 
+          <span class="mexa-rank-sub"><span class="circ qual"></span> Quality
           <!-- <app-metric-help topic="quality"></app-metric-help> -->
         </span>
           <p class="font-bold text-[--mexa-ink]">{{ pctText(data.oee.quality) }}</p>
@@ -248,13 +242,13 @@
 
       <div class="grid grid-cols-2 gap-2 text-center mt-1" *ngIf="runtimeSeries.length">
         <div>
-          <span class="mexa-rank-sub"><span class="circ run"></span> Run Time 
+          <span class="mexa-rank-sub"><span class="circ run"></span> Run Time
           <!-- <app-metric-help topic="run_time"></app-metric-help> -->
         </span>
           <p class="font-bold text-[--mexa-ink]">{{ hm(data.time.run_seconds) }}</p>
         </div>
         <div>
-          <span class="mexa-rank-sub"><span class="circ idle"></span> Idle Time 
+          <span class="mexa-rank-sub"><span class="circ idle"></span> Idle Time
           <!-- <app-metric-help topic="idle_time"></app-metric-help> -->
         </span>
           <p class="font-bold text-[--mexa-ink]">{{ hm(data.time.idle_seconds) }}</p>
@@ -327,14 +321,14 @@
 
       <h3 class="mexa-card-title mexa-card-title-left !mb-1">Energy Consumption Trend</h3>
       <div *ngIf="energySeries.length" style="height: 200px; overflow:hidded;">
-      <apx-chart 
+      <apx-chart
         [series]="energySeries" [chart]="energyChart.chart" [stroke]="energyChart.stroke"
         [colors]="energyChart.colors" [markers]="energyChart.markers" [dataLabels]="energyChart.dataLabels"
         [xaxis]="energyChart.xaxis" [yaxis]="energyChart.yaxis" [grid]="energyChart.grid"
         [tooltip]="energyChart.tooltip"></apx-chart>
         </div>
       <div *ngIf="!energySeries.length" class="mexa-card-hint text-center !mt-2">
-        
+
         <div *ngIf="!downtimeSeries.length" class="mexa-empty">
        <div class="downtime-empty">
           <svg class="empty-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -445,7 +439,7 @@
           <p class="empty-title">No hourly data.</p>
           <p class="empty-text">No hourly data for this period.</p>
         </div>
-        
+
       </div>
       <p class="fx-more" *ngIf="can('production')"><a [routerLink]="targets.production.path" [queryParams]="linkParams('production')">Production report<mat-icon aria-hidden="true">chevron_right</mat-icon></a></p>
     </section>
@@ -488,7 +482,7 @@
       <!-- Stated plainly rather than shown as an empty ring: no alarms have
            ever been recorded because the machines do not report them yet. -->
       <div *ngIf="data.alarms.total === 0" class="mexa-empty">
-        
+
         <div class="downtime-empty">
           <svg class="empty-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <circle

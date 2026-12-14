@@ -6,17 +6,14 @@
 </p> -->
 
 <!-- ══════════ TITLE BAR ══════════ -->
-<form class="mexa-titlebar" (ngSubmit)="submit()" appAutoApply (autoApply)="submit()">
-<div class="flex gap-2">
-  <div class="titlebar w-fit flex items-center gap-2 text-white">
-        <span class="material-icons" aria-hidden="true">update</span>
-  <h1 class="mexa-title">Periodic Maintenance Dashboard</h1></div>
-  <!-- <p class="mexa-updated" *ngIf="updatedAt || loading">
-  <mat-icon class="!w-4 !h-4 !text-base" [class.mexa-spin]="loading" aria-hidden="true">refresh</mat-icon>
-  
-</p> -->
-</div>
-  <div class="mexa-filters" appFilterPanel>
+<form class="workspace-heading" (ngSubmit)="submit()" appAutoApply (autoApply)="submit()">
+  <div class="workspace-heading-main">
+    <p class="workspace-eyebrow">Planned care</p>
+    <h1 class="workspace-title">Periodic Maintenance Dashboard</h1>
+    <p class="workspace-description">Plan recurring machine checks and track the work due in your selected period.</p>
+
+  </div>
+  <div class="workspace-filterbar mexa-filters" appFilterPanel>
     <span class="mexa-filter-set">
       <label class="mexa-filter-label" for="peMachine">Machine</label>
       <select id="peMachine" class="mexa-select" [(ngModel)]="selectedMachine" name="machine">
@@ -24,7 +21,7 @@
         <option *ngFor="let m of machines" [ngValue]="m.id">{{ m.machine_serial_no }}</option>
       </select>
     </span>
-    <!-- the plan is on the Maintenance Details tab: opening it goes there -->
+
     <button type="button" class="mexa-submit" (click)="togglePlan()"
             [attr.aria-expanded]="showPlan">
             <span class="ui-tab-icon material-icons" aria-hidden="true">sticky_note_2</span>
@@ -192,7 +189,7 @@
       </div>
       <ng-template #noWorkload>
         <div class="mexa-empty">
-        
+
         <div class="downtime-empty">
           <svg class="empty-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <circle
@@ -486,7 +483,7 @@
           </tr>
           <tr *ngIf="!data.tickets.data.length">
             <td colspan="10">
-              
+
               <div class="mexa-empty">
               <div class="downtime-empty">
           <svg class="empty-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -602,7 +599,7 @@
             <td colspan="7" class="mexa-empty">
 
               <div class="mexa-empty">
-        
+
         <div class="downtime-empty">
           <svg class="empty-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <circle

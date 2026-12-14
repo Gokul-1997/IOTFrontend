@@ -85,7 +85,7 @@ test('Machines: the hour rate is set on the machine, and an unchanged rate is no
   await seedAuth(page, { roles: ['COMPANY_ADMIN'] });
   let put: any = null;
   await mock(page, {
-    '**/api/lines*': ok([{ id: 1, name: 'Line 1' }]),
+    '**/api/lines*': ok([{ id: 1, name: 'Line 1', plant_id: 1 }]),
     '**/api/machines?*': { status: 'success', data: [
       // every column the list API returns, as it returns them (NUMERIC as text)
       { id: 25, machine_serial_no: 'HMC - 7 - F', line_id: 1, name: 'Line 1', image_url: null,

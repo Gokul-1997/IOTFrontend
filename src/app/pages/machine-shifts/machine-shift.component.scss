@@ -1,8 +1,8 @@
-.asg-form { max-width: 30rem; display: grid; gap: .9rem; }
+:host { display: block; }
+.asg-form { max-width: 42rem; display: grid; gap: 1.2rem; }
 .ms-shifts { border: 0; margin: 0; padding: 0; display: grid; gap: .45rem; }
-.ms-shift { display: flex; align-items: center; gap: .6rem; padding: .55rem .7rem; border: 1px solid var(--mexa-rule); border-radius: 10px; cursor: pointer; color: var(--mexa-ink); font-size: .9rem; }
-.ms-shift:has(input:checked) { border-color: var(--mexa-submit); background: #eef0fb; }
-:host-context(.dark) .ms-shift:has(input:checked) { background: #1d2133; }
+.ms-shift { display: flex; align-items: center; gap: .75rem; padding: .85rem 1rem; border: 1px solid var(--mexa-rule); border-radius: 8px; cursor: pointer; color: var(--mexa-ink); font-size: .9rem; }
+.ms-shift:has(input:checked) { border-color: var(--mexa-submit); background: var(--st-run-soft); }
 .ms-shift input { accent-color: var(--mexa-submit); width: 1rem; height: 1rem; }
 .ms-shift small { color: var(--mexa-ink-3); }
 .ms-save { justify-self: start; margin-top: .4rem; }

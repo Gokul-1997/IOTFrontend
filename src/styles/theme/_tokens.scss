@@ -1,135 +1,52 @@
-/* ─────────────────────────────────────────────────────────────
-   Axis — the product's design language.
-
-   Graphite and daylight, precise and calm: engineering-paper grounds,
-   soft rounded surfaces, and a spectrum of accents. Every page owns an
-   accent (see _pages.scss): its header, its buttons, its first chart
-   series and its highlights take that colour, so each page is
-   recognisable at a glance while the whole stays one product.
-
-   Status colours are RESERVED for machine state (run / idle / alarm /
-   offline) and never colour a chart series.
-   ───────────────────────────────────────────────────────────── */
+/* Foundry: shared design primitives for operations, analysis and administration. */
 :root {
   color-scheme: light;
-
-  /* the brand spectrum: violet → electric blue → coolant teal */
-  --brand: #5b3df5;
-  --brand-2: #2f7bff;
-  --brand-3: #13c4b1;
-  --brand-grad: linear-gradient(135deg, #6a4dff 0%, #2f7bff 55%, #13c4b1 100%);
-
-  /* the page's own accent — overridden per page in _pages.scss */
-  --accent: #5b3df5;          /* vivid: marks, glows, gradients */
-  --accent-2: #2f7bff;        /* its partner in gradients */
-  --accent-strong: #4a2fe0;   /* ≥ 4.5:1 with white: buttons, links, text */
-  --accent-soft: #efebff;     /* tints */
-  --eyebrow: "Workspace";
-
-  /* grounds and surfaces */
-  --page: #f3f4f7;
-  --grid-dot: rgba(15, 20, 30, .075);
-  --card: #ffffff;
-  --card-2: #f7f8fa;
-  --glass: rgba(255, 255, 255, .74);
-  --glass-line: rgba(15, 20, 30, .07);
-  --ink: #0f141a;
-  --ink-2: #3a4351;
-  --ink-3: #5c6573;            /* ≥ 4.6:1 on white and on --page */
-  --rule: #e6e8ee;
-  --thead: #f6f7f9;
-  --row-alt: #fafbfc;
-  --shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 2px 10px rgba(16, 24, 40, .05);
-  --shadow-lift: 0 10px 28px rgba(16, 24, 40, .10), 0 2px 6px rgba(16, 24, 40, .06);
-  --shadow-lg: 0 28px 70px rgba(16, 24, 40, .24);
-
-  /* the page header: a carbon panel lit by the page's accent */
-  --hero-base: #0b0f15;
-  --hero-base-2: #141b26;
-  --on-hero: #ffffff;
-  --on-hero-2: rgba(236, 241, 250, .78);
-  --hero-control: rgba(255, 255, 255, .08);
-  --hero-control-line: rgba(255, 255, 255, .16);
-
-  /* actions follow the page */
-  --primary: var(--accent-strong);
-  --primary-h: color-mix(in srgb, var(--accent-strong) 86%, #000);
-  --primary-soft: var(--accent-soft);
-  --focus: var(--accent-strong);
-  --link: var(--accent-strong);
-
-  /* machine state — never a series colour */
-  --st-run: #16a34a;
-  --st-idle: #f59e0b;
-  --st-alarm: #ef4444;
-  --st-disc: #94a3b8;
-  --st-run-soft: #e7f7ec;
-  --st-idle-soft: #fef4e1;
-  --st-alarm-soft: #fdecec;
-  --st-disc-soft: #eff2f6;
-  --st-run-ink: #15803d;
-  --st-idle-ink: #92400e;
-  --st-alarm-ink: #b91c1c;
-  --st-disc-ink: #475569;
-
-  /* charts: the page accent first, then distinct hues */
-  --chart-grid: #e9ecf1;
-  --chart-axis: #cfd5de;
-  --chart-muted: #5c6573;
-  --series-1: var(--accent-strong);
-  --series-2: #0ea5e9;
-  --series-3: #8b5cf6;
-  --series-4: #14b8a6;
-  --series-5: #ec4899;
-  --series-6: #f97316;
-  --seq-100: color-mix(in srgb, var(--accent) 14%, #fff);
-
-  /* the machine drawing */
-  --steel-1: #e4e8ee; --steel-2: #c2cad5; --steel-3: #8f99a6; --steel-4: #566170;
-  --frame: #cbd2dc; --frame-dark: #7b8594; --machine-bg: #f4f6f9;
-  --glass-pane: rgba(170, 214, 245, .28); --glass-pane-line: rgba(255, 255, 255, .55);
-  --hmi: #0b1220; --hmi-ink: #7ff5e3;
-
-  --radius: 16px;
-  --radius-sm: 11px;
-  --radius-xs: 8px;
+  --sf-canvas: #f4f5f2; --sf-surface: #ffffff; --sf-ink: #182622;
+  --sf-muted: #627068; --sf-line: #dde3dc; --sf-border: var(--sf-line);
+  --sf-forest: #123f32; --sf-brand: var(--sf-forest); --sf-mint: #d8f49b;
+  --brand: #123f32; --brand-2: #527865; --brand-3: #d8f49b; --brand-grad: #123f32;
+  --accent: #32654e; --accent-2: #7b9e89; --accent-strong: #123f32; --accent-soft: #edf3e9;
+  --eyebrow: "Operations workspace";
+  --page: var(--sf-canvas); --card: var(--sf-surface); --card-2: #f5f7f3; --surface-2: var(--card-2);
+  --glass: var(--card); --glass-line: var(--sf-line); --grid-dot: transparent;
+  --ink: var(--sf-ink); --ink-2: #43564b; --ink-3: var(--sf-muted);
+  --rule: var(--sf-line); --thead: #f5f7f3; --row-alt: #fafbf9;
+  --shadow: 0 1px 2px #18262204; --shadow-lift: 0 5px 18px #1826220a;
+  --shadow-lg: 0 20px 65px #0d241c33;
+  --hero-base: var(--card); --hero-base-2: var(--card-2);
+  --on-hero: var(--ink); --on-hero-2: var(--ink-3);
+  --hero-control: var(--card); --hero-control-line: var(--rule);
+  --primary: var(--accent-strong); --primary-h: #215841;
+  --primary-soft: var(--accent-soft); --focus: #36765c; --link: #1d6247;
+  --st-run: #258354; --st-idle: #b9821a; --st-alarm: #d0443e; --st-disc: #87918b;
+  --st-run-soft: #eaf5ed; --st-idle-soft: #fbf2df; --st-alarm-soft: #fcecea; --st-disc-soft: #eff1ee;
+  --st-run-ink: #216442; --st-idle-ink: #855d10; --st-alarm-ink: #ac322d; --st-disc-ink: #57665d;
+  --chart-grid: #e8ede6; --chart-axis: #d4ddd3; --chart-muted: #627068;
+  --series-1: #32654e; --series-2: #729e84; --series-3: #777299; --series-4: #4b8b92;
+  --series-5: #b97e86; --series-6: #b88b53; --series-7: #5789ad; --series-8: #6b9f9a;
+  --seq-100: #e7eee2;
+  --steel-1: #e5eae4; --steel-2: #c8d2c9; --steel-3: #8c9e90; --steel-4: #56695c;
+  --frame: #c9d2c9; --frame-dark: #7d9181; --machine-bg: #f4f6f1;
+  --glass-pane: #b7cfc440; --glass-pane-line: #ffffff88; --hmi: #16281e; --hmi-ink: #d8f49b;
+  --radius: 12px; --radius-sm: 8px; --radius-xs: 6px;
   --font-display: 'Archivo', 'IBM Plex Sans', system-ui, sans-serif;
   --font: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-  --gutter: 1rem;
-  --appbar-h: 4rem;
+  --gutter: 1.5rem; --appbar-h: 4.5rem;
 }
-@media (min-width: 1024px) { :root { --gutter: 1.75rem; } }
-
 :root.dark, :root[data-theme="dark"] {
   color-scheme: dark;
-  --page: #090c11;
-  --grid-dot: rgba(255, 255, 255, .045);
-  --card: #11161e;
-  --card-2: #161c26;
-  --glass: rgba(17, 22, 30, .72);
-  --glass-line: rgba(255, 255, 255, .07);
-  --ink: #eef2f8;
-  --ink-2: #b9c3d2;
-  --ink-3: #93a0b3;            /* ≥ 5:1 on the dark cards */
-  --rule: #222a36;
-  --thead: #161c26;
-  --row-alt: #131922;
-  --shadow: 0 1px 2px rgba(0, 0, 0, .45), 0 6px 18px rgba(0, 0, 0, .35);
-  --shadow-lift: 0 14px 34px rgba(0, 0, 0, .5), 0 2px 6px rgba(0, 0, 0, .4);
-  --hero-base: #06080c;
-  --hero-base-2: #0f141d;
-  --accent-soft: color-mix(in srgb, var(--accent) 16%, #11161e);
-  --st-run-soft: #0f2a1b; --st-idle-soft: #33260b; --st-alarm-soft: #3a1414; --st-disc-soft: #1b222d;
-  --st-run-ink: #4ade80; --st-idle-ink: #fbbf24; --st-alarm-ink: #fca5a5; --st-disc-ink: #cbd5e1;
-  --chart-grid: #1f2733;
-  --chart-axis: #2c3645;
-  --chart-muted: #97a3b6;
-  --series-1: var(--accent);
-  --steel-1: #343f4d; --steel-2: #2a3441; --steel-3: #202935; --steel-4: #151c26;
-  --frame: #26303d; --frame-dark: #4d5a6c; --machine-bg: #0c121b;
-  --glass-pane: rgba(80, 150, 210, .16); --glass-pane-line: rgba(255, 255, 255, .18);
-  --hmi: #03070d;
+  --sf-canvas: #101a15; --sf-surface: #18251e; --sf-ink: #e8eee5;
+  --sf-muted: #a7b6aa; --sf-line: #304136; --sf-forest: #c6e6ab;
+  --accent: #a9cf91; --accent-2: #779f83; --accent-strong: #b9dc9e; --accent-soft: #283b2b;
+  --primary: #c7e6ae; --primary-h: #dbf2c4; --link: #c7e6ae; --focus: #b9dc9e;
+  --ink-2: #c4cfc1; --card-2: #1d2d23; --thead: #1e3024; --row-alt: #1a2a20;
+  --shadow: none; --shadow-lift: 0 5px 20px #0002;
+  --st-run-soft: #1b3827; --st-idle-soft: #3c3119; --st-alarm-soft: #41221e; --st-disc-soft: #29352d;
+  --st-run-ink: #96d6a4; --st-idle-ink: #e7c782; --st-alarm-ink: #ffb4aa; --st-disc-ink: #bdc9bd;
+  --chart-grid: #304136; --chart-axis: #3c5142; --chart-muted: #a7b6aa;
+  --series-1: #a9cf91; --series-2: #78af91; --series-3: #a69ec7; --series-4: #85b5ba;
+  --seq-100: #293e2d; --machine-bg: #14231a;
 }
 
 /* ── The names the existing pages already read ───────────────
@@ -185,7 +102,7 @@
   --chart-red: var(--st-alarm);
 
   --mat-sys-primary: var(--primary);
-  --mat-sys-on-primary: #ffffff;
+  --mat-sys-on-primary: var(--card);
   --mat-sys-primary-container: var(--accent-soft);
   --mat-sys-on-primary-container: var(--ink);
   --mat-sys-surface: var(--card);

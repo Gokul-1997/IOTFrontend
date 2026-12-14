@@ -3,26 +3,14 @@
 
 
 <!-- ══════════ TITLE BAR ══════════ -->
-<form class="mexa-titlebar" (ngSubmit)="submit()" appAutoApply (autoApply)="submit()">
-  <div class="titlebar w-fit flex items-center gap-2 text-white">
-        <span class="material-icons" aria-hidden="true">speed</span>
-  <h1 class="mexa-title">OEE Dashboard</h1></div>
-  <div class="flex flex-col">
-    <!-- <p class="mexa-updated" *ngIf="updatedAt || loading">
-  <mat-icon class="!w-4 !h-4 !text-base" [class.mexa-spin]="loading" aria-hidden="true">refresh</mat-icon>
-  
-</p> -->
-  <!-- <div class="mexa-statuschips" *ngIf="data">
-    <span class="mexa-statuschip" style="--chip:#22c55e">Running: {{ data.status_counts.RUNNING }}</span>
-    <span class="mexa-statuschip" style="--chip:#f5a623">Idle: {{ data.status_counts.IDLE }}</span>
-    <span class="mexa-statuschip" style="--chip:#e03131">Alarm: {{ data.status_counts.ALARM }}</span>
-    <span class="mexa-statuschip" style="--chip:#94a3b8">Offline: {{ data.status_counts.OFFLINE }}</span>
-  </div> -->
-  
-</div>
-  <span class="mexa-titlebar-spacer"></span>
+<form class="workspace-heading" (ngSubmit)="submit()" appAutoApply (autoApply)="submit()">
+  <div class="workspace-heading-main">
+    <p class="workspace-eyebrow">Production intelligence</p>
+    <h1 class="workspace-title">OEE Dashboard</h1>
+    <p class="workspace-description">Bring availability, performance, and quality together to understand effectiveness.</p>
 
-  <div class="mexa-filters" appFilterPanel>
+  </div>
+  <div class="workspace-filterbar mexa-filters" appFilterPanel>
     <span class="mexa-filter-set">
       <label class="mexa-filter-label" for="oeShift">Shift</label>
       <select id="oeShift" class="mexa-select" [(ngModel)]="f.shift_id" name="shift">
@@ -337,7 +325,7 @@
 
 
 
-  
 
-  
+
+
 </ng-container>

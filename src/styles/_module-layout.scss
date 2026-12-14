@@ -1,0 +1,50 @@
+/* Shared structural contracts used by the master-data and account modules.
+   Visual primitives (buttons, fields, tables and dialogs) live in theme/. */
+.search-box { display: flex; align-items: center; gap: .4rem; padding: 0 .6rem; min-height: 40px; }
+.search-box .search-input { flex: 1; align-self: stretch; width: 100%; min-width: 0; outline: none; }
+.search-box .search-icon { width: 20px; height: 20px; font-size: 20px; flex: none; color: var(--ink-3); }
+.search-box .clear-btn { width: 28px; height: 28px; flex: none; }
+.search-box .clear-btn mat-icon { width: 16px; height: 16px; font-size: 16px; }
+.table-card, .table-wrap { position: relative; overflow: hidden; }
+.table-wrap { margin-bottom: 1rem; }
+.table-wrap.loading { opacity: .55; pointer-events: none; }
+.loading-overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 10; }
+.col-actions { width: 100px; text-align: right; }
+.machine-thumb { width: 30px; height: 30px; border-radius: 6px; object-fit: cover; border: 1px solid var(--rule); }
+.no-image, .sub-text { color: var(--ink-3); }
+.serial-no, .sub-text { font-size: .82rem; font-weight: 500; }
+.sub-text { margin-top: 2px; }
+.badge-shift, .badge-count, .badge-time { display: inline-block; border-radius: 5px; padding: .15rem .5rem; font-size: .75rem; font-weight: 500; }
+.badge-count { min-width: 28px; text-align: center; }
+:root .mat-mdc-icon-button.action-edit { color: var(--link) !important; }
+:root .mat-mdc-icon-button.action-delete { color: var(--st-alarm-ink) !important; }
+:root .mat-mdc-icon-button.action-edit:hover { background: var(--accent-soft) !important; }
+:root .mat-mdc-icon-button.action-delete:hover { background: var(--st-alarm-soft) !important; }
+.empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .5rem; }
+.empty-state > mat-icon { width: 40px; height: 40px; font-size: 40px; color: var(--ink-3); }
+.empty-state p { margin: 0; font-size: .95rem; font-weight: 600; }
+.empty-state span { font-size: .82rem; }
+.label_custom { color: var(--ink-2); }
+.menu-default { background: var(--card-2); }
+.oee-det { position: relative; padding: 1rem; text-align: center; background: var(--card-2); border: 1px solid var(--rule); border-radius: var(--radius); }
+.txt-card { min-width: 0; padding: 1rem; background: var(--card); border: 1px solid var(--rule); border-radius: var(--radius); }
+.prof-dl .txt-card { display: flex; align-items: center; gap: .8rem; }
+.prof-icon { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 9px; color: var(--link); background: var(--accent-soft); }
+.mat-mdc-dialog-container { padding: 0 !important; }
+
+/* Contrast safeguards for utility-based text and status actions which remain
+   inside existing modules. Attribute selectors avoid Tailwind @apply expansion. */
+[class~="text-white"][class~="bg-blue-500"]:not(:hover) { background-color: #2563eb; }
+[class~="text-white"][class~="bg-red-500"]:not(:hover) { background-color: #dc2626; }
+[class~="text-white"]:is([class~="bg-green-500"], [class~="bg-green-600"]):not(:hover) { background-color: #15803d; }
+[class~="text-white"][class~="bg-teal-600"]:not(:hover) { background-color: #0f766e; }
+[class~="text-white"][class~="bg-emerald-600"]:not(:hover) { background-color: #047857; }
+[class~="text-white"]:is([class~="bg-amber-500"], [class~="bg-amber-600"]):not(:hover) { background-color: #b45309; }
+[class~="text-white"][class~="bg-orange-600"]:not(:hover) { background-color: #c2410c; }
+html:not(.dark) :is([class~="text-gray-400"], [class~="text-gray-500"], [class~="text-slate-400"], [class~="text-slate-500"]) { color: #5d6962; }
+html:not(.dark) :is([class~="text-green-500"], [class~="text-green-600"]) { color: #15803d; }
+html:not(.dark) [class~="text-red-500"] { color: #dc2626; }
+html:not(.dark) [class~="text-yellow-600"] { color: #a16207; }
+html:not(.dark) [class~="text-emerald-600"] { color: #047857; }
+html.dark [class~="dark:text-gray-500"] { color: var(--ink-3); }
+html.dark thead [class~="dark:text-gray-400"] { color: var(--ink-2); }

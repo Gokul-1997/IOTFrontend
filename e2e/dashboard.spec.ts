@@ -54,7 +54,7 @@ test.describe('Dashboard', () => {
       localStorage.setItem('user', JSON.stringify(user));
     });
   });
-  test('renders the machine summary and original machine cards', async ({ authedPage: page }) => {
+  test('renders the machine summary and machine directory', async ({ authedPage: page }) => {
     await page.route('**/api/dashboard*', async route => {
       await route.fulfill({
         status: 200,
@@ -66,7 +66,7 @@ test.describe('Dashboard', () => {
     await page.goto('/dashboard');
 
     // Total counts
-    await expect(page.getByRole('button', { name: /Total 3/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /All machines 3/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Running 2/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Idle 1/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Alarm 1/ })).toBeVisible();
@@ -94,13 +94,14 @@ test.describe('Dashboard', () => {
 
     await page.goto('/dashboard');
     await expect(page.getByText('MS01')).toBeVisible();          // the response was applied
-    await expect(page.getByRole('button', { name: /Total 0/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /All machines 0/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Alarm 0/ })).toBeVisible();
+    await expect(page.getByRole('status')).toContainText('No machines connected yet');
   });
 });
 
 
-test.describe('Original machine card flow', () => {
+test.describe('Machine directory flow', () => {
   test.beforeEach(async ({ authedPage: page }) => {
     await page.addInitScript(() => {
       const user = JSON.parse(localStorage.getItem('user') || '{}');

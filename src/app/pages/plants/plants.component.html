@@ -1,34 +1,30 @@
 <div class="page-wrapper">
 
   <!-- HEADER -->
-  <div class="bg-top-bar flex-wrap">
-    <div class="toolbar-left">
-      <div class="page-title">
-        <mat-icon class="title-icon">factory</mat-icon>
-        <div>
-          <h1>Plants</h1>
-        </div>
-        <span class="subtitle">{{ total }} plant{{ total !== 1 ? 's' : '' }} total</span>
-      </div>
-    </div>
+  <header class="workspace-heading">
+  <div class="workspace-heading-main">
+    <p class="workspace-eyebrow">Factory structure</p>
+    <h1 class="workspace-title">Plants</h1>
+    <p class="workspace-description">Organize the physical sites that hold your production lines and machines.</p>
+    <p class="workspace-meta">{{ total }} plant{{ total !== 1 ? 's' : '' }} total</p>
+  </div>
+  <div class="workspace-toolbar">
 
-    <div class="toolbar-right">
-      <!-- Search -->
       <div class="search-box">
         <mat-icon class="search-icon">search</mat-icon>
         <input type="text" [(ngModel)]="search" (ngModelChange)="onSearchInput()"
-          placeholder="Search code / name…" class="search-input" />
+          placeholder="Search code / name…" class="search-input" aria-label="Search plants" />
         <button *ngIf="search" mat-icon-button class="clear-btn" (click)="search=''; onSearchInput()" aria-label="Clear search" title="Clear search">
           <mat-icon>close</mat-icon>
         </button>
       </div>
-      <!-- Add Plant -->
+
       <button class="btn-primary" (click)="openCreate()" *ngIf="auth.hasAction('plants', 'create')">
         <mat-icon>add</mat-icon>
         New Plant
       </button>
     </div>
-  </div>
+</header>
 
   <!-- ── TABLE CARD ──────────────────────────────────────────────────── -->
   <div class="table-card mat-elevation-z2">
@@ -38,7 +34,7 @@
       <mat-spinner aria-label="Loading" diameter="40"></mat-spinner>
     </div>
 
-    <div class="table-wrapper">
+    <div class="table-wrapper" tabindex="0" role="region" aria-label="Plants table">
       <table mat-table [dataSource]="rows" class="machines-table">
 
         <!-- # -->

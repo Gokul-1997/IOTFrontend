@@ -43,9 +43,9 @@ test('the card and the machine page both say Part No, with the same part number'
   await expect(page.getByText('Part No', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('Comp. ID')).toHaveCount(0);
   await expect(page.getByTitle(PART_NO)).toHaveText(PART_NO);           // whole on hover when cut short
-  // a long one stays in its card (GokulDemo's floor card; Gokul: a 150px column)
+  // The part number keeps its full title while fitting the machine card.
   const box = (await page.getByTitle(PART_NO).boundingBox())!;
-  const card = (await page.locator('.floor-card').filter({ has: page.getByTitle(PART_NO) }).boundingBox())!;
+  const card = (await page.locator('.ops-machine-card').filter({ has: page.getByTitle(PART_NO) }).boundingBox())!;
   expect(box.x + box.width).toBeLessThanOrEqual(card.x + card.width);
 
   await page.getByRole('link', { name: /Open HMC - 7 - F/ }).click();
@@ -55,12 +55,12 @@ test('the card and the machine page both say Part No, with the same part number'
   await expect(page.getByTitle(PART_NO)).toHaveText(PART_NO);
 });
 
-test('no part number reads "--", not another number', async ({ page }) => {
+test('an unavailable part number keeps the empty mark', async ({ page }) => {
   await stub(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/dashboard');
   await expect(page.getByTitle(PART_NO)).toBeVisible();
   // the second card's Part No is the empty mark, never the component's internal id
   // GokulDemo's empty mark is "—" (Gokul: "--")
-  await expect(page.locator('.floor-card dd[title="—"]').filter({ hasText: '—' }).first()).toBeVisible();
+  await expect(page.locator('.ops-machine-card dd[title="—"]').filter({ hasText: '—' }).first()).toBeVisible();
 });

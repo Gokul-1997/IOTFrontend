@@ -1,1 +1,9 @@
-:host { display: block; min-height: 100vh; }
+:host { display: block; min-height: 100vh; background: var(--sf-canvas, #f4f5f2); }
+:host-context(.dark) { background: var(--sf-canvas, #111c17); }
+.tx-shell { display: flex; flex-direction: column; margin-left: 232px; min-height: calc(100vh - 72px); padding: 28px 28px 0; overflow-x: clip; }
+.tx-page { flex: 1; width: 100%; min-width: 0; max-width: 1800px; margin: 0 auto; padding-bottom: 28px; outline: none; }
+.tx-footer { width: 100%; max-width: 1800px; margin: 0 auto; padding: 17px 0 20px; border-top: 1px solid var(--sf-line, #dde3dc); display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--sf-muted, #6d7872); font-size: 9px; }
+.tx-footer strong { font-weight: 600; color: var(--sf-ink, #182622); }
+@media (min-width: 1800px) { .tx-shell { padding-inline: 40px; } }
+@media (max-width: 900px) { .tx-shell { margin-left: 0; min-height: calc(100vh - 64px); padding: 20px 18px 0; } }
+@media (max-width: 480px) { .tx-shell { padding: 17px 12px 0; } .tx-footer { flex-wrap: wrap; padding-top: 14px; font-size: 8px; } }

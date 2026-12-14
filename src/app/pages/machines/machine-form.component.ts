@@ -92,6 +92,7 @@ export class MachineFormComponent implements OnInit, AfterViewInit {
   private objectUrl: string | null = null;
   private uploadedPlantId: number | null = null;
   form!: FormGroup;
+  private initialValues?: Record<string, unknown>;
 
   /** Rendered as one row so the five axes read as a single group. */
   readonly axes = [
@@ -215,7 +216,9 @@ export class MachineFormComponent implements OnInit, AfterViewInit {
           }
           const line = this.lines.find(l => Number(l.id) === Number(this.form.value.line_id));
           if (!this.form.value.plant_id) this.form.patchValue({ plant_id: line?.plant_id ?? (this.plants.length === 1 ? this.plants[0].id : null) });
-          this.filterLines(); this.loadingOptions = false; this.cdr.markForCheck();
+          this.filterLines();
+          if (this.data && !this.initialValues) this.initialValues = this.form.getRawValue();
+          this.loadingOptions = false; this.cdr.markForCheck();
         },
         error: () => { this.loadingOptions = false; this.optionsError = 'Could not load plants and lines. Please retry.'; this.cdr.markForCheck(); }
       });
@@ -372,10 +375,10 @@ export class MachineFormComponent implements OnInit, AfterViewInit {
   private sameAsSaved(key: string): boolean {
     const value = this.form.get(key)?.value;
     if (key === 'hour_rate') {
-      const saved = this.data.hour_rate;
+      const saved = this.initialValues ? this.initialValues[key] : this.data.hour_rate;
       const empty = (v: any) => v === null || v === undefined || v === '';
       return empty(value) || empty(saved) ? empty(value) && empty(saved) : Number(value) === Number(saved);
     }
-    return value === this.data[key];
+    return value === (this.initialValues ? this.initialValues[key] : this.data[key]);
   }
 }

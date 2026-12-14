@@ -299,6 +299,7 @@ export class ProgramsComponent implements OnInit, OnDestroy {
   }
 
   async deleteFile(file: PtFile): Promise<void> {
+    if (!this.canDelete) return;
     const machine = this.selectedMachine?.machine_serial_no || 'the machine';
     const waiting = file.kind === 'NEW' && !file.delivery_status;
     const yes = await this.confirm.ask({
@@ -309,7 +310,7 @@ export class ProgramsComponent implements OnInit, OnDestroy {
       confirmText: 'Delete',
       icon: 'delete_forever'
     });
-    if (!yes) return;
+    if (!yes || !this.canDelete) return;
     this.programs.remove(file.id).pipe(takeUntil(this.destroy$)).subscribe({
       next: () => { this.toast.success(`${file.program_name} deleted`); this.loadFiles(); this.loadMachines(true); },
       error: err => this.toast.error(err?.error?.message || `Could not delete ${file.program_name}`)
@@ -319,6 +320,7 @@ export class ProgramsComponent implements OnInit, OnDestroy {
   /* ── upload ── */
 
   openUpload(): void {
+    if (!this.canUpload || !this.selectedMachine || this.selectedMachine.on_hold) return;
     this.uploadFile = null;
     this.uploadError = '';
     this.uploadProgress = null;
@@ -340,7 +342,7 @@ export class ProgramsComponent implements OnInit, OnDestroy {
 
   upload(): void {
     const machine = this.selectedMachine;
-    if (!machine || this.uploading) return;
+    if (!this.canUpload || !machine || this.uploading) return;
     // it went on hold while the dialog was open: said here, as the server would
     if (machine.on_hold) { this.uploadError = `${this.holdReason(machine)} Program transfer is off until it is running or idle again.`; return; }
     if (!this.uploadFile) { this.uploadError = 'Choose the program file.'; return; }
@@ -378,7 +380,7 @@ export class ProgramsComponent implements OnInit, OnDestroy {
 
   requestBackup(): void {
     const machine = this.selectedMachine;
-    if (!machine || this.requestingBackup || machine.on_hold) return;
+    if (!this.canBackup || !machine || this.requestingBackup || machine.backup_request || machine.on_hold) return;
     this.requestingBackup = true;
     this.programs.requestBackup(machine.id).pipe(takeUntil(this.destroy$)).subscribe({
       next: res => {

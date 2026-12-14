@@ -163,7 +163,7 @@ test('OEE Dashboard: a tile opens Reports → Machine OEE on the same dates, ran
   } })));
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/oee-dashboard');
-  const from = await page.locator('.mexa-titlebar input[type="date"]').first().inputValue();
+  const from = await page.getByLabel('From date', { exact: true }).inputValue();
 
   await page.getByRole('button', { name: /^Average availability:/ }).click();
   await expect(page).toHaveURL(/\/reports\?.*tab=machine-oee/);

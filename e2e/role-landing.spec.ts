@@ -174,7 +174,7 @@ test('Energy: whoever can set the tariff finds it in the top bar and under Maste
   await page.setViewportSize({ width: 1500, height: 900 });
   await page.goto('/energy-dashboard');
   await expect(page.getByRole('heading', { name: 'Energy Dashboard' })).toBeVisible();
-  await expect(page.locator('form.mexa-titlebar').getByRole('link', { name: 'Tariff & rates' })).toHaveAttribute('href', '/energy-tariff');
+  await expect(page.locator('form.workspace-heading').getByRole('link', { name: 'Tariff & rates' })).toHaveAttribute('href', '/energy-tariff');
 
   await page.getByRole('button', { name: 'Master' }).click();
   await page.locator('.nav-dropdown').getByRole('link', { name: 'Tariff & Rates' }).click();

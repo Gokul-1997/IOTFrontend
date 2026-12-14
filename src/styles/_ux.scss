@@ -1,19 +1,4 @@
-/* ─────────────────────────────────────────────────────────────
-   UX layer — shared by every page.
-
-   Added on top of _mexa.scss / _dialog.scss / _responsive.scss rather than
-   inside them, so the brand rules stay where they are and this layer can be
-   read on its own:
-
-     header          one height on phones/tablets, Material icons, links
-     phone menu      icons, 48px rows, hints, scrolls when long
-     filter toggle   the title-bar filters folded away on phones
-     touch & focus   24px minimum targets (WCAG 2.5.8), visible focus (2.4.7)
-     dialogs         the visible-height unit, so actions stay on screen
-     states          one look for loading / empty / error / stale
-
-   Colours are the brand's: navy #2b3990, wine #863567, the MEXA tokens.
-   ───────────────────────────────────────────────────────────── */
+/* Shared icon font, filter disclosures, accessibility and UI state contracts. */
 
 /* ── Icons: Material Icons, served with the app ───────────────
    The one icon family. The font ships in public/fonts instead of coming from
@@ -46,119 +31,11 @@
   -webkit-font-smoothing: antialiased;
 }
 
-/* ── Header ───────────────────────────────────────────────── */
-
-.header_inner {
-  display: flex; align-items: center; justify-content: space-between; gap: .75rem;
-}
-/* Below the desktop bar (1280px) nothing set a height, so the logo showed at
-   its natural size and the header took 88px of a phone screen. */
-@media (max-width: 1279px) {
-  .header_inner { height: 56px; }
-  .logo_top { width: 5.5rem; }
-}
-
-.app-brand { display: inline-flex; align-items: center; border-radius: 8px; flex: none; }
-.app-brand:focus-visible { outline: 2px solid #2b3990; outline-offset: 3px; }
-
-a.nav-btn { text-decoration: none; }
-.nav-btn {
-  display: inline-flex; align-items: center; gap: .3rem; min-height: 36px; white-space: nowrap; border: 0; cursor: pointer;
-}
-.nav-btn .material-icons, .nav-btn mat-icon { width: 20px; height: 20px; font-size: 20px; line-height: 20px; }
-.nav-btn .nav-chevron { width: 18px; height: 18px; font-size: 18px; line-height: 18px; margin-right: -4px; transition: transform .15s; }
-.nav-btn[aria-expanded="true"] .nav-chevron { transform: rotate(180deg); }
-.nav-btn:focus-visible { outline: 2px solid #863567; outline-offset: 2px; }
-
-.nav-dropdown {
-  position: absolute; top: calc(100% + 6px); left: 0; z-index: 99999;
-  display: grid; gap: 2px; min-width: 15rem; padding: .35rem; border-radius: 12px;
-  background: #fff; box-shadow: 0 16px 40px rgba(18, 14, 64, .2), 0 0 0 1px rgba(18, 14, 64, .06);
-}
-.dark .nav-dropdown { background: #161a23; box-shadow: 0 16px 40px rgba(0, 0, 0, .5), 0 0 0 1px rgba(255, 255, 255, .08); }
-.nav-dd-item {
-  display: flex; align-items: center; gap: .65rem; min-height: 40px; padding: .45rem .7rem; border-radius: 8px;
-  font-size: .9rem; font-weight: 500; color: #1f2430; text-decoration: none; white-space: nowrap;
-}
-.nav-dd-item .material-icons, .nav-dd-item mat-icon { width: 20px; height: 20px; font-size: 20px; color: #2b3990; flex: none; }
-.nav-dd-item:hover { background: #eef0fb; }
-.nav-dd-item.active { background: #863567; color: #fff; }
-.nav-dd-item.active .material-icons, .nav-dd-item.active mat-icon { color: #fff; }
-.nav-dd-item:focus-visible { outline: 2px solid #2b3990; outline-offset: -2px; }
-.dark .nav-dd-item { color: #e8ebf2; }
-.dark .nav-dd-item .material-icons, .dark .nav-dd-item mat-icon { color: #9fb3ff; }
-.dark .nav-dd-item:hover { background: #1d2133; }
-.dark .nav-dd-item.active { background: #863567; }
-
-/* round icon buttons in the header: theme, menu */
-.hdr-icon-btn {
-  display: inline-grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 999px;
-  cursor: pointer; background: transparent; color: #1f2430;
-}
-.hdr-icon-btn.is-brand { background: #2b3990; color: #fff; }
-.dark .hdr-icon-btn { color: #fff; }
-.dark .hdr-icon-btn.is-brand { background: #1d2133; }
-.hdr-icon-btn:hover { filter: brightness(1.08); }
-.hdr-icon-btn:focus-visible { outline: 2px solid #2b3990; outline-offset: 2px; }
-.dark .hdr-icon-btn:focus-visible { outline-color: #9fb3ff; }
+/* Notification control; application navigation lives in layout/. */
+.hdr-icon-btn { display: inline-grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 8px; cursor: pointer; background: transparent; color: var(--ink-2); }
+.hdr-icon-btn:hover { background: var(--card-2); }
+.hdr-icon-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .hdr-icon-btn .material-icons, .hdr-icon-btn mat-icon { width: 22px; height: 22px; font-size: 22px; }
-
-/* account dropdown rows */
-.acct-item {
-  display: flex; align-items: center; gap: .75rem; width: 100%; min-height: 40px; padding: .5rem 1rem;
-  font-size: .875rem; color: #374151; text-decoration: none; background: none; border: 0; cursor: pointer; text-align: left;
-}
-.acct-item .material-icons, .acct-item mat-icon { width: 18px; height: 18px; font-size: 18px; color: #2b3990; }
-.acct-item:hover { background: #f5f4fc; }
-.acct-item:focus-visible { outline: 2px solid #2b3990; outline-offset: -2px; }
-.acct-item.is-danger, .acct-item.is-danger .material-icons, .acct-item.is-danger mat-icon { color: #b42334; }
-.acct-item.is-danger:hover { background: #fdeaec; }
-.dark .acct-item { color: #e5e7eb; }
-.dark .acct-item:hover { background: #162d4e; }
-.dark .acct-item .material-icons, .dark .acct-item mat-icon { color: #9fb3ff; }
-.dark .acct-item.is-danger, .dark .acct-item.is-danger .material-icons, .dark .acct-item.is-danger mat-icon { color: #f59aa6; }
-
-/* ── Phone and tablet menu ────────────────────────────────── */
-
-.mobile-menu {
-  max-height: calc(100vh - 56px);
-  max-height: calc(100dvh - 56px);
-  overflow-y: auto; overscroll-behavior: contain;
-  padding: .35rem .75rem 1rem;
-  background: #fff; border-top: 1px solid #e3e6ef;
-}
-.dark .mobile-menu { background: #0b0d12; border-top-color: #252b39; }
-/* tablets: two columns, so the whole menu fits without scrolling */
-@media (min-width: 640px) {
-  .mobile-menu-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1.25rem; align-items: start; }
-}
-.mm-section { display: grid; gap: 2px; padding-bottom: .25rem; }
-.mm-group {
-  display: flex; align-items: center; gap: .45rem; margin: .8rem .5rem .25rem;
-  font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #5d6679;
-}
-.mm-group .material-icons, .mm-group mat-icon { width: 18px; height: 18px; font-size: 18px; }
-.mm-item {
-  display: flex; align-items: center; gap: .75rem; min-height: 48px; padding: .35rem .6rem; border-radius: 10px;
-  color: #1f2430; text-decoration: none; background: none; border: 0; width: 100%; text-align: left; font: inherit; cursor: pointer;
-}
-.mm-item > .material-icons, .mm-item > mat-icon { width: 22px; height: 22px; font-size: 22px; color: #2b3990; flex: none; }
-.mm-text { display: grid; min-width: 0; }
-.mm-label { font-size: .95rem; font-weight: 600; line-height: 1.25; }
-.mm-hint { font-size: .78rem; font-weight: 400; line-height: 1.3; color: #5d6679; }
-.mm-item:hover { background: #f5f4fc; }
-.mm-item.active { background: #863567; color: #fff; }
-.mm-item.active > .material-icons, .mm-item.active > mat-icon, .mm-item.active .mm-hint { color: #fff; }
-.mm-item:focus-visible { outline: 2px solid #2b3990; outline-offset: -2px; }
-.mm-item.is-danger, .mm-item.is-danger > .material-icons, .mm-item.is-danger > mat-icon { color: #b42334; }
-.mm-account { border-top: 1px solid #e3e6ef; margin-top: .5rem; padding-top: .25rem; }
-.mm-who { margin: .6rem .6rem .2rem; font-size: .8rem; color: #5d6679; }
-.dark .mm-group, .dark .mm-hint, .dark .mm-who { color: #a8b0c2; }
-.dark .mm-item { color: #e8ebf2; }
-.dark .mm-item > .material-icons, .dark .mm-item > mat-icon { color: #9fb3ff; }
-.dark .mm-item:hover { background: #161a23; }
-.dark .mm-item.active { background: #863567; }
-.dark .mm-account { border-top-color: #252b39; }
 
 /* ── Filters folded away on phones (FilterPanelDirective) ─── */
 
@@ -166,15 +43,15 @@ a.nav-btn { text-decoration: none; }
 @media (max-width: 640px) {
   .mf-toggle {
     grid-column: 1 / -1; display: flex; align-items: center; gap: .5rem; width: 100%; min-height: 44px;
-    padding: .45rem .7rem; border: 1px solid rgba(255, 255, 255, .35); border-radius: 10px;
-    background: rgba(255, 255, 255, .14); color: #fff; font: inherit; font-size: .9rem; text-align: left; cursor: pointer;
+    padding: .45rem .7rem; border: 1px solid var(--rule); border-radius: 7px;
+    background: var(--card-2); color: var(--ink); font: inherit; font-size: .9rem; text-align: left; cursor: pointer;
   }
   .mf-toggle-icon, .mf-toggle-chevron { font-size: 20px; width: 20px; height: 20px; flex: none; }
   .mf-toggle-label { font-weight: 700; flex: none; }
   .mf-toggle-summary { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .82rem; opacity: .92; }
   .mf-toggle-chevron { transition: transform .15s; }
   .mf-toggle[aria-expanded="true"] .mf-toggle-chevron { transform: rotate(180deg); }
-  .mf-toggle:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  .mf-toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   .mf-collapsible:not(.is-open) > :not(.mf-toggle) { display: none !important; }
   .mf-collapsible { width: 100%; }
 }
@@ -214,11 +91,11 @@ a.nav-btn { text-decoration: none; }
    its own. :where() keeps this at zero specificity, so a component's own
    focus style always wins. */
 :where(a, button, [role="button"], [role="tab"], [role="switch"], select, input, textarea, summary, [tabindex]):focus-visible {
-  outline: 2px solid #2b3990;
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 :where(.dark) :where(a, button, [role="button"], [role="tab"], [role="switch"], select, input, textarea, summary, [tabindex]):focus-visible {
-  outline-color: #9fb3ff;
+  outline-color: var(--focus);
 }
 
 /* ── Dialogs: actions always on screen ────────────────────── */
@@ -279,7 +156,7 @@ a.nav-btn { text-decoration: none; }
 
 /* Live Dashboard: a machine in alarm says so in words, not only by its red pulse */
 .dash-alarm-badge {
-  display: flex; align-items: center; gap: .25rem; width: max-content; 
+  display: flex; align-items: center; gap: .25rem; width: max-content;
   padding: .1rem .55rem; border-radius: 999px; background: #b42318; color: #fff;
   font-size: .75rem; font-weight: 700; letter-spacing: .02em; line-height: 1.4;
 }

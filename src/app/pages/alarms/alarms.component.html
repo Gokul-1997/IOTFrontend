@@ -1,11 +1,11 @@
-<div class="mexa-titlebar">
-  <div class="titlebar w-fit flex items-center gap-2 text-white">
-        <span class="material-icons" aria-hidden="true">warning_amber</span>
-    <h1 class="mexa-title">Machine Alarms</h1>
-    <p class="mexa-subtitle">Alarms and offline events to look into and resolve</p>
+<header class="workspace-heading">
+  <div class="workspace-heading-main">
+    <p class="workspace-eyebrow">Operational response</p>
+    <h1 class="workspace-title">Machine Alarms</h1>
+    <p class="workspace-description">Investigate active alarms and disconnections, then record their resolution.</p>
+
   </div>
-  <span class="mexa-titlebar-spacer"></span>
-  <div class="mexa-filters" appFilterPanel>
+  <div class="workspace-filterbar mexa-filters" appFilterPanel>
     <span class="mexa-filter-set">
       <label class="mexa-filter-label" for="alarm-status">Status</label>
       <select id="alarm-status" class="mexa-select" [(ngModel)]="filter.is_resolved" (change)="filter.page=1; load()">
@@ -18,7 +18,7 @@
       <span class="material-icons text-[18px]" aria-hidden="true">refresh</span>Refresh
     </button>
   </div>
-</div>
+</header>
 
 <div class="mexa-card mexa-card-flush">
   <div *ngIf="loading" class="mexa-empty" role="status">

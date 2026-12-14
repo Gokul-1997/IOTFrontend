@@ -1,22 +1,18 @@
 <div class="page-wrapper">
 
   <!-- ── TOOLBAR ──────────────────────────────────────────────────────────── -->
-  <div class="bg-top-bar flex-wrap">
-    <div class="toolbar-left">
-      <div class="page-title">
-        <mat-icon class="title-icon">category</mat-icon>
-        <div>
-          <h1>Components</h1>
-          
-        </div>
-        <span class="subtitle">{{ total }} component{{ total !== 1 ? 's' : '' }} total</span>
-      </div>
-    </div>
-    <div class="toolbar-right">
+  <header class="workspace-heading">
+  <div class="workspace-heading-main">
+    <p class="workspace-eyebrow">Production library</p>
+    <h1 class="workspace-title">Components</h1>
+    <p class="workspace-description">Maintain part definitions, machine mappings, cycle times, and production targets.</p>
+    <p class="workspace-meta">{{ total }} component{{ total !== 1 ? 's' : '' }} total</p>
+  </div>
+  <div class="workspace-toolbar">
       <div class="search-box">
         <mat-icon class="search-icon">search</mat-icon>
         <input type="text" [(ngModel)]="search" (ngModelChange)="onSearchInput()"
-          placeholder="Search part / machine…" class="search-input" />
+          placeholder="Search part / machine…" class="search-input" aria-label="Search components" />
         <button *ngIf="search" mat-icon-button class="clear-btn" (click)="search=''; onSearchInput()" aria-label="Clear search" title="Clear search">
           <mat-icon>close</mat-icon>
         </button>
@@ -26,7 +22,7 @@
         Add Component
       </button>
     </div>
-  </div>
+</header>
 
   <!-- ── TABLE CARD ────────────────────────────────────────────────────────── -->
   <div class="table-card mat-elevation-z2">
@@ -35,7 +31,7 @@
       <mat-spinner aria-label="Loading" diameter="40"></mat-spinner>
     </div>
 
-    <div class="table-wrapper">
+    <div class="table-wrapper" tabindex="0" role="region" aria-label="Components table">
       <table mat-table [dataSource]="components" class="ent-table">
 
         <!-- # -->

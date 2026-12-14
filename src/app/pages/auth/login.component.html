@@ -5,28 +5,26 @@
       <span><strong>Gokul</strong><small>Industrial intelligence</small></span>
     </a>
     <div class="story-content">
-      <span class="story-eyebrow"><i aria-hidden="true"></i>Live from the shop floor</span>
-      <h1 id="story-title">Every machine, every part, every shift — <em>in view.</em></h1>
-      <p>Watch the floor live, catch alarms the moment they are raised, and see where every minute of the shift went — utilisation, downtime and output, machine by machine.</p>
-      <!-- a machine running beside the form, its readings called out as the machine page shows them -->
-      <div class="story-demo" aria-hidden="true">
-        <app-cnc-machine [status]="demoStatus" code="VMC-DEMO" [load]="demoStatus === 'RUNNING' ? demoLoad : null" [parts]="demoParts"></app-cnc-machine>
-        <span class="demo-chip chip-state"><span class="tx-pill" [class.run]="demoStatus === 'RUNNING'" [class.idle]="demoStatus !== 'RUNNING'"><i></i>{{ demoStatus === 'RUNNING' ? 'Running' : 'Idle' }}</span></span>
-        <span class="demo-chip chip-parts"><small>Parts this shift</small><b>{{ demoParts }}</b></span>
-        <span class="demo-chip chip-load"><small>Spindle load</small><b>{{ demoStatus === 'RUNNING' ? demoLoad + '%' : '—' }}</b><i [style.width.%]="demoStatus === 'RUNNING' ? demoLoad : 0"></i></span>
+      <span class="story-eyebrow">THE CONNECTED FACTORY / 01</span>
+      <h1 id="story-title">Clarity on the floor.<br><em>Confidence in every shift.</em></h1>
+      <p>One connected workspace for your machines, production and people. Turn the signals from your shop floor into the next right action.</p>
+      <div class="auth-operation-map" aria-label="Connected manufacturing workflows">
+        <div class="operation-map-title"><span>YOUR OPERATIONS, IN SYNC</span><mat-icon aria-hidden="true">hub</mat-icon></div>
+        <div class="operation-map-row"><span class="operation-number">01</span><mat-icon aria-hidden="true">precision_manufacturing</mat-icon><span><b>Monitor the floor</b><small>Machine states, alarms &amp; live output</small></span><mat-icon aria-hidden="true">north_east</mat-icon></div>
+        <div class="operation-map-row"><span class="operation-number">02</span><mat-icon aria-hidden="true">work_history</mat-icon><span><b>Keep production moving</b><small>Jobs, allocations &amp; shift performance</small></span><mat-icon aria-hidden="true">north_east</mat-icon></div>
+        <div class="operation-map-row"><span class="operation-number">03</span><mat-icon aria-hidden="true">construction</mat-icon><span><b>Stay ahead of downtime</b><small>Maintenance, breakdowns &amp; reliability</small></span><mat-icon aria-hidden="true">north_east</mat-icon></div>
       </div>
-      <div class="story-facts"><span><mat-icon aria-hidden="true">sensors</mat-icon>Live from every machine</span><span><mat-icon aria-hidden="true">notification_important</mat-icon>Alarms as they happen</span><span><mat-icon aria-hidden="true">insights</mat-icon>OEE, shift by shift</span></div>
     </div>
     <footer class="story-footer"><span>Built around your operations.</span><span class="mono">G / 01</span></footer>
   </section>
 
   <section class="auth-workspace" aria-labelledby="login-title">
-    <div class="workspace-top"><span class="workspace-label">Your operations, connected.</span><button type="button" class="theme-switch" (click)="toggleDark()" [attr.aria-label]="isDark ? 'Switch to light mode' : 'Switch to dark mode'" [attr.aria-pressed]="isDark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path *ngIf="!isDark" d="M20.6 13.6A9 9 0 0 1 10.4 3.4 9 9 0 1 0 20.6 13.6Z"/><g *ngIf="isDark"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g></svg></button></div>
+    <div class="workspace-top"><span class="workspace-label">Industrial intelligence. Human clarity.</span><button type="button" class="theme-switch" (click)="toggleDark()" [attr.aria-label]="isDark ? 'Switch to light mode' : 'Switch to dark mode'" [attr.aria-pressed]="isDark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path *ngIf="!isDark" d="M20.6 13.6A9 9 0 0 1 10.4 3.4 9 9 0 1 0 20.6 13.6Z"/><g *ngIf="isDark"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g></svg></button></div>
     <div class="auth-form-wrap">
-      <span class="auth-contour" aria-hidden="true"><i></i></span>
-      <span class="eyebrow">Workspace access</span>
-      <h2 id="login-title">Welcome back.</h2>
-      <p class="auth-intro">Sign in to your Gokul workspace.</p>
+
+      <span class="eyebrow">GOKUL / WORKSPACE ACCESS</span>
+      <h2 id="login-title">Your next shift starts here.</h2>
+      <p class="auth-intro">Sign in to see your operations, together.</p>
       <form [formGroup]="form" (ngSubmit)="submit()" class="auth-form" [attr.aria-busy]="loading" novalidate>
         <div class="field-group">
           <label for="login-email">Email address</label>

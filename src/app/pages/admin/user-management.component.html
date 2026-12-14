@@ -1,10 +1,10 @@
 <div class="admin-workspace" [class.super-admin]="auth.isSntSuper()">
   <ng-container *ngIf="auth.isSntSuper(); else companyUsers">
-    <header class="admin-heading">
+    <header class="admin-heading workspace-heading">
       <div>
-        <p class="admin-eyebrow"><span class="material-icons" aria-hidden="true">admin_panel_settings</span> Super administration</p>
-        <h1 class="mexa-title">Company Admins</h1>
-        <p class="admin-description">One admin per company, created with the company. Each admin manages their company’s users and roles.</p>
+        <p class="admin-eyebrow workspace-eyebrow"><span class="material-icons" aria-hidden="true">admin_panel_settings</span> Super administration</p>
+        <h1 class="workspace-title">Company Admins</h1>
+        <p class="admin-description workspace-description">One admin per company, created with the company. Each admin manages their company’s users and roles.</p>
       </div>
     </header>
 
@@ -135,20 +135,18 @@
 
   <ng-template #companyUsers>
 <div>
-  <div class="mexa-titlebar">
-    <div class="flex gap-2 items-center">
-        <h1 class="mexa-title">{{ auth.isSntSuper() ? 'Company Admins' : 'User Management' }}</h1>
-        <p class="mexa-subtitle" *ngIf="!auth.isSntSuper()">( Create your company's users and give each one a role )</p>
-        <!-- S&T sees one admin per company, the one made with the company.
-             Anyone else, a second full-access admin included, the company adds. -->
-        <p class="mexa-subtitle" *ngIf="auth.isSntSuper()">One admin per company, created with the company. The admin adds everyone else, including anyone else who needs full access.</p>
-    </div>
-    <span class="mexa-titlebar-spacer"></span>
-    <button type="button" *ngIf="!auth.isSntSuper()" (click)="openCreateModal()"
+  <header class="workspace-heading">
+  <div class="workspace-heading-main">
+    <p class="workspace-eyebrow">Workspace administration</p>
+    <h1 class="workspace-title">{{ auth.isSntSuper() ? 'Company Admins' : 'User Management' }}</h1>
+    <p class="workspace-description">Manage account access and company roles from a single permission workspace.</p>
+
+  </div>
+  <div class="workspace-toolbar"><button type="button" *ngIf="!auth.isSntSuper()" (click)="openCreateModal()"
         class="ui-btn ui-btn-primary">
         + Create User
-      </button>
-  </div>
+      </button></div>
+</header>
 
   <app-admin-tabs></app-admin-tabs>
 

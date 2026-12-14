@@ -11,7 +11,7 @@ interface Seg { state: State; from: number; to: number; }
 interface Brk { name: string; from: number; to: number; }
 
 const POLL_MS = 60_000;
-const COLOR: Record<State, string> = { RUNNING: '#22c55e', IDLE: '#f5a623', ALARM: '#e03131', OFF: '#94a3b8' };
+const COLOR: Record<State, string> = { RUNNING: '#377d68', IDLE: '#cfb16b', ALARM: '#c64e41', OFF: '#91a09a' };
 const WORD: Record<State, string> = { RUNNING: 'Running', IDLE: 'Idle', ALARM: 'Alarm', OFF: 'Off' };
 const clock = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
 
@@ -31,19 +31,25 @@ const clock = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-dig
   imports: [CommonModule, RouterModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
-    .tl-bar { position: relative; height: 36px; border-radius: 8px; overflow: hidden; outline: none;
-              background: repeating-linear-gradient(135deg, rgba(148,163,184,.14) 0 6px, rgba(148,163,184,.26) 6px 12px); }
-    .tl-bar:focus-visible { box-shadow: 0 0 0 3px #2b3a8f; }
+    :host { display: block; min-width: 0; }
+    .tl-panel { background: var(--sf-surface, #fff); border: 1px solid var(--sf-border, #dde3dc); border-radius: 11px; padding: 22px; color: var(--sf-ink, #182622); }
+    .tl-panel h3 { font-size: 16px; font-weight: 500; letter-spacing: -.35px; margin-bottom: 12px; color: var(--sf-ink, #182622); }
+    .tl-panel h3 > span { font-size: 10px; color: var(--sf-muted, #66746c); }
+    .tl-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; padding-top: 16px; }
+    .tl-footer > div { font-size: 10px; justify-content: flex-start; color: var(--sf-muted, #66746c); }
+    .tl-footer > p { color: var(--sf-muted, #66746c); font-size: 9px; text-align: left; }
+    .tl-bar { position: relative; height: 28px; border-radius: 5px; overflow: hidden; outline: none;
+              background: var(--sf-canvas, #f4f5f2); }
+    .tl-bar:focus-visible { box-shadow: 0 0 0 3px #123f32; }
     .tl-seg { position: absolute; top: 0; bottom: 0; }
     .tl-seg + .tl-seg { box-shadow: inset 1px 0 0 rgba(255,255,255,.55); }
     .tl-seg.is-focus { box-shadow: inset 0 0 0 2px #111827; z-index: 2; }
     .tl-break { position: absolute; top: 0; bottom: 0; z-index: 1; pointer-events: none;
-                background: repeating-linear-gradient(135deg, rgba(255,255,255,.62) 0 4px, rgba(255,255,255,0) 4px 9px);
-                border-left: 2px solid rgba(17,24,39,.55); border-right: 2px solid rgba(17,24,39,.55); }
+                background: #ffffff55; border: 1px dashed #53685c; }
     .tl-now { position: absolute; top: -4px; bottom: -4px; width: 2px; background: #111827; z-index: 3; pointer-events: none; }
     .tl-tip { position: absolute; bottom: calc(100% + 10px); transform: translateX(-50%); z-index: 5; pointer-events: none;
               white-space: nowrap; border-radius: 10px; padding: .45rem .7rem;
-              background: #fff; color: #1f2430; border: 1px solid #d5d9e4; box-shadow: 0 6px 18px rgba(17,20,45,.16); }
+              background: var(--sf-surface, #fff); color: var(--sf-ink, #182622); border: 1px solid var(--sf-border, #dde3dc); box-shadow: 0 6px 18px rgba(17,20,45,.16); }
     .tl-tip::after { content: ''; position: absolute; top: 100%; left: 50%; transform: translateX(-50%);
                      border: 7px solid transparent; border-top-color: #fff; }
     .tl-axis { position: relative; height: 18px; margin: 4px 20px 0px 20px; }
@@ -51,15 +57,15 @@ const clock = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-dig
                color: var(--mexa-ink-3, #5d6679); font-variant-numeric: tabular-nums; white-space: nowrap; }
     .tl-tick::before { content: ''; position: absolute; left: 50%; top: -4px; width: 1px; height: 4px; background: currentColor; }
     .tl-swatch { width: .75rem; height: .75rem; border-radius: 3px; flex: none; }
-    .tl-swatch-break { background: repeating-linear-gradient(135deg, #cbd5e1 0 3px, #fff 3px 6px); border: 1px solid #64748b; }
-    :host-context(.dark) .tl-tip { background: #1d2230; color: #e8ebf2; border-color: #353c4d; }
-    :host-context(.dark) .tl-tip::after { border-top-color: #1d2230; }
+    .tl-swatch-break { background: var(--sf-canvas, #f4f5f2); border: 1px dashed #53685c; }
+    :host-context(.dark) .tl-tip { background: var(--sf-surface); color: var(--sf-ink); border-color: var(--sf-border); }
+    :host-context(.dark) .tl-tip::after { border-top-color: var(--sf-surface); }
     :host-context(.dark) .tl-now { background: #e8ebf2; }
     :host-context(.dark) .tl-seg.is-focus { box-shadow: inset 0 0 0 2px #fff; }
-    :host-context(.dark) .tl-bar:focus-visible { box-shadow: 0 0 0 3px #9fb3ff; }
+    :host-context(.dark) .tl-bar:focus-visible { box-shadow: 0 0 0 3px #d8f49b; }
   `],
   template: `
-  <section class="bg-white bg-inner rounded-xl p-4 shadow-xl mt-2 shift_timeline" aria-labelledby="tlTitle">
+  <section class="tl-panel shift_timeline" aria-labelledby="tlTitle">
     <h3 *ngIf="!data" id="tlTitle" class="text-base font-semibold mb-3">Shift Timeline</h3>
     <div *ngIf="loading && !data" class="h-9 rounded-lg bg-gray-100 dark:bg-gray-800 animate-pulse" aria-busy="true" aria-label="Loading the shift timeline"></div>
     <p *ngIf="error" class="text-sm text-red-700 dark:text-red-400" role="alert">{{ error }}</p>
@@ -70,7 +76,7 @@ const clock = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-dig
         Shift Timeline<span *ngIf="d.shift" class="font-normal text-gray-600 dark:text-gray-400">
           · {{ d.shift.code }} ({{ t(d.shift.start) }} – {{ t(d.shift.end) }})</span>
       </h3>
-      
+
       <p *ngIf="d.totals" class="text-xs text-gray-700 dark:text-gray-300">
         Elapsed : <strong>{{ dur(d.totals.elapsed) }}</strong>
         <span class="mx-2 text-gray-300 dark:text-gray-600" aria-hidden="true">|</span>
@@ -112,7 +118,7 @@ const clock = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-dig
 
       <!-- spoken when the keyboard steps to a period -->
       <p class="sr-only" aria-live="polite">{{ spoken }}</p>
-    <div class="text-center flex gap-8 pt-4 justify-center items-center mt-4">
+    <div class="tl-footer">
       <div class="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 mt-0 text-sm text-gray-700 dark:text-gray-300">
         <span *ngFor="let s of states" class="inline-flex items-center gap-1.5">
           <i class="tl-swatch" [style.background]="color(s)" aria-hidden="true"></i>

@@ -107,7 +107,7 @@ for (const s of screens) {
     await page.goto(s.path);
 
     // the shell paints immediately; the data has not arrived yet
-    await expect(page.locator('.mexa-titlebar')).toBeVisible();
+    await expect(page.locator('.workspace-heading')).toBeVisible();
 
     // No click, no hover, no keyboard — if this needs an event to appear,
     // that is precisely the reported bug.

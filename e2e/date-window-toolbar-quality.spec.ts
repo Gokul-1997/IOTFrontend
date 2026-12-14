@@ -73,7 +73,7 @@ test.describe('the three-month date window', () => {
 test.describe('one Reports toolbar for every tab', () => {
   test('every tab offers CSV and Excel; nobody sees an Email button; no second search row', async ({ page }) => {
     await asAdmin(page);
-    const bar = page.locator('.toolbar-right');
+    const bar = page.locator('.workspace-toolbar');
 
     await page.goto('/reports?tab=production');
     await expect(bar.getByRole('button', { name: /Columns/ })).toBeVisible();

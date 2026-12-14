@@ -1,5 +1,4 @@
 import { test, expect } from './fixtures/auth';
-import { mkdirSync } from 'node:fs';
 
 // Test readings are never included in the application bundle.
 const machines = Array.from({ length: 6 }, (_, i) => ({
@@ -25,7 +24,7 @@ test.beforeEach(async ({ authedPage: page }) => {
   await page.route('**/api/dashboard?*', route => route.fulfill({ json: live }));
 });
 
-test('the floor leads, the cards follow it, and each keeps machine image, details, times and output', async ({ authedPage: page }) => {
+test('the operations overview prioritizes attention and the directory keeps image, details, times and output', async ({ authedPage: page }, testInfo) => {
   const errors: string[] = [], analyticsRequests: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('request', request => { if (request.url().includes('/dashboard/factory')) analyticsRequests.push(request.url()); });
@@ -39,17 +38,21 @@ test('the floor leads, the cards follow it, and each keeps machine image, detail
   await expect(cards.first()).toContainText('03:30:00');
   await expect(cards.first()).toContainText('00:35:20');
   await expect(cards.first().locator('.machine-quantities')).toContainText('380');
-  // Plant Command (27 Oct 2026): the plant floor opens the page, a block for each machine, and the cards follow it straight away
-  await expect(page.locator('.floor-scene .pod')).toHaveCount(6);
-  const band = (await page.locator('.floor-band').boundingBox())!;
-  expect((await cards.first().boundingBox())!.y).toBeLessThan(band.y + band.height + 120);
-  expect(await page.locator('.machine-picture img').first().evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBeTruthy();
+  const overview = page.getByRole('region', { name: 'Operations overview' });
+  await expect(overview.getByRole('img', { name: '4 of 6 machines running' })).toBeVisible();
+  await expect(overview).toContainText('82.6%');
+  const attention = overview.getByRole('complementary', { name: 'Machines needing attention on this page' });
+  await expect(attention.getByRole('link')).toHaveText([/CNC-04.*Alarm/, /VMC-05.*Offline/, /VMC-03.*Idle/]);
+  await expect(attention.getByRole('link').first()).toHaveAttribute('href', '/dashboard/live/4');
+  expect((await cards.first().boundingBox())!.y).toBeGreaterThanOrEqual((await overview.boundingBox())!.y + (await overview.boundingBox())!.height);
+  await expect(cards.first().locator('.ops-card-target')).toContainText('95%');
+  await expect(cards.nth(4).locator('.machine-utilization strong')).toHaveText('—');
+  expect(await page.locator('.ops-machine-image img').first().evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBeTruthy();
   await expect(page.locator('app-operations-analytics')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Dashboards', exact: true })).toBeVisible();
-  mkdirSync('dist/previews', { recursive: true });
-  await page.screenshot({ path: 'dist/previews/gokul-card-dashboard.png', fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath('foundry-card-dashboard.png'), fullPage: true, animations: 'disabled' });
   await page.evaluate(() => document.documentElement.classList.add('dark'));
-  await page.screenshot({ path: 'dist/previews/gokul-card-dashboard-dark.png', fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath('foundry-card-dashboard-dark.png'), fullPage: true, animations: 'disabled' });
   expect(analyticsRequests).toEqual([]);
   expect(errors).toEqual([]);
 });
@@ -60,21 +63,21 @@ test('Running, Idle, Offline and Alarm filters match their displayed counts', as
   for (const [name, count] of [['Running', 4], ['Idle', 1], ['Offline', 1], ['Alarm', 1]] as const) {
     await page.getByRole('button', { name: new RegExp('^' + name + ' ' + count) }).click();
     await expect(page.locator('.machine-card')).toHaveCount(count);
-    if (name !== 'Running') await expect(page.locator('.machine-state')).toHaveText(name.toUpperCase());
+    await expect(page.getByRole('button', { name: new RegExp('^' + name + ' ' + count) })).toHaveAttribute('aria-pressed', 'true');
+    if (name !== 'Running') await expect(page.locator('.machine-state')).toHaveText(name);
   }
   await expect(page.locator('.machine-card')).toContainText('Machine running · alarm active');
-  await page.getByRole('button', { name: /^Total 6/ }).click();
+  await page.getByRole('button', { name: /^All machines 6/ }).click();
   await expect(page.locator('.machine-card')).toHaveCount(6);
 });
 
-test('phone cards keep all readings and status filters without sideways scrolling', async ({ authedPage: page }) => {
+test('phone cards keep all readings and status filters without sideways scrolling', async ({ authedPage: page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/dashboard');
   await expect(page.locator('.machine-card')).toHaveCount(6);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await expect(page.getByRole('button', { name: /^Alarm 1/ })).toBeVisible();
-  mkdirSync('dist/previews', { recursive: true });
-  await page.screenshot({ path: 'dist/previews/gokul-card-dashboard-mobile.png' });
+  await page.screenshot({ path: testInfo.outputPath('foundry-card-dashboard-mobile.png'), fullPage: true, animations: 'disabled' });
   await page.locator('.machine-card').first().focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/dashboard\/live\/1$/);
@@ -84,7 +87,7 @@ test('a missing machine image uses the neutral placeholder', async ({ authedPage
   await page.route('**/missing-machine.png', route => route.fulfill({ status: 404, body: '' }));
   await page.route('**/api/dashboard?*', route => route.fulfill({ json: { success: true, data: { machines: [{ ...machines[0], image_url: '/missing-machine.png' }] } } }));
   await page.goto('/dashboard');
-  const image = page.locator('.machine-picture img');
+  const image = page.locator('.ops-machine-image img');
   await expect(image).toHaveAttribute('src', /machine-placeholder.svg$/);
   expect(await image.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0)).toBeTruthy();
 });
@@ -105,7 +108,7 @@ test('preserves six-card pagination and automatic page advance with a pause cont
   await expect(page.locator('.machine-card')).toHaveCount(6);
 });
 
-test('top navigation retains the original dashboard destinations', async ({ authedPage: page }) => {
+test('workspace navigation retains the dashboard destinations', async ({ authedPage: page }) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.goto('/dashboard');
   await page.getByRole('button', { name: 'Dashboards', exact: true }).click();

@@ -1,14 +1,14 @@
-<div class="mexa-titlebar">
-  <div class="titlebar w-fit flex items-center gap-2 text-white">
-        <span class="material-icons" aria-hidden="true">pause_circle</span>
-    <h1 class="mexa-title">Downtime Management</h1>
-    <p class="mexa-subtitle">( Track and classify machine downtime events )</p>
+<header class="workspace-heading">
+  <div class="workspace-heading-main">
+    <p class="workspace-eyebrow">Operational response</p>
+    <h1 class="workspace-title">Downtime Management</h1>
+    <p class="workspace-description">Classify lost production time and maintain a consistent set of reason codes.</p>
+
   </div>
-  <span class="mexa-titlebar-spacer"></span>
-  <button *ngIf="activeTab === 'reasons' && auth.hasAction('downtime', 'create')" type="button" class="ui-btn ui-btn-primary" (click)="openReasonForm()">
+  <div class="workspace-toolbar"><button *ngIf="activeTab === 'reasons' && auth.hasAction('downtime', 'create')" type="button" class="ui-btn ui-btn-primary" (click)="openReasonForm()">
     + Add reason code
-  </button>
-</div>
+  </button></div>
+</header>
 
 <div class="ui-tabs ui-tabs-center" role="tablist" uiTabs aria-label="Downtime views">
 

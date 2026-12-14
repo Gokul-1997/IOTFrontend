@@ -1,180 +1,57 @@
-<div class="machine-workspace">
-  <header class="tx-titlebar machine-band">
-    <div class="band-main">
-      <nav class="tx-crumb" aria-label="Breadcrumb"><a routerLink="/dashboard">Live Dashboard</a><span aria-hidden="true">/</span>Machine</nav>
-      <!-- the name is a dropdown of the company's machines, with search: the next machine opens on this page -->
-      <app-machine-switcher class="tx-title machine-switch" [machineId]="machineId" [name]="machine?.machine_serial_no || machine?.name || ''"
-                            [status]="liveStatus" [alarm]="alarmActive"></app-machine-switcher>
-      <div class="tx-subtitle">
-        <span class="tx-pill status-pill" [ngClass]="statePill(liveStatus)"><i aria-hidden="true"></i>{{ liveStatus }}</span>
-        <span *ngIf="alarmActive && liveStatus !== 'ALARM'" class="tx-pill alarm status-pill"><i aria-hidden="true"></i>ALARM</span>
-        <span>{{ liveMode ? 'Mode ' + liveMode : 'Mode not reported' }}</span>
-        <span class="tx-updated"><mat-icon aria-hidden="true">sync</mat-icon>{{ lastUpdated ? 'updated ' + (lastUpdated | date:'h:mm:ss a':'+0530') : 'waiting for machine data' }}</span>
-      </div>
+<div class="ops-detail">
+  <header class="detail-heading">
+    <div class="detail-identity">
+      <nav class="detail-breadcrumb" aria-label="Breadcrumb"><a routerLink="/dashboard">Live Dashboard</a><mat-icon aria-hidden="true">chevron_right</mat-icon><span>Machine overview</span></nav>
+      <app-machine-switcher class="detail-machine-switch" [machineId]="machineId" [name]="machine?.machine_serial_no || machine?.name || ''" [status]="liveStatus" [alarm]="alarmActive"></app-machine-switcher>
+      <div class="detail-state-line"><span class="detail-status" [ngClass]="stateClass"><i aria-hidden="true"></i>{{ displayStatus }}</span><span *ngIf="alarmActive && liveStatus !== 'ALARM'">Operating state: {{ liveStatus }}</span><span>{{ liveMode ? 'Mode ' + liveMode : 'Mode not reported' }}</span><span class="detail-machine-id">Machine ID {{ machineId }}</span></div>
     </div>
-    <div class="tx-filters floor-actions">
-      <span class="floor-clock"><span class="clock-meta"><span class="shift-name">{{ shift?.shift_code || 'Current shift' }}</span><span>{{ currentDateStr }}</span></span><span class="clock-time"><strong>{{ currentTime }}</strong><small>IST</small></span></span>
-      <button type="button" class="tx-btn tx-btn-ghost" (click)="refresh()" [disabled]="loading" aria-label="Refresh machine readings"><mat-icon aria-hidden="true" [class.spin]="loading">refresh</mat-icon><span>Refresh</span></button>
-    </div>
+    <div class="detail-tools"><div class="detail-clock"><strong>{{ currentTime }}</strong><span>{{ currentDateStr }} · IST</span></div><button type="button" class="detail-button" (click)="refresh()" [disabled]="loading" aria-label="Refresh machine readings"><mat-icon aria-hidden="true" [class.spin]="loading">refresh</mat-icon>Refresh</button></div>
   </header>
 
-  <div *ngIf="loading && !lastUpdated" class="tx-notice" role="status">Loading machine readings…</div>
-  <div *ngIf="loadError" class="tx-notice warn" role="alert"><span>{{ lastUpdated ? 'Refresh unsuccessful. Showing the last available readings.' : 'Machine readings are unavailable.' }}</span> <button type="button" (click)="refresh()">Try again</button></div>
-  <div *ngIf="alarmActive" class="tx-notice bad machine-alarm" role="alert">
-    <mat-icon aria-hidden="true">report</mat-icon>
-    <div>
-      <strong>This machine is in alarm.</strong>
-      <ul *ngIf="activeAlarms.length; else alarmNoDetail">
-        <li *ngFor="let a of activeAlarms"><b>{{ a.alarm_code || 'Alarm' }}</b> {{ a.message || a.alarm_type }} <span>· since {{ a.started_at | date:'d MMM, h:mm a':'+0530' }}{{ a.severity ? ' · ' + (a.severity | titlecase) : '' }}</span></li>
-      </ul>
-      <ng-template #alarmNoDetail><p>The controller reports an alarm; its code has not been recorded yet.</p></ng-template>
-      <p *ngIf="liveStatus === 'IDLE'">Status shows IDLE because a machine in alarm stops cutting.</p>
-    </div>
-  </div>
+  <div *ngIf="loading && !lastUpdated" class="detail-notice" role="status"><mat-icon aria-hidden="true">sync</mat-icon>Loading machine readings…</div>
+  <div *ngIf="loadError" class="detail-notice warning" role="alert"><mat-icon aria-hidden="true">wifi_off</mat-icon><span>{{ lastUpdated ? 'Refresh unsuccessful. Showing the last available readings.' : 'Machine readings are unavailable.' }}</span><button type="button" (click)="refresh()">Try again</button></div>
+  <div *ngIf="alarmActive" class="detail-notice alarm machine-alarm" role="alert"><mat-icon aria-hidden="true">report</mat-icon><div><strong>This machine is in alarm.</strong><ul *ngIf="activeAlarms.length; else alarmNoDetail"><li *ngFor="let a of activeAlarms"><b>{{ a.alarm_code || 'Alarm' }}</b> {{ a.message || a.alarm_type }} <span>· since {{ a.started_at | date:'d MMM, h:mm a':'+0530' }}{{ a.severity ? ' · ' + (a.severity | titlecase) : '' }}</span></li></ul><ng-template #alarmNoDetail><p>The controller reports an alarm; its code has not been recorded yet.</p></ng-template><p *ngIf="liveStatus === 'IDLE'">Status shows IDLE because a machine in alarm stops cutting.</p></div></div>
 
-  <!-- the cockpit: the machine's instruments, read at a glance — spindle load,
-       OEE and the shift's parts as dials, its state as a warning panel -->
-  <section class="cockpit machine-panel" [ngClass]="'st-' + stateClass" [class.alarm-blink]="alarmActive" aria-labelledby="cockpit-heading">
-    <header class="cockpit-head">
-      <h2 class="cockpit-title" id="cockpit-heading">Live instruments</h2>
-      <span class="cockpit-id">Machine ID {{ machineId }}</span>
-    </header>
-
-    <div class="cockpit-dials">
-      <!-- spindle load: normal to 80 %, high to 100 %, overload past it -->
-      <div class="gauge gauge-load" [ngClass]="'z-' + loadZone">
-        <svg viewBox="0 0 240 200" aria-hidden="true" focusable="false">
-          <path *ngFor="let z of dials.zones" class="dial-zone" [ngClass]="z.cls" [attr.d]="z.d"/>
-          <path class="dial-ticks" [attr.d]="dials.loadTicks"/>
-          <text *ngFor="let l of dials.loadLabels" class="dial-label" [attr.x]="l.x" [attr.y]="l.y">{{ l.text }}</text>
-          <path class="dial-track" [attr.d]="dials.track"/>
-          <path class="dial-value" [attr.d]="dials.track" pathLength="100" [attr.stroke-dasharray]="dash(loadPercent)" [attr.visibility]="(loadPercent ?? 0) > 0 ? null : 'hidden'"/>
-          <g class="dial-needle" [style.transform]="loadNeedle"><polygon points="110,120 120,114.5 194,120 120,125.5"/></g>
-          <circle class="dial-hub" cx="120" cy="120" r="9"/>
-        </svg>
-        <p class="gauge-read"><b class="gauge-value">{{ spindleText(liveSpindleLoad) }}</b><span>Spindle load · {{ loadWord }}</span></p>
-      </div>
-
-      <!-- OEE: its three factors as rings, the product in the middle -->
-      <div class="gauge gauge-oee">
-        <svg viewBox="0 0 260 260" aria-hidden="true" focusable="false">
-          <ng-container *ngFor="let r of dials.rings; let i = index">
-            <path class="oee-track" [attr.d]="r.d"/>
-            <path class="oee-value" [ngClass]="'f' + i" [attr.d]="r.d" pathLength="100" [attr.stroke-dasharray]="dash(oeeFactors[i].value)" [attr.visibility]="(oeeFactors[i].value ?? 0) > 0 ? null : 'hidden'"/>
-            <text class="oee-letter" [attr.x]="r.x" [attr.y]="r.y">{{ r.letter }}</text>
-          </ng-container>
-        </svg>
-        <p class="gauge-read oee-core"><b><span class="oee-number">{{ number(oee?.oee) === null ? '—' : (oee.oee | number:'1.0-1') + '%' }}</span></b><span>OEE this shift <app-metric-help topic="oee" basis="shift"></app-metric-help></span></p>
-      </div>
-
-      <!-- the shift's parts against its target -->
-      <div class="gauge gauge-parts" [class.done]="(attainment ?? 0) >= 100">
-        <svg viewBox="0 0 240 200" aria-hidden="true" focusable="false">
-          <path class="dial-ticks" [attr.d]="dials.partTicks"/>
-          <text *ngFor="let l of dials.partLabels" class="dial-label" [attr.x]="l.x" [attr.y]="l.y">{{ l.text }}</text>
-          <path class="dial-track" [attr.d]="dials.track"/>
-          <path class="dial-value" [attr.d]="dials.track" pathLength="100" [attr.stroke-dasharray]="dash(attainment)" [attr.visibility]="(attainment ?? 0) > 0 ? null : 'hidden'"/>
-        </svg>
-        <p class="gauge-read"><b class="output-number">{{ livePartCount === null ? '—' : (livePartCount | number) }}</b>
-          <span>{{ target === null ? 'Parts this shift · no target set' : 'of ' + (target | number) + ' · ' + (attainment | number:'1.0-0') + '% made' }} <app-metric-help topic="produced" basis="shift"></app-metric-help></span></p>
-      </div>
-    </div>
-
-    <!-- what each ring is, with its figure -->
-    <ul class="oee-legend">
-      <li *ngFor="let f of oeeFactors; let i = index" [ngClass]="'f' + i"><i aria-hidden="true"></i>{{ f.label }} <b>{{ f.value === null ? '—' : (f.value | number:'1.0-1') + '%' }}</b><app-metric-help [topic]="f.topic" basis="shift"></app-metric-help></li>
-    </ul>
-
-    <!-- the warning panel: the lit lamps say the state; the readouts beside them -->
-    <div class="annunciator">
-      <div class="lamps" aria-hidden="true">
-        <span *ngFor="let l of lamps" class="lamp" [ngClass]="l.key" [class.on]="l.on">{{ l.label }}</span>
-      </div>
-      <dl class="readouts">
-        <div class="readout"><dt>Mode</dt><dd>{{ liveMode || '—' }}</dd></div>
-        <div class="readout readout-feed"><dt>Feed</dt><dd>{{ liveFeed === null ? '—' : (liveFeed | number:'1.0-0') }}<small>mm/min</small></dd></div>
-        <div class="readout time-values"><dt>Run · idle</dt><dd><span>{{ formatDuration(runTime) }}</span><small>·</small><span>{{ formatDuration(idleTime) }}</span></dd></div>
-        <div class="readout" *ngIf="auth.hasWidget('dashboard:live', 'power-consume')"><dt>Energy this shift</dt><dd>{{ number(power?.shift_kwh) === null ? '—' : (power.shift_kwh | number:'1.1-1') }}<small>kWh</small></dd></div>
-      </dl>
-    </div>
+  <section aria-label="Live machine readings" class="detail-kpis">
+    <article class="detail-kpi primary">
+      <div class="detail-kpi-label">Shift output <app-metric-help topic="produced" basis="shift"></app-metric-help><mat-icon aria-hidden="true">inventory_2</mat-icon></div>
+      <div class="detail-kpi-value output-number">{{ livePartCount === null ? '—' : (livePartCount | number) }}<small>parts</small></div>
+      <div class="detail-kpi-note">{{ target === null ? 'No production target set' : 'of ' + (target | number) + ' planned · ' + (attainment | number:'1.0-1') + '%' }}</div>
+      <div class="detail-progress" aria-hidden="true"><i [style.width.%]="boundedPercent(attainment)"></i></div>
+    </article>
+    <article class="detail-kpi">
+      <div class="detail-kpi-label">Overall effectiveness <app-metric-help topic="oee" basis="shift"></app-metric-help><mat-icon aria-hidden="true">data_usage</mat-icon></div>
+      <div class="detail-kpi-value oee-number">{{ number(oee?.oee) === null ? '—' : (oee.oee | number:'1.0-1') }}<small *ngIf="number(oee?.oee) !== null">%</small></div>
+      <div class="detail-kpi-note">OEE for the current shift</div>
+      <div class="detail-progress" aria-hidden="true"><i [style.width.%]="boundedPercent(oee?.oee)"></i></div>
+    </article>
+    <article class="detail-kpi" [ngClass]="'load-' + loadZone">
+      <div class="detail-kpi-label">Spindle load <app-metric-help topic="spindle_load"></app-metric-help><mat-icon aria-hidden="true">speed</mat-icon></div>
+      <div class="detail-kpi-value gauge-value">{{ liveSpindleLoad === null ? '—' : (liveSpindleLoad | number:'1.0-0') }}<small *ngIf="liveSpindleLoad !== null">%</small><span class="detail-load-band">{{ loadWord }}</span></div>
+      <div class="detail-kpi-note">High above 80% · overload above 100%</div>
+      <div class="detail-load-track" aria-hidden="true"><i [style.width.%]="loadPercent || 0"></i><span style="left:53.33%"></span><span style="left:66.66%"></span></div>
+    </article>
+    <article class="detail-kpi">
+      <div class="detail-kpi-label">Current feed <app-metric-help topic="feed_rate"></app-metric-help><mat-icon aria-hidden="true">trending_flat</mat-icon></div>
+      <div class="detail-kpi-value">{{ liveFeed === null ? '—' : (liveFeed | number:'1.0-0') }}<small *ngIf="liveFeed !== null">mm/min</small></div>
+      <div class="detail-kpi-note">{{ lastUpdated ? 'Updated ' + (lastUpdated | date:'h:mm:ss a':'+0530') + ' IST' : 'Waiting for machine data' }}</div>
+      <div class="detail-sensor-line"><i aria-hidden="true"></i>{{ liveMode || 'Mode not reported' }}</div>
+    </article>
   </section>
 
-  <!-- who is on it and what it is making: the job's flight strip -->
-  <section class="flight-strip" aria-label="Operator and part">
-    <span class="machine-photo"><img [appStoredImage]="machine?.image_url || machine?.image || '/images/product/machine-placeholder.svg'" imageFallback="/images/product/machine-placeholder.svg" [alt]="machine?.machine_serial_no || 'Industrial machine'"></span>
-    <dl class="strip-cells">
-      <div><dt>Operator</dt><dd>{{ operator?.operator_name || 'Unassigned' }}</dd></div>
-      <div><dt>Employee ID</dt><dd class="mono">{{ operator?.employee_id || '—' }}</dd></div>
-      <div><dt>Part Name</dt><dd>{{ job?.part_name || 'No active part' }}</dd></div>
-      <!-- Part No, the same value the Live Dashboard card shows -->
-      <div><dt>Part No</dt><dd class="mono" [title]="job?.part_number || '—'">{{ job?.part_number || '—' }}</dd></div>
-      <div><dt>Setup time</dt><dd class="mono">{{ setupTime }}</dd></div>
-      <div><dt>Shift</dt><dd>{{ shift?.shift_code || '—' }}</dd></div>
-    </dl>
-  </section>
+  <section class="detail-job-strip" aria-label="Operator and part"><span class="detail-machine-photo"><img [appStoredImage]="machine?.image_url || machine?.image || '/images/product/machine-placeholder.svg'" imageFallback="/images/product/machine-placeholder.svg" [alt]="machine?.machine_serial_no || 'Industrial machine'"></span><dl><div><dt>Operator</dt><dd><span>{{ operator?.operator_name || 'Unassigned' }}</span><small>Employee ID · {{ operator?.employee_id || '—' }}</small></dd></div><div><dt>Active part</dt><dd>{{ job?.part_name || 'No active part' }}</dd></div><div><dt>Part No</dt><dd [title]="job?.part_number || '—'">{{ job?.part_number || '—' }}</dd></div><div><dt>Setup time</dt><dd>{{ setupTime }}</dd></div><div><dt>Current shift</dt><dd>{{ shift?.shift_code || '—' }}</dd></div><div *ngIf="auth.hasWidget('dashboard:live', 'power-consume')"><dt>Shift energy</dt><dd>{{ number(power?.shift_kwh) === null ? '—' : (power.shift_kwh | number:'1.1-1') }} <small class="inline">kWh</small></dd></div></dl></section>
 
-  <!-- the shift so far: running / idle / alarm / off, breaks marked.
-       This panel and the spindle one start again for each machine the name at the top opens. -->
-  @for (id of [machineId]; track id) {
-  <app-shift-timeline class="machine-timeline" [machineId]="id"></app-shift-timeline>
-  }
+  @for (id of [machineId]; track id) { <app-shift-timeline class="detail-timeline" [machineId]="id"></app-shift-timeline> }
 
-  <div class="cockpit-deck">
-    <div class="machine-col deck-main">
-      <!-- spindle and feed: what they are now, with their units and when each was
-           read, and how they moved over a chosen range (spindle-panel) -->
-      @for (id of [machineId]; track id) {
-      <app-spindle-panel *ngIf="auth.hasWidget('dashboard:live', 'spindle-speed-chart') || auth.hasWidget('dashboard:live', 'feed-override-chart')"
-        class="machine-spindle" [machineId]="id"
-        [liveLoad]="liveSpindleLoad" [liveFeed]="liveFeed" [liveAt]="liveAt"
-        [showLoad]="auth.hasWidget('dashboard:live', 'spindle-speed-chart')"
-        [showFeed]="auth.hasWidget('dashboard:live', 'feed-override-chart')"></app-spindle-panel>
-      }
-
-      <section *ngIf="canViewHourly" class="tx-card hourly-panel" aria-labelledby="hourly-heading">
-        <div class="tx-card-head">
-          <div><h2 class="tx-card-title" id="hourly-heading"><mat-icon aria-hidden="true">bar_chart</mat-icon>Hourly production</h2><p class="tx-card-sub">When this machine makes the most, today</p></div>
-          <span class="tx-chip">{{ hourlyDate }} · IST</span>
-        </div>
-        <div *ngIf="hourlyError" class="tx-notice warn" role="status"><span>{{ hourly.length ? 'History could not refresh. Previous readings are shown.' : 'Hourly history is unavailable.' }}</span> <button type="button" (click)="loadHourly()">Retry history</button></div>
-        <app-production-chart *ngIf="hourly.length" [rows]="hourly"/>
-        <div class="tx-empty" *ngIf="!hourly.length"><strong>{{ hourlyLoading ? 'Loading hourly production…' : 'No production recorded yet today' }}</strong>Hourly counts appear here as parts are made.</div>
-      </section>
+  <div class="detail-grid">
+    <div class="detail-main-column">
+      @for (id of [machineId]; track id) { <app-spindle-panel *ngIf="auth.hasWidget('dashboard:live', 'spindle-speed-chart') || auth.hasWidget('dashboard:live', 'feed-override-chart')" class="detail-spindle" [machineId]="id" [liveLoad]="liveSpindleLoad" [liveFeed]="liveFeed" [liveAt]="liveAt" [showLoad]="auth.hasWidget('dashboard:live', 'spindle-speed-chart')" [showFeed]="auth.hasWidget('dashboard:live', 'feed-override-chart')"></app-spindle-panel> }
+      <section *ngIf="canViewHourly" class="detail-panel hourly-panel" aria-labelledby="hourly-heading"><header class="detail-panel-head"><div><p class="detail-eyebrow">Output analysis</p><h2 id="hourly-heading">Hourly production</h2></div><span class="detail-tag">{{ hourlyDate }} · IST</span></header><div *ngIf="hourlyError" class="detail-notice warning" role="status"><span>{{ hourly.length ? 'History could not refresh. Previous readings are shown.' : 'Hourly history is unavailable.' }}</span><button type="button" (click)="loadHourly()">Retry history</button></div><app-production-chart *ngIf="hourly.length" [rows]="hourly"/><div class="detail-empty" *ngIf="!hourly.length"><mat-icon aria-hidden="true">bar_chart</mat-icon><strong>{{ hourlyLoading ? 'Loading hourly production…' : 'No production recorded yet today' }}</strong><span>Hourly counts appear here as parts are made.</span></div></section>
     </div>
-
-    <div class="machine-col">
-    <section class="tx-card production-panel" aria-labelledby="production-heading">
-      <div class="tx-card-head"><h2 class="tx-card-title" id="production-heading"><mat-icon aria-hidden="true">flag</mat-icon>Shift production</h2><span class="tx-chip">Plan / actual</span></div>
-      <div class="production-headline">
-        <div><span class="big-number">{{ livePartCount === null ? '—' : (livePartCount | number) }}</span><span class="muted"> of {{ target === null ? '—' : (target | number) }} parts</span></div>
-        <strong>{{ attainment === null ? '—' : (attainment | number:'1.0-1') + '%' }}</strong>
-      </div>
-      <div class="tx-meter lg" [class.done]="(attainment ?? 0) >= 100" role="img" [attr.aria-label]="attainment === null ? 'No production target comparison available' : (attainment | number:'1.0-1') + '% of target achieved'"><span [style.width.%]="boundedPercent(attainment)"></span></div>
-      <p class="target-note">{{ overTarget > 0 ? (overTarget | number) + ' parts above target' : remaining !== null ? (remaining | number) + ' parts remaining' : 'Set a production target to compare progress' }}</p>
-      <div class="quality-block">
-        <div class="metric-line"><span>Quality result <app-metric-help topic="quality" basis="shift"></app-metric-help></span><strong>{{ qualityTotal === null ? 'Not reported' : qualityTotal > 0 ? (acceptedShare | number:'1.0-1') + '% accepted' : 'No inspected parts' }}</strong></div>
-        <div class="quality-track" aria-hidden="true"><span class="accepted" [style.width.%]="acceptedShare"></span><span class="rejected" [style.width.%]="qualityTotal ? 100 - acceptedShare : 0"></span></div>
-        <div class="quality-row">
-          <div><span><i class="tx-legend-dot run" aria-hidden="true"></i>Accepted <app-metric-help topic="accepted" basis="shift"></app-metric-help></span><strong>{{ number(quality?.accepted) === null ? '—' : (quality.accepted | number) }}</strong></div>
-          <div><span><i class="tx-legend-dot alarm-static" aria-hidden="true"></i>Rejected <app-metric-help topic="rejected" basis="shift"></app-metric-help></span><strong>{{ number(quality?.rejected) === null ? '—' : (quality.rejected | number) }}</strong></div>
-        </div>
-      </div>
-    </section>
-
-    <section class="tx-card time-panel" aria-labelledby="time-heading">
-      <div class="tx-card-head"><h2 class="tx-card-title" id="time-heading"><mat-icon aria-hidden="true">schedule</mat-icon>Where the time went</h2><span class="tx-chip">Shift</span></div>
-      <div class="donut time-donut" role="img" [attr.aria-label]="'Running ' + formatDuration(runTime) + ', idle ' + formatDuration(idleTime)">
-        <svg viewBox="0 0 160 160" aria-hidden="true">
-          <circle class="ring-track" cx="80" cy="80" r="62"/>
-          <g transform="rotate(-90 80 80)" *ngIf="timeComplete && recordedSeconds > 0">
-            <circle class="ring-value run-ring" cx="80" cy="80" r="62" pathLength="100" [attr.stroke-dasharray]="runningShare + ' 100'"/>
-            <circle class="ring-value idle-ring" cx="80" cy="80" r="62" pathLength="100" [attr.stroke-dasharray]="(100 - runningShare) + ' 100'" [attr.stroke-dashoffset]="-runningShare"/>
-          </g>
-        </svg>
-        <div><strong>{{ timeComplete && recordedSeconds > 0 ? (runningShare | number:'1.0-1') + '%' : '—' }}</strong><span>{{ timeComplete && recordedSeconds > 0 ? 'machine run time' : 'No time distribution' }}</span></div>
-      </div>
-      <div class="time-legend"><span><i class="tx-legend-dot run" aria-hidden="true"></i>Run {{ formatDuration(runTime) }}</span><span><i class="tx-legend-dot idle" aria-hidden="true"></i>Idle {{ formatDuration(idleTime) }}</span></div>
-    </section>
-    </div>
+    <aside class="detail-side-column">
+      <section class="detail-panel detail-performance" aria-labelledby="performance-heading"><header class="detail-panel-head"><div><p class="detail-eyebrow">Shift performance</p><h2 id="performance-heading">What drives OEE</h2></div></header><div class="detail-factor" *ngFor="let f of oeeFactors; let i = index"><div><span>{{ f.label }} <app-metric-help [topic]="f.topic" basis="shift"></app-metric-help></span><strong>{{ f.value === null ? '—' : (f.value | number:'1.0-1') + '%' }}</strong></div><div class="detail-progress" [ngClass]="'factor-' + i" aria-hidden="true"><i [style.width.%]="boundedPercent(f.value)"></i></div></div></section>
+      <section class="detail-panel production-panel" aria-labelledby="production-heading"><header class="detail-panel-head"><div><p class="detail-eyebrow">Plan versus actual</p><h2 id="production-heading">Shift production</h2></div><span class="detail-tag">Parts</span></header><div class="detail-production-value"><strong>{{ livePartCount === null ? '—' : (livePartCount | number) }}</strong><span>/ {{ target === null ? '—' : (target | number) }} planned</span><b>{{ attainment === null ? '—' : (attainment | number:'1.0-1') + '%' }}</b></div><div class="detail-progress" [class.done]="(attainment ?? 0) >= 100" role="img" [attr.aria-label]="attainment === null ? 'No production target comparison available' : (attainment | number:'1.0-1') + '% of target achieved'"><i [style.width.%]="boundedPercent(attainment)"></i></div><p class="detail-target-note">{{ overTarget > 0 ? (overTarget | number) + ' parts above target' : remaining !== null ? (remaining | number) + ' parts remaining' : 'Set a production target to compare progress' }}</p><div class="detail-quality"><div class="detail-quality-head"><span>Quality result <app-metric-help topic="quality" basis="shift"></app-metric-help></span><b>{{ qualityTotal === null ? 'Not reported' : qualityTotal > 0 ? (acceptedShare | number:'1.0-1') + '% accepted' : 'No inspected parts' }}</b></div><div class="detail-quality-track" aria-hidden="true"><i class="accepted" [style.width.%]="acceptedShare"></i><i class="rejected" [style.width.%]="qualityTotal ? 100 - acceptedShare : 0"></i></div><dl class="detail-quality-values"><div><dt><i class="detail-dot running" aria-hidden="true"></i>Accepted <app-metric-help topic="accepted" basis="shift"></app-metric-help></dt><dd>{{ number(quality?.accepted) === null ? '—' : (quality.accepted | number) }}</dd></div><div><dt><i class="detail-dot alarm" aria-hidden="true"></i>Rejected <app-metric-help topic="rejected" basis="shift"></app-metric-help></dt><dd>{{ number(quality?.rejected) === null ? '—' : (quality.rejected | number) }}</dd></div></dl></div></section>
+      <section class="detail-panel time-panel" aria-labelledby="time-heading"><header class="detail-panel-head"><div><p class="detail-eyebrow">Time allocation</p><h2 id="time-heading">Where the time went</h2></div><mat-icon aria-hidden="true">schedule</mat-icon></header><div class="detail-time-share"><strong>{{ timeComplete && recordedSeconds > 0 ? (runningShare | number:'1.0-1') + '%' : '—' }}</strong><span>{{ timeComplete && recordedSeconds > 0 ? 'of recorded time running' : 'No time distribution available' }}</span></div><div class="detail-time-bar" role="img" [attr.aria-label]="'Running ' + formatDuration(runTime) + ', idle ' + formatDuration(idleTime)"><ng-container *ngIf="timeComplete && recordedSeconds > 0"><i class="running" [style.width.%]="runningShare"></i><i class="idle" [style.width.%]="100 - runningShare"></i></ng-container></div><dl class="detail-time-values"><div><dt><i class="detail-dot running" aria-hidden="true"></i>Run time</dt><dd>{{ formatDuration(runTime) }}</dd></div><div><dt><i class="detail-dot idle" aria-hidden="true"></i>Idle time</dt><dd>{{ formatDuration(idleTime) }}</dd></div></dl></section>
+    </aside>
   </div>
 </div>

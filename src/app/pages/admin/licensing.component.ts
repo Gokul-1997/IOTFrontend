@@ -12,22 +12,25 @@ import { ConfirmService } from '../../shared/confirm/confirm.service';
   standalone: true,
   imports: [CommonModule, FormsModule, AdminTabsComponent],
   template: `
-  <section class="p-4 md:p-6 space-y-5">
-    <app-admin-tabs />
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div><h1 class="text-2xl font-bold text-slate-900 dark:text-white">Deployment licenses</h1>
-        <p class="text-sm text-slate-500 dark:text-slate-400">Owner controls for cloud and on-premise subscriptions.</p></div>
+  <section class="admin-workspace space-y-5">
+    <header class="workspace-heading">
+      <div class="workspace-heading-main">
+        <p class="workspace-eyebrow">Deployment administration</p>
+        <h1 class="workspace-title">Deployment licenses</h1>
+        <p class="workspace-description">Manage deployment allowances, subscription expiry, and installation access.</p>
+      </div>
       <button class="ui-btn ui-btn-primary" (click)="create()" [disabled]="busy">Create license</button>
-    </div>
-    <div class="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-100">
+    </header>
+    <app-admin-tabs />
+    <div class="ui-alert ui-alert-info">
       Start with 10 machines and a confirmed subscription expiry. The effective allowance also respects the company's plan.
       On-premise installations require internet checks. Expiry blocks application access and program transfers; it does not stop CNC machines or delete recorded data.
       Payment confirmation is manual in this phase.
     </div>
     <p *ngIf="error" role="alert" class="text-red-600 dark:text-red-300">{{error}} <button class="underline" (click)="load()">Retry</button></p>
     <p *ngIf="busy" role="status">Loading…</p>
-    <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
-      <table class="w-full text-sm text-left"><thead class="bg-slate-50 dark:bg-slate-800"><tr>
+    <div class="mexa-card mexa-card-flush mexa-tablewrap" tabindex="0" role="region" aria-label="Deployment licenses table">
+      <table class="mexa-table"><thead><tr>
         <th class="p-3">Company / deployment</th><th class="p-3">Allowance</th><th class="p-3">Expiry</th><th class="p-3">Status</th><th class="p-3">Actions</th>
       </tr></thead><tbody><tr *ngFor="let row of rows" class="border-t border-slate-100 dark:border-slate-800">
         <td class="p-3"><strong>{{row.company_name || row.company_id}}</strong><br>{{row.name}} · {{row.deployment_mode === 'cloud' ? 'Cloud' : 'On-premise'}}

@@ -9,11 +9,12 @@ import { columnFigure } from '../../shared/bar-figures';
 import { FilterPanelDirective } from '../../shared/filter-panel.directive';
 import { AutoApplyDirective } from '../../shared/auto-apply.directive';
 import { Subscription } from 'rxjs';
+import { StateComponent } from '../../shared/state/state.component';
 
 @Component({
   selector: 'app-charts',
   standalone: true,
-  imports: [FilterPanelDirective, ReportDateDirective, AutoApplyDirective, CommonModule, FormsModule, NgApexchartsModule],
+  imports: [FilterPanelDirective, ReportDateDirective, AutoApplyDirective, CommonModule, FormsModule, NgApexchartsModule, StateComponent],
   templateUrl: './charts.html',
   styleUrl: './charts.scss'
 })
@@ -22,6 +23,9 @@ export class Charts implements OnInit, OnDestroy {
   // ── Filters ───────────────────────────────────────────────
   machines: any[] = [];
   shifts:   any[] = [];
+  metaState: 'loading' | 'ready' | 'error' = 'loading';
+  partError = '';
+  hourlyError = '';
 
   selectedMachine: number | null = null;
   selectedShift:   number | null = null;
@@ -33,6 +37,9 @@ export class Charts implements OnInit, OnDestroy {
      one's charts are still loading: those requests are dropped. */
   private hourlySub?: Subscription;
   private partSub?: Subscription;
+  private metaSub?: Subscription;
+  private loadRevision = 0;
+  private destroyed = false;
 
   totalProduced  = 0;
   totalRunMin    = 0;
@@ -67,7 +74,7 @@ export class Charts implements OnInit, OnDestroy {
     const textColor = dark ? '#d1d5db' : '#374151';
     const gridColor = dark ? '#374151' : '#e9ecef';
 
-    
+
     this.partChartOptions = {
       chart: { type: 'bar', height: 370, stacked: true, toolbar: { show: true }},
       plotOptions: { bar: { horizontal: false, columnWidth: '55%', borderRadius: 4 } },
@@ -138,35 +145,61 @@ export class Charts implements OnInit, OnDestroy {
       attributes: true, attributeFilter: ['class']
     });
 
-    this.service.getMeta().subscribe({
+    this.loadMeta();
+  }
+
+  loadMeta() {
+    this.metaSub?.unsubscribe();
+    this.hourlySub?.unsubscribe();
+    this.partSub?.unsubscribe();
+    this.loadRevision++;
+    this.metaState = 'loading';
+    this.cdr.markForCheck();
+    this.metaSub = this.service.getMeta().subscribe({
       next: res => {
-        this.machines = res.data.machines;
-        this.shifts   = res.data.shifts;
-        if (this.machines.length) this.selectedMachine = this.machines[0].id;
-        if (this.shifts.length)   this.selectedShift   = this.shifts[0].id;
+        this.machines = Array.isArray(res?.data?.machines) ? res.data.machines : [];
+        this.shifts = Array.isArray(res?.data?.shifts) ? res.data.shifts : [];
+        this.selectedMachine = this.machines[0]?.id ?? null;
+        this.selectedShift = this.shifts[0]?.id ?? null;
+        this.metaState = 'ready';
         this.cdr.markForCheck();
         this.loadAll();
+      },
+      error: () => {
+        this.metaState = 'error';
+        this.cdr.markForCheck();
       }
     });
   }
 
   loadAll() {
+    if (this.metaState !== 'ready' || !this.machines.length) return;
+    const revision = ++this.loadRevision;
     this.hourlySub?.unsubscribe();
     this.partSub?.unsubscribe();
+    this.partDataLoaded = false; this.hourlyDataLoaded = false;
+    this.partError = ''; this.hourlyError = '';
+    this.totalProduced = 0; this.totalRunMin = 0; this.totalIdleMin = 0;
+    this.partSeries = []; this.partCategories = [];
+    this.hourlySeries = []; this.hourlyCategories = [];
+    this.loadingParts = !!this.selectedMachine;
     // Load hourly first to get authoritative totalProduced, then cap parts to that count
-    this.loadHourlyChart(() => this.loadPartChart(this.totalProduced));
+    this.loadHourlyChart(() => {
+      if (!this.destroyed && revision === this.loadRevision) this.loadPartChart(this.totalProduced);
+    });
   }
 
   // ── Per-part timing ────────────────────────────────────────
   loadPartChart(maxParts?: number) {
-    if (!this.selectedMachine) return;
+    if (!this.selectedMachine) { this.loadingParts = false; return; }
     this.loadingParts = true;
+    this.partError = '';
 
     this.partSub = this.service.getPartTiming(this.selectedMachine, this.buildShiftStartEpoch(), this.buildShiftEndEpoch(), maxParts).subscribe({
       next: res => {
-        const rows: any[] = res.data || [];
-        this.totalRunMin  = res.totalRunMin  ?? 0;
-        this.totalIdleMin = res.totalIdleMin ?? 0;
+        const rows: any[] = Array.isArray(res?.data) ? res.data : [];
+        this.totalRunMin  = res?.totalRunMin  ?? 0;
+        this.totalIdleMin = res?.totalIdleMin ?? 0;
         this.partSeries = [
           { name: 'Running', data: rows.map((r: any) => r.run_min)  },
           { name: 'Idle',    data: rows.map((r: any) => r.idle_min) }
@@ -180,6 +213,8 @@ export class Charts implements OnInit, OnDestroy {
       },
       error: () => {
         this.loadingParts = false;
+        this.partDataLoaded = false;
+        this.partError = 'Could not load per-part timing. Check the connection and try again.';
         this.cdr.markForCheck();
       }
     });
@@ -231,8 +266,8 @@ export class Charts implements OnInit, OnDestroy {
     this.loadingHourly = true;
     this.hourlySub = this.service.getChartData(params).subscribe({
       next: res => {
-        const rows: any[] = res.data.hourlyCount || [];
-        this.totalProduced   = res.data.totalProduced;
+        const rows: any[] = Array.isArray(res?.data?.hourlyCount) ? res.data.hourlyCount : [];
+        this.totalProduced = Number.isFinite(Number(res?.data?.totalProduced)) ? Number(res.data.totalProduced) : 0;
         this.hourlySeries    = [{ name: 'Produced', data: rows.map((r: any) => r.produced) }];
         this.hourlyCategories = rows.map((r: any) => r.hour);
         this.loadingHourly   = false;
@@ -242,14 +277,20 @@ export class Charts implements OnInit, OnDestroy {
       },
       error: () => {
         this.loadingHourly = false;
+        this.loadingParts = false;
+        this.hourlyDataLoaded = false;
+        this.hourlyError = 'Could not load hourly production. Check the connection and try again.';
+        this.partError = 'Per-part timing needs the production totals. Retry loading production data.';
         this.cdr.markForCheck();
-        queueMicrotask(() => onComplete?.());   // after this render, not inside it
       }
     });
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
+    this.loadRevision++;
     this.themeObserver?.disconnect();
+    this.metaSub?.unsubscribe();
     this.hourlySub?.unsubscribe();
     this.partSub?.unsubscribe();
   }

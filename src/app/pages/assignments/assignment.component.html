@@ -1,33 +1,62 @@
-<div class="mexa-titlebar">
-  <div>
-    <h1 class="mexa-title">Operator → Machine</h1>
-    <p class="mexa-subtitle">Assign an operator to the machine they run</p>
-  </div>
-</div>
+<header class="workspace-heading">
+  <div class="workspace-heading-main">
+    <p class="workspace-eyebrow">Workforce allocation</p>
+    <h1 class="workspace-title">Operator → Machine</h1>
+    <p class="workspace-description">Assign an operator to a machine from a specific date.</p>
 
+  </div>
+
+</header>
+
+<div class="allocation-layout">
 <form [formGroup]="form" (ngSubmit)="submit()" class="mexa-card asg-form">
+  <div class="allocation-card-heading">
+    <span class="workspace-eyebrow">New assignment</span>
+    <h2>Machine allocation</h2>
+    <p>Match an operator to the machine they will run. The assignment starts on the date you choose.</p>
+  </div>
+  <p *ngIf="loading" class="ui-hint" role="status">Loading assignment options…</p>
+  <div *ngIf="error" class="ui-alert ui-alert-error" role="alert">
+    {{ error }} <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="loadOptions()">Try again</button>
+  </div>
+  <fieldset class="allocation-fields" [disabled]="loading || saving || !!error">
   <div class="ui-field">
     <label class="ui-label" for="asg-operator">Operator</label>
-    <select id="asg-operator" class="ui-input" formControlName="operator_id">
+    <select id="asg-operator" class="ui-input" [class.is-invalid]="invalid('operator_id')" [attr.aria-invalid]="invalid('operator_id')" aria-required="true" [attr.aria-describedby]="invalid('operator_id') ? 'asg-operator-error' : null" formControlName="operator_id">
       <option value="">Select operator</option>
       <option *ngFor="let o of operators" [value]="o.id">{{ o.operator_name }}</option>
     </select>
+    <p *ngIf="invalid('operator_id')" id="asg-operator-error" class="ui-error">Choose an operator.</p>
   </div>
 
   <div class="ui-field">
     <label class="ui-label" for="asg-machine">Machine</label>
-    <select id="asg-machine" class="ui-input" formControlName="machine_id">
+    <select id="asg-machine" class="ui-input" [class.is-invalid]="invalid('machine_id')" [attr.aria-invalid]="invalid('machine_id')" aria-required="true" [attr.aria-describedby]="invalid('machine_id') ? 'asg-machine-error' : null" formControlName="machine_id">
       <option value="">Select machine</option>
       <option *ngFor="let m of machines" [value]="m.id">{{ m.machine_serial_no }}</option>
     </select>
+    <p *ngIf="invalid('machine_id')" id="asg-machine-error" class="ui-error">Choose a machine.</p>
   </div>
 
   <div class="ui-field">
     <label class="ui-label" for="asg-from">Assigned from</label>
-    <input id="asg-from" class="ui-input" type="date" formControlName="assigned_from" />
+    <input id="asg-from" class="ui-input" [class.is-invalid]="invalid('assigned_from')" [attr.aria-invalid]="invalid('assigned_from')" aria-required="true" [attr.aria-describedby]="invalid('assigned_from') ? 'asg-from-error' : null" type="date" formControlName="assigned_from" />
+    <p *ngIf="invalid('assigned_from')" id="asg-from-error" class="ui-error">Choose an assignment date.</p>
   </div>
 
-  <button type="submit" class="ui-btn ui-btn-primary" [disabled]="saving" *ngIf="auth.hasAction('assignments', 'create')">
+  <button type="submit" class="ui-btn ui-btn-primary" [disabled]="saving || loading || !!error" *ngIf="auth.hasAction('assignments', 'create')">
     {{ saving ? 'Saving…' : 'Assign' }}
   </button>
+  </fieldset>
 </form>
+  <aside class="allocation-guidance">
+    <span class="material-icons" aria-hidden="true">precision_manufacturing</span>
+    <p class="workspace-eyebrow">Allocation checklist</p>
+    <h2>The right person.<br>The right machine.</h2>
+    <ol>
+      <li><span>01</span><div><strong>Choose the operator</strong><p>Use the operator’s registered name.</p></div></li>
+      <li><span>02</span><div><strong>Select the machine</strong><p>Match the allocation to your production plan.</p></div></li>
+      <li><span>03</span><div><strong>Set the effective date</strong><p>Confirm when this allocation should begin.</p></div></li>
+    </ol>
+  </aside>
+</div>

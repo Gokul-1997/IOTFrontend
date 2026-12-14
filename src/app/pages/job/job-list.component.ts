@@ -25,7 +25,8 @@ import { StateComponent } from '../../shared/state/state.component';
     MatButtonModule, MatIconModule,
     JobCreateModalComponent, StateComponent
   ],
-  templateUrl: './job-list.component.html'
+  templateUrl: './job-list.component.html',
+  styleUrl: './job-list.scss'
 })
 export class JobListComponent implements OnInit {
 
@@ -84,12 +85,6 @@ export class JobListComponent implements OnInit {
     this.loadActive();
   }
 
-profileTab: 'account' | 'password' | 'security' = 'account';
-
-setProfileTab(tab: 'account' | 'password' | 'security'): void {
-  this.profileTab = tab;
-}
-
   /** Switch which list is on screen. */
   setTab(tab: 'active' | 'history') {
     if (this.tab === tab) return;
@@ -98,7 +93,7 @@ setProfileTab(tab: 'account' | 'password' | 'security'): void {
     if (tab === 'active') this.historyRequest?.unsubscribe();
     this.cdr.markForCheck();
   }
-  
+
 
   /*
    * The app runs zoneless (Angular 21, no zone.js), so assigning .data inside

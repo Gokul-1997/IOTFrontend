@@ -68,6 +68,7 @@ test('the name lists every machine with its status; picking one opens it here, w
   const api = await stubApi(page, { hold: 30 });
   await page.goto('/dashboard/live/25');
   await expect(page.getByText('Bala Murugan')).toBeVisible();
+  await expect(page.locator('.output-number')).toContainText('25');
 
   await nameButton(page, 'HMC - 7 - F').click();
   await expect(search(page)).toBeFocused();
@@ -81,8 +82,11 @@ test('the name lists every machine with its status; picking one opens it here, w
   // its name at once (from the list); the last machine's operator is gone while its own data comes
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/VMC - 12 - F/);
   await expect(page.getByText('Bala Murugan')).toHaveCount(0);
+  await expect(page.locator('.output-number')).toContainText('—');
   api.release();
   await expect(page.getByText('Charles Raj')).toBeVisible();
+  await expect(page.locator('.output-number')).toContainText('30');
+  await expect(page.locator('.detail-status')).toHaveText('ALARM');
   await expect(nameButton(page, 'VMC - 12 - F')).toBeFocused();
   // the shift timeline and spindle panel are this machine's
   await expect.poll(() => api.asked.filter(a => /^(timeline|spindle) 30$/.test(a)).length).toBe(2);
@@ -145,7 +149,7 @@ test('a click elsewhere closes the list, and opens nothing', async ({ authedPage
   await page.goto('/dashboard/live/25');
   await nameButton(page, 'HMC - 7 - F').click();
   await expect(list(page)).toBeVisible();
-  await page.getByText('Where the time went').click();   // GokulDemo's time card (Gokul: Time Info)
+  await page.getByText('Where the time went').click();   // An interaction outside the switcher must close it.
   await expect(list(page)).toHaveCount(0);
   await expect(page).toHaveURL(/\/dashboard\/live\/25$/);
 });

@@ -148,7 +148,7 @@ test('Maintenance: a view-only role sees the lists, with no add or remove button
   await page.route(/\/api\/maintenance\/schedules(\?.*)?$/, json({ success: true, data: [
     { id: 11, machine_serial_no: 'VMC-7', title: 'Spindle check', maintenance_type: 'PREVENTIVE', scheduled_at: '2026-10-25T04:30:00Z', status: 'SCHEDULED' }] }));
   await page.goto('/maintenance');
-  await expect(page.getByRole('heading', { name: 'Maintenance' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Maintenance', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '+ Create ticket' })).toHaveCount(0);
   await page.getByRole('tab', { name: 'Schedules' }).click();
   await expect(page.getByText('Spindle check')).toBeVisible();

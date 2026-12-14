@@ -41,7 +41,13 @@ test('a figure sits in the middle of a bar that can hold it; a tiny bar shows no
   await expect(figures.filter({ hasText: '1.84' })).toHaveCount(0);           // ~4 px of bar: on hover only
 
   const first = card.locator('.apexcharts-bar-area').first();
-  await expect.poll(async () => (await first.boundingBox())!.width).toBeGreaterThan(400);   // grown in
+  let lastWidth = -1;
+  await expect.poll(async () => {
+    const width = (await first.boundingBox())!.width;
+    const settled = width > 100 && Math.abs(width - lastWidth) < .1;
+    lastWidth = width;
+    return settled;
+  }, { intervals: [150] }).toBe(true); // wait for animation at the available workspace width
   const bar = (await first.boundingBox())!;
   const label = (await figures.filter({ hasText: '233.13' }).boundingBox())!;
   expect(Math.abs((label.y + label.height / 2) - (bar.y + bar.height / 2))).toBeLessThan(3);   // centred, not on the top edge

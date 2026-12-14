@@ -9,37 +9,14 @@
 
 
 <!-- ══════════ TITLE BAR ══════════ -->
-<form class="mexa-titlebar" (ngSubmit)="submit()" appAutoApply (autoApply)="submit()">
-  <div class="flex gap-2">
-    <div class="titlebar w-fit flex items-center gap-2 text-white">
-        <span class="material-icons" aria-hidden="true">build_circle</span>
-      
-  <h1 class="mexa-title">Maintenance Dashboard</h1></div>
-<!-- <p class="mexa-updated" *ngIf="updatedAt || loading">
-  <mat-icon class="!w-4 !h-4 !text-base" [class.mexa-spin]="loading" aria-hidden="true">refresh</mat-icon>
-  {{ loading ? 'Updating…' : 'Updated ' + updatedAt }}
-</p> -->
-</div>
-  <!-- One machine, named. The fleet counts that used to sit here belong on
-       the Factory screen; here they described a different machine from the
-       one every card below was reporting. -->
-  <!-- <div class="mexa-statuschips" *ngIf="focusName">
-    <span class="mexa-statuschip" style="--chip:#2f2d8f">{{ focusName }}</span>
-    <span class="mexa-badge" *ngIf="focusRow" [ngClass]="statusBadge(rowStatus(focusRow))">
-      {{ statusWord(rowStatus(focusRow)) }}
-    </span>
-  </div> -->
+<form class="workspace-heading" (ngSubmit)="submit()" appAutoApply (autoApply)="submit()">
+  <div class="workspace-heading-main">
+    <p class="workspace-eyebrow">Asset intelligence</p>
+    <h1 class="workspace-title">Maintenance Dashboard</h1>
+    <p class="workspace-description">Inspect machine condition signals and identify developing maintenance needs.</p>
 
-  <!-- the bands every gauge below is coloured by, as in the design -->
-  <!-- <span class="mexa-legend mt-legend" aria-label="Condition bands">
-    <span class="mexa-legend-item"><span class="mexa-legend-dot" style="background:#22c55e"></span>Healthy</span>
-    <span class="mexa-legend-item"><span class="mexa-legend-dot" style="background:#f5a623"></span>Stable</span>
-    <span class="mexa-legend-item"><span class="mexa-legend-dot" style="background:#e03131"></span>Critical</span>
-  </span>
-
-  <span class="mexa-titlebar-spacer"></span> -->
-
-  <div class="mexa-filters" appFilterPanel>
+  </div>
+  <div class="workspace-filterbar mexa-filters" appFilterPanel>
     <span class="mexa-filter-set">
       <label class="mexa-filter-label" for="mtShift">Shift</label>
       <select id="mtShift" class="mexa-select" [(ngModel)]="selectedShift" name="shift">
@@ -152,7 +129,7 @@
           <div class="mt-facts-inner"><dt>Part No</dt><dd>{{ r.part_number || '--' }}</dd></div>
         </dl>
       </div>
-      
+
     </section>
 
     <!-- spindle: load, temperature, insulation resistance, then the encoders -->
@@ -323,11 +300,11 @@
         </div> -->
       </section>
       <!-- <section class="mexa-card mt-tile" aria-label="CNC fans">
-          
+
         </section> -->
 
       <div class="mt-tiles">
-        
+
         <section class="mexa-card mt-tile" aria-label="CNC battery" [class.is-new-alert]="freshAlerts.has('battery:cnc')">
           <span class="mt-battery-holder">
           <svg class="mt-battery" viewBox="0 0 14 24" aria-hidden="true"><rect x="1.5" y="3.5" width="11" height="19" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="4.5" y="1" width="5" height="2.5" rx=".8" fill="currentColor"/><rect class="mt-battery-fill" x="3.6" y="5.6" width="6.8" height="14.8" rx=".8" [style.fill]="bandColour(cncBattery.word)" [style.transform]="'scaleY(' + cncBattery.level + ')'"/></svg>
@@ -436,7 +413,7 @@
         [xaxis]="tempTrendChart.xaxis" [yaxis]="tempTrendChart.yaxis" [grid]="tempTrendChart.grid"
         [tooltip]="tempTrendChart.tooltip" [noData]="tempTrendChart.noData"></apx-chart>
       <div *ngIf="!trendIsIr && !tempTrendSeries.length" class="mexa-empty">
-        
+
         <div class="downtime-empty">
           <svg class="empty-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <circle

@@ -3,7 +3,7 @@ import { test, expect, seedAuth } from './fixtures/auth';
 /*
  * The machine page's spindle and feed panel, and its shift timeline.
  *
- * The panel replaced two needle dials. It must say what each reading is
+ * Readings and comparison bars must say what each measurement is
  * now, in its unit, when it was taken (and when it is too old to be "now"),
  * how load compares with the 80 % / 100 % bands and speed with the rated
  * top speed — and say plainly that no controller sends a programmed feed
@@ -77,7 +77,10 @@ const card = (page: any, name: string) => page.getByRole('article', { name: new 
 
 test.describe('spindle and feed', () => {
   test('spindle load says its value, unit and band in words', async ({ authedPage: page }) => {
-    await open(page, {});
+    await open(page, { spindle_load: 48, feed_rate: 1250 });
+    const current = page.getByRole('region', { name: 'Live machine readings' });
+    await expect(current.locator('.detail-kpi').filter({ hasText: 'Spindle load' }).locator('.detail-kpi-value')).toContainText('48%');
+    await expect(current.locator('.detail-kpi').filter({ hasText: 'Current feed' }).locator('.detail-kpi-value')).toContainText('1,250mm/min');
     const load = card(page, 'Spindle load');
     await expect(load.locator('.sp-value')).toContainText('35%');
     await expect(load).toContainText('Normal');

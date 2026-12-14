@@ -1,4 +1,6 @@
-import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Observable, Subscription } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MaintenanceService } from '../../core/services/maintenance.service';
@@ -8,17 +10,20 @@ import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { ConfirmService } from '../../shared/confirm/confirm.service';
 import { EnumLabelPipe } from '../../shared/enum-label.pipe';
+import { StateComponent } from '../../shared/state/state.component';
+import { UiTabsDirective } from '../../shared/ui-tabs.directive';
 
 @Component({
   selector: 'app-maintenance',
   standalone: true,
-  imports: [CommonModule, FormsModule, EnumLabelPipe],
+  imports: [CommonModule, FormsModule, EnumLabelPipe, StateComponent, UiTabsDirective],
   templateUrl: './maintenance.component.html',
   styles: [`
     /* a block, not the default inline: the page's blocks inside an inline host
        hit-test oddly (the host answers for its own row buttons) */
     :host { display: block; }
     .num-col { text-align: right; }
+    .maintenance-listbar { justify-content: space-between; gap: 1rem; }
     .mt-upcoming { margin-bottom: 1rem; }
     .mt-upcoming ul { list-style: none; margin: .5rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem; }
     .row-link { background: none; border: 0; padding: 0; font: inherit; color: var(--mexa-ink); cursor: pointer; text-align: left; }
@@ -36,6 +41,9 @@ export class MaintenanceComponent implements OnInit {
   mttr: any[] = [];
   upcoming: any[] = [];
   loading = false;
+  listError = '';
+  private listRequest?: Subscription;
+  private readonly destroyRef = inject(DestroyRef);
 
   /* The three forms (ticket, schedule, log) open in the same dialog as every
      other form in the app; they used to open in the page above the table. */
@@ -100,28 +108,37 @@ export class MaintenanceComponent implements OnInit {
   }
 
   setTab(tab: typeof this.activeTab) {
+    if (tab === this.activeTab) return;
     this.activeTab = tab;
-    if (tab === 'tickets') this.loadTickets();
-    if (tab === 'schedules') this.loadSchedules();
-    if (tab === 'logs') this.loadLogs();
-    if (tab === 'mttr') this.loadMTTR();
+    this.reloadView();
+  }
+
+  reloadView() {
+    if (this.activeTab === 'tickets') this.loadTickets();
+    if (this.activeTab === 'schedules') this.loadSchedules();
+    if (this.activeTab === 'logs') this.loadLogs();
+    if (this.activeTab === 'mttr') this.loadMTTR();
+  }
+
+  private loadList(request: Observable<any>, apply: (response: any) => void) {
+    this.listRequest?.unsubscribe();
+    this.loading = true; this.listError = ''; this.cdr.markForCheck();
+    this.listRequest = request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: response => { apply(response); this.loading = false; this.cdr.markForCheck(); },
+      error: () => {
+        this.loading = false; this.listError = 'Could not load maintenance records. Check the connection and try again.';
+        this.cdr.markForCheck();
+      }
+    });
   }
 
   // ── Tickets ──────────────────────────────────────────────
   loadTickets() {
-    this.loading = true;
-    this.cdr.markForCheck();
-    const params = this.ticketFilter === 'open' ? {} : {};
-    this.ticketSvc.getTickets(params).subscribe({
-      next: (r: any) => {
-        const rows = r.data || [];
-        this.tickets = this.ticketFilter === 'open'
-          ? rows.filter((t: any) => t.status !== 'RESOLVED' && t.status !== 'CLOSED')
-          : rows;
-        this.loading = false;
-        this.cdr.markForCheck();
-      },
-      error: () => { this.loading = false; this.cdr.markForCheck(); }
+    this.loadList(this.ticketSvc.getTickets({}), r => {
+      const rows = r.data || [];
+      this.tickets = this.ticketFilter === 'open'
+        ? rows.filter((t: any) => t.status !== 'RESOLVED' && t.status !== 'CLOSED')
+        : rows;
     });
   }
 
@@ -202,25 +219,15 @@ export class MaintenanceComponent implements OnInit {
 
   // ── Schedules / Logs / MTTR (unchanged) ─────────────────────
   loadSchedules() {
-    this.loading = true;
-    this.cdr.markForCheck();
-    this.svc.getSchedules().subscribe({
-      next: r => { this.schedules = r.data || []; this.loading = false; this.cdr.markForCheck(); },
-      error: () => { this.loading = false; this.cdr.markForCheck(); }
-    });
+    this.loadList(this.svc.getSchedules(), r => { this.schedules = r.data || []; });
   }
 
   loadLogs() {
-    this.loading = true;
-    this.cdr.markForCheck();
-    this.svc.getLogs().subscribe({
-      next: r => { this.logs = r.data || []; this.loading = false; this.cdr.markForCheck(); },
-      error: () => { this.loading = false; this.cdr.markForCheck(); }
-    });
+    this.loadList(this.svc.getLogs(), r => { this.logs = r.data || []; });
   }
 
-  loadMTTR() { this.svc.getMTTR().subscribe({ next: r => { this.mttr = r.data || []; this.cdr.markForCheck(); } }); }
-  loadUpcoming() { this.svc.getUpcoming(7).subscribe({ next: r => { this.upcoming = r.data || []; this.cdr.markForCheck(); } }); }
+  loadMTTR() { this.loadList(this.svc.getMTTR(), r => { this.mttr = r.data || []; }); }
+  loadUpcoming() { this.svc.getUpcoming(7).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: r => { this.upcoming = r.data || []; this.cdr.markForCheck(); }, error: () => {} }); }
 
   openScheduleForm() {
     this.form = blankSchedule();

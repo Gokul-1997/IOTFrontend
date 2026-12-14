@@ -3,16 +3,14 @@
 
 
 <!-- ══════════ TITLE BAR ══════════ -->
-<div class="mexa-titlebar">
-  <div class="titlebar w-fit flex items-center gap-2 text-white">
-        <span class="material-icons" aria-hidden="true">groups</span>
-  <h1 class="mexa-title">Operator Performance Dashboard</h1></div>
-  <!-- <p class="mexa-updated" *ngIf="updatedAt || loading">
-    <mat-icon class="!w-4 !h-4 !text-base" [class.mexa-spin]="loading" aria-hidden="true">refresh</mat-icon>
-    {{ loading ? 'Updating…' : 'Updated ' + updatedAt }}
-  </p> -->
-  <!-- the filters sit under the title bar, in their own form, so a change still loads at once (appAutoApply) -->
-<form class="mexa-filters" appFilterPanel (ngSubmit)="submit()" appAutoApply (autoApply)="submit()">
+<header class="workspace-heading">
+  <div class="workspace-heading-main">
+    <p class="workspace-eyebrow">Workforce intelligence</p>
+    <h1 class="workspace-title">Operator Performance Dashboard</h1>
+    <p class="workspace-description">Compare output, efficiency, and production time by operator and shift.</p>
+
+  </div>
+  <form class="workspace-filterbar mexa-filters" appFilterPanel (ngSubmit)="submit()" appAutoApply (autoApply)="submit()">
     <span class="mexa-filter-set">
       <label class="mexa-filter-label" for="opShift">Shift</label>
       <select id="opShift" class="mexa-select" [(ngModel)]="f.shift_id" name="shift">
@@ -44,7 +42,7 @@
       <input id="opTo" type="date" appReportDate [rdAfter]="f.from" class="mexa-date" [(ngModel)]="f.to" name="to" aria-label="To date">
     </span>
   </form>
-</div>
+</header>
 
 <div class="last-updated-vertical">
   <svg

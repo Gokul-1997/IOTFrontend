@@ -1,70 +1,28 @@
-<a class="skip-link" href="#workspace-main">Skip to workspace</a>
-<header class="tx-appbar" [class.scrolled]="scrolled">
-  <a class="tx-brand" [routerLink]="homeRoute" [attr.aria-label]="brand.client + ' home'">
-    <span class="tx-brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M24 10a10 10 0 1 0 1 11v-5h-9" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-    <span class="tx-brand-text"><span class="tx-brand-name">{{ brand.client }}</span><span class="tx-brand-sub">{{ brand.product }}</span></span>
-  </a>
+<a class="sf-skip" href="#workspace-main">Skip to workspace</a>
+<header class="sf-chrome">
+  <div *ngIf="isMobileMenuOpen" class="sf-drawer-shade" aria-hidden="true" (click)="toggleMobileMenu()"></div>
+  <app-workspace-sidebar [menus]="menus" [homeRoute]="homeRoute" [companyName]="companyName" [planName]="planName" [isSntSuper]="isSntSuper" [isOpen]="isMobileMenuOpen" [openMenu]="openMenu" [connected]="socket.connected()" (menuToggled)="toggleMenu($event)" (menuClosed)="closeMenu()" (drawerClosed)="toggleMobileMenu()"></app-workspace-sidebar>
 
-  <nav id="gokul-navigation" class="tx-nav" [class.open]="isMobileMenuOpen" aria-label="Main navigation">
-    <div class="tx-nav-item nav-group" *ngFor="let menu of menus; let i = index">
-      <a *ngIf="!menu.children" class="tx-nav-link" [routerLink]="menu.path" routerLinkActive="active" ariaCurrentWhenActive="page"><mat-icon class="nav-ico" aria-hidden="true">{{ menu.icon }}</mat-icon>{{ menu.label }}</a>
-      <button *ngIf="menu.children" type="button" class="tx-nav-link" [class.active]="isChildActive(menu.children)" [attr.aria-expanded]="openMenu === menu.label" [attr.aria-controls]="'top-menu-' + i" (click)="toggleMenu(menu.label)"><mat-icon class="nav-ico" aria-hidden="true">{{ menu.icon }}</mat-icon>{{ menu.label }}<mat-icon class="caret" aria-hidden="true">expand_more</mat-icon></button>
-      <div *ngIf="menu.children && openMenu === menu.label" class="tx-menu nav-dropdown" [id]="'top-menu-' + i">
-        <!-- each entry wears the colour of the page it opens -->
-        <a *ngFor="let child of menu.children" [routerLink]="child.path" routerLinkActive="active" [routerLinkActiveOptions]="{exact:true}" ariaCurrentWhenActive="page" [attr.data-to]="keyOf(child.path)" (click)="closeMenu()"><mat-icon aria-hidden="true">{{ child.icon || 'chevron_right' }}</mat-icon><span>{{ child.label }}<small *ngIf="child.hint" aria-hidden="true">{{ child.hint }}</small></span></a>
+  <div class="sf-topbar" [class.is-scrolled]="scrolled">
+    <button type="button" id="gokul-menu-toggle" class="sf-icon-button sf-mobile-toggle mobile-toggle" [attr.aria-label]="isMobileMenuOpen ? 'Close menu' : 'Open menu'" [attr.aria-expanded]="isMobileMenuOpen" aria-controls="gokul-navigation" (click)="toggleMobileMenu()"><mat-icon aria-hidden="true">{{ isMobileMenuOpen ? 'close' : 'menu' }}</mat-icon></button>
+    <div class="sf-breadcrumb"><span>{{ isSntSuper ? 'Administration' : 'Workspace' }}</span><mat-icon aria-hidden="true">chevron_right</mat-icon><strong>{{ pageName }}</strong></div>
+    <div class="sf-header-actions">
+      <button type="button" class="sf-search" aria-haspopup="dialog" [attr.aria-label]="'Go to a page (' + shortcut + ')'" (click)="openPalette()"><mat-icon aria-hidden="true">search</mat-icon><span aria-hidden="true">Find anything</span><kbd aria-hidden="true">{{ shortcut }}</kbd></button>
+      <span class="sf-topbar-divider" aria-hidden="true"></span>
+      <button *ngIf="fullscreenAvailable" type="button" class="sf-icon-button sf-fullscreen" [attr.aria-label]="isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'" [title]="isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'" (click)="toggleFullscreen()"><mat-icon aria-hidden="true">{{ isFullscreen ? 'fullscreen_exit' : 'fullscreen' }}</mat-icon></button>
+      <app-notification-bell *ngIf="!isSntSuper"></app-notification-bell>
+      <div class="sf-account user-menu-wrap">
+        <button type="button" class="sf-user-trigger user-trigger" [attr.aria-expanded]="showUserMenu" aria-controls="account-menu" [attr.aria-label]="'Account menu for ' + userName" (click)="toggleUserMenu()"><span class="sf-avatar">{{ initials }}</span><span class="sf-user-copy"><strong>{{ userName }}</strong><small>{{ userRole }}</small></span><mat-icon class="sf-user-caret" aria-hidden="true">expand_more</mat-icon></button>
+        <div *ngIf="showUserMenu" id="account-menu" class="sf-account-menu">
+          <div class="sf-account-summary"><span class="sf-avatar" aria-hidden="true">{{ initials }}</span><span><strong>{{ userName }}</strong><small>{{ userEmail || userRole }}</small></span></div>
+          <a routerLink="/profile" data-to="profile" (click)="closeUserMenu()"><mat-icon aria-hidden="true">person</mat-icon>My Profile</a>
+          <a routerLink="/settings" data-to="settings" (click)="closeUserMenu()"><mat-icon aria-hidden="true">tune</mat-icon>Settings</a>
+          <a *ngIf="!isSntSuper" routerLink="/notifications" data-to="notifications" (click)="closeUserMenu()"><mat-icon aria-hidden="true">notifications</mat-icon>Notifications</a>
+          <button type="button" class="sf-signout" (click)="logout()"><mat-icon aria-hidden="true">logout</mat-icon>Sign out</button>
+        </div>
       </div>
     </div>
-    <!-- on a phone the drawer also holds the person's own pages; Settings has light/dark and, for an admin, Users and Roles -->
-    <div *ngIf="isMobileMenuOpen" id="mobile-menu" class="tx-nav-account" role="group" aria-label="Your account">
-      <a routerLink="/profile" (click)="toggleMobileMenu()"><mat-icon aria-hidden="true">person</mat-icon>My Profile</a>
-      <a routerLink="/settings" (click)="toggleMobileMenu()"><mat-icon aria-hidden="true">tune</mat-icon>Settings</a>
-      <a *ngIf="!isSntSuper" routerLink="/notifications" (click)="toggleMobileMenu()"><mat-icon aria-hidden="true">notifications</mat-icon>Notifications</a>
-    </div>
-  </nav>
-
-  <div class="tx-tools">
-    <button type="button" class="tx-jump" aria-haspopup="dialog" [attr.aria-label]="'Go to a page (' + shortcut + ')'" (click)="openPalette()"><mat-icon aria-hidden="true">travel_explore</mat-icon><span class="tx-jump-text" aria-hidden="true">Jump to…</span><kbd aria-hidden="true">{{ shortcut }}</kbd></button>
-    <span class="tx-live" [class.on]="socket.connected()" [title]="socket.connected() ? 'Receiving live data from the machines' : 'Live data is reconnecting; pages still refresh every 30 seconds'"><i aria-hidden="true"></i>{{ socket.connected() ? 'Live' : 'Offline' }}</span>
-    <!-- S&T belongs to no company and is sent no notifications -->
-    <app-notification-bell *ngIf="!isSntSuper"></app-notification-bell>
-    <div class="tx-nav-item user-menu-wrap">
-      <button type="button" class="tx-avatar-btn user-trigger" aria-haspopup="menu" [attr.aria-expanded]="showUserMenu" aria-controls="account-menu" [attr.aria-label]="'Account menu for ' + userName" (click)="toggleUserMenu()"><span class="tx-avatar">{{ initials }}</span><span class="tx-user-copy"><strong>{{ userName }}</strong><small>{{ userRole }}</small></span></button>
-      <div *ngIf="showUserMenu" id="account-menu" class="tx-menu right account-menu">
-        <div class="tx-menu-head"><span class="tx-avatar" aria-hidden="true">{{ initials }}</span><span><strong>{{ userName }}</strong><small>{{ userEmail }}{{ userEmail && userRole ? ' · ' : '' }}{{ userRole }}</small></span></div>
-        <hr>
-        <a routerLink="/profile" data-to="profile" (click)="closeUserMenu()"><mat-icon aria-hidden="true">person</mat-icon>My Profile</a>
-        <!-- Settings holds notification choices; S&T gets no notifications -->
-        <a routerLink="/settings" data-to="settings" (click)="closeUserMenu()"><mat-icon aria-hidden="true">tune</mat-icon>Settings</a>
-        <a *ngIf="!isSntSuper" routerLink="/notifications" data-to="notifications" (click)="closeUserMenu()"><mat-icon aria-hidden="true">notifications</mat-icon>Notifications</a>
-        <hr>
-        <button type="button" class="signout" (click)="logout()"><mat-icon aria-hidden="true">logout</mat-icon>Sign out</button>
-      </div>
-    </div>
-    <button type="button" id="gokul-menu-toggle" class="tx-iconbtn ghost tx-burger mobile-toggle" [attr.aria-label]="isMobileMenuOpen ? 'Close menu' : 'Open menu'" [attr.aria-expanded]="isMobileMenuOpen" aria-controls="gokul-navigation" (click)="toggleMobileMenu()"><mat-icon aria-hidden="true">{{ isMobileMenuOpen ? 'close' : 'menu' }}</mat-icon></button>
   </div>
 </header>
 
-<!-- Go to a page: Ctrl/⌘ K anywhere, type part of a page's name, Enter.
-     Lists only the pages this person's menus offer. -->
-<ng-container *ngIf="paletteOpen">
-  <div class="tx-palette-scrim" (click)="closePalette()"></div>
-  <div class="tx-palette" role="dialog" aria-modal="true" aria-label="Go to a page">
-    <div class="tx-palette-field">
-      <mat-icon aria-hidden="true">travel_explore</mat-icon>
-      <input id="palette-input" type="text" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="palette-list"
-             [attr.aria-activedescendant]="paletteResults.length ? 'palette-opt-' + paletteIndex : null"
-             placeholder="Go to a page…" autocomplete="off" spellcheck="false" aria-label="Page name"
-             [value]="paletteQuery" (input)="onPaletteInput($event)" (keydown)="onPaletteKey($event)">
-      <kbd aria-hidden="true">Esc</kbd>
-    </div>
-    <ul id="palette-list" role="listbox" aria-label="Pages">
-      <li *ngFor="let r of paletteResults; let i = index; trackBy: trackPalette" role="option" [id]="'palette-opt-' + i"
-          [attr.aria-selected]="i === paletteIndex" [class.on]="i === paletteIndex" [attr.data-to]="r.key"
-          (mouseenter)="paletteIndex = i" (click)="goTo(r.path)">
-        <mat-icon aria-hidden="true">{{ r.icon }}</mat-icon><span><b>{{ r.label }}</b><small>{{ r.hint || r.section }}</small></span><em>{{ r.section }}</em>
-      </li>
-    </ul>
-    <p class="tx-palette-none" *ngIf="!paletteResults.length" role="status">No page matches “{{ paletteQuery }}”.</p>
-    <footer aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span></footer>
-  </div>
-</ng-container>
+<app-page-palette *ngIf="paletteOpen" [query]="paletteQuery" [results]="paletteResults" [selectedIndex]="paletteIndex" (closed)="closePalette()" (queryChanged)="onPaletteInput($event)" (keyPressed)="onPaletteKey($event)" (hovered)="paletteIndex = $event" (chosen)="goTo($event)"></app-page-palette>

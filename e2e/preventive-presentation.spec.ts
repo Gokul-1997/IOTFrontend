@@ -49,11 +49,11 @@ for (const dark of [false, true]) {
     await expect(page.locator('apx-chart .apexcharts-canvas')).toHaveCount(4);
     await expect(page.locator('.pv-chart-card > h2')).toHaveText(titles);
     await expect(page.locator('.pv-chart-card > header')).toHaveCount(0);
-    // GokulDemo: the panel matches the Energy dashboard's in the Axis theme (Gokul: its navy and white)
+    // Analytics panels and cards share the same surface treatment across modules.
     await expect(page.locator('#dashPanel-charts')).toHaveCSS('background-color', energyPanel);
     await expect(page.getByText('Maintenance planning', {exact:true})).toHaveCount(0);
     await expect(page.getByText('Track critical alarms, preventive work and resolution performance.', {exact:true})).toHaveCount(0);
-    await expect(page.locator('.mexa-titlebar .titlebar .mexa-title')).toHaveText('Preventive Maintenance Dashboard');
+    await expect(page.locator('.workspace-heading .workspace-title')).toHaveText('Preventive Maintenance Dashboard');
     await expect(page.locator('.last-updated-vertical .updated-time')).toContainText('Updated');
     await expect(page.locator('.mexa-kpis .mexa-kpi')).toHaveCount(5);
     await expect(page.locator('.pv-severity-key .mexa-key-value')).toHaveText(['24','16','8']);
@@ -61,7 +61,7 @@ for (const dark of [false, true]) {
     for (const card of await cards.all()) expect(await card.evaluate(cardAppearance)).toEqual(energyAppearance);
     const first = (await cards.nth(0).boundingBox())!, second = (await cards.nth(1).boundingBox())!;
     expect(Math.abs(first.y-second.y)).toBeLessThan(2); expect(second.x).toBeGreaterThan(first.x+first.width);
-    // GokulDemo's page header is taller, so the four charts are checked as two rows of two, not within 900px
+    // The chart collection remains a two-by-two grid below the workspace heading.
     const third = (await cards.nth(2).boundingBox())!, fourth = (await cards.nth(3).boundingBox())!;
     expect(third.y).toBeGreaterThan(first.y + first.height - 1); expect(Math.abs(third.y - fourth.y)).toBeLessThan(2);
     await page.screenshot({path:`/private/tmp/mexa-preventive-${dark?'dark':'light'}-desktop.png`,fullPage:true});

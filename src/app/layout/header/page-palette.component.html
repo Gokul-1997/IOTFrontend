@@ -1,0 +1,14 @@
+<div class="sf-palette-shade" (click)="closed.emit()"></div>
+  <div class="sf-palette" role="dialog" aria-modal="true" aria-label="Go to a page">
+    <div class="sf-palette-field">
+      <mat-icon aria-hidden="true">search</mat-icon>
+      <input id="palette-input" type="text" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="palette-list" [attr.aria-activedescendant]="results.length ? 'palette-opt-' + selectedIndex : null" placeholder="Where would you like to go?" autocomplete="off" spellcheck="false" aria-label="Page name" [value]="query" (input)="queryChanged.emit($event)" (keydown)="keyPressed.emit($event)">
+      <button type="button" aria-label="Close page search" (click)="closed.emit()"><mat-icon aria-hidden="true">close</mat-icon></button>
+    </div>
+    <p class="sf-palette-caption">{{ query ? 'Matching pages' : 'Explore your workspace' }}</p>
+    <ul id="palette-list" role="listbox" aria-label="Pages">
+      <li *ngFor="let r of results; let i = index; trackBy: trackPalette" role="option" [id]="'palette-opt-' + i" [attr.aria-selected]="i === selectedIndex" [class.is-selected]="i === selectedIndex" [attr.data-to]="r.key" (mouseenter)="hovered.emit(i)" (click)="chosen.emit(r.path)"><mat-icon aria-hidden="true">{{ r.icon }}</mat-icon><span><b>{{ r.label }}</b><small>{{ r.hint || r.section }}</small></span><em>{{ r.section }}</em></li>
+    </ul>
+    <p class="sf-palette-empty" *ngIf="!results.length" role="status">No page matches “{{ query }}”.</p>
+    <footer aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd> to navigate</span><span><kbd>Enter</kbd> to open</span><span><kbd>Esc</kbd> to close</span></footer>
+  </div>

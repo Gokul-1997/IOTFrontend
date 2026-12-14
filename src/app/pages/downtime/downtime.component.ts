@@ -7,11 +7,12 @@ import { ToastService } from '../../core/services/toast.service';
 import { StateComponent } from '../../shared/state/state.component';
 import { SkeletonRowsComponent } from '../../shared/skeleton-rows.component';
 import { MexaPagerComponent } from '../../shared/mexa-pager/mexa-pager';
+import { UiTabsDirective } from '../../shared/ui-tabs.directive';
 
 @Component({
   selector: 'app-downtime',
   standalone: true,
-  imports: [CommonModule, FormsModule, StateComponent, SkeletonRowsComponent, MexaPagerComponent],
+  imports: [CommonModule, FormsModule, StateComponent, SkeletonRowsComponent, MexaPagerComponent, UiTabsDirective],
   templateUrl: './downtime.component.html',
   styles: [`
     .num-col { text-align: right; }

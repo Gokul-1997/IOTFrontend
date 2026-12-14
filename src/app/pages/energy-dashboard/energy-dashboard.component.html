@@ -3,17 +3,14 @@
 
 
 <!-- ══════════ TITLE BAR ══════════ -->
-<form class="mexa-titlebar" (ngSubmit)="submit()" appAutoApply (autoApply)="submit()">
-  <div class="flex gap-2">
-    <div class="titlebar w-fit flex items-center gap-2 text-white">
-        <span class="material-icons" aria-hidden="true">bolt</span>
-  <h1 class="mexa-title">Energy Dashboard</h1></div>
-  <!-- <p class="mexa-updated" *ngIf="updatedAt || loading">
-  <mat-icon class="!w-4 !h-4 !text-base" [class.mexa-spin]="loading" aria-hidden="true">refresh</mat-icon>
-  
-</p> -->
-</div>
-  <div class="mexa-filters" appFilterPanel>
+<form class="workspace-heading" (ngSubmit)="submit()" appAutoApply (autoApply)="submit()">
+  <div class="workspace-heading-main">
+    <p class="workspace-eyebrow">Resource intelligence</p>
+    <h1 class="workspace-title">Energy Dashboard</h1>
+    <p class="workspace-description">Follow consumption, demand, and energy cost across the selected machines.</p>
+
+  </div>
+  <div class="workspace-filterbar mexa-filters" appFilterPanel>
     <span class="mexa-filter-set">
       <label class="mexa-filter-label" for="enMachine">Machine</label>
       <select id="enMachine" class="mexa-select" [(ngModel)]="f.machine_id" name="machine">
@@ -21,10 +18,9 @@
         <option *ngFor="let m of machines" [ngValue]="m.id">{{ m.machine_serial_no }}</option>
       </select>
     </span>
-    
 
-    <!-- The design shows one date; energy is a counter difference, so a
-         range is the only thing that can be measured. Both ends shown. -->
+
+
     <span class="mexa-filter-set">
       <label class="mexa-filter-label" for="enFrom">Date</label>
       <input id="enFrom" type="date" appReportDate [rdBefore]="f.to" class="mexa-date" [(ngModel)]="f.from" name="from"
@@ -33,8 +29,7 @@
       <input id="enTo" type="date" appReportDate [rdAfter]="f.from" class="mexa-date" [(ngModel)]="f.to" name="to"
              aria-label="To date">
     </span>
-    <!-- Where the cost per kWh is set. Up here so it can be found; it used
-         to sit in the machine table's toolbar at the bottom of the page. -->
+
     <a *ngIf="canEditSettings" routerLink="/energy-tariff" class="mexa-submit">
       <span class="ui-tab-icon material-icons" aria-hidden="true">list_alt</span>
       Tariff &amp; rates</a>
@@ -332,7 +327,7 @@
               <span class="mexa-rank-sub">{{ m.model }}</span>
             </td>
             <td class="num strong qty">
-               
+
               <span *ngIf="m.kwh !== null">{{ num(m.kwh) }}</span>
               <span *ngIf="m.kwh === null" class="mexa-rank-sub">not reporting</span>
             </td>

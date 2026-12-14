@@ -73,9 +73,21 @@ test('on a phone the filters fold behind one button that reads them back', async
   await toggle.click();
   await expect(page.getByRole('button', { name: /^Hide filters/ })).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByLabel('From date')).toBeVisible();
+
+  // The disclosure remembers the selected machine, and Escape returns focus.
+  const machine = page.locator('.workspace-filterbar').getByLabel('Machine', { exact: true });
+  await machine.selectOption({ label: 'VMC-1' });
+  await expect(page.getByRole('button', { name: /^Hide filters/ })).toHaveAccessibleName(/VMC-1/);
+  await machine.focus();
+  await page.keyboard.press('Escape');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(toggle).toBeFocused();
+  await expect(machine).toBeHidden();
+  await toggle.click();
+  await expect(machine.locator('option:checked')).toHaveText('VMC-1');
 });
 
-test('on a laptop the filters stay in the title bar, with no extra button', async ({ page }) => {
+test('on a laptop the workspace filter panel stays visible, with no extra button', async ({ page }) => {
   await open(page);
   await expect(page.getByRole('button', { name: /^(Show|Hide) filters/ })).toBeHidden();
   await expect(page.getByLabel('From date')).toBeVisible();

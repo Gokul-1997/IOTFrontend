@@ -351,7 +351,7 @@ const screens: { path: string; title: string; kpis: number; file: string }[] = [
 ];
 
 for (const s of screens) {
-  test(`${s.title} renders in the MEXA design`, async ({ authedPage: page }) => {
+  test(`${s.title} renders in the operations workspace`, async ({ authedPage: page }) => {
     const errors: string[] = [];
     // an Angular template that throws aborts change detection silently;
     // the page still renders, just wrong, so console errors are failures —
@@ -360,7 +360,7 @@ for (const s of screens) {
     // it), and this harness keeps it from reaching the server
     page.on('pageerror', (e: Error) => errors.push(e.message));
     page.on('console', (m: any) => {
-      if (m.type() === 'error' && !/^WebSocket connection to '[^']*\/socket\.io\//.test(m.text())) errors.push(m.text());
+      if (m.type() === 'error' && !/^WebSocket connection to '[^']*\/socket\.io\//.test(m.text()) && !m.text().startsWith('[vite] failed to connect to websocket.')) errors.push(m.text());
     });
 
     await mockApi(page);
@@ -368,7 +368,7 @@ for (const s of screens) {
     await page.goto(s.path);
 
     await expect(page.locator('.gokul-page')).toBeVisible();
-    await expect(page.locator('.mexa-titlebar')).toContainText(s.title);
+    await expect(page.locator('.workspace-heading')).toContainText(s.title);
     await expect(page.locator('.mexa-kpi')).toHaveCount(s.kpis);
 
     // no card may be left standing empty: every one needs a heading
@@ -377,7 +377,7 @@ for (const s of screens) {
     await expect(cards.first()).toBeVisible();
 
     await page.waitForTimeout(2500);
-    await page.screenshot({ path: s.file, fullPage: true });
+    await page.screenshot({ path: test.info().outputPath(s.file), fullPage: true });
 
     expect(errors, `console errors on ${s.path}`).toEqual([]);
   });
@@ -392,6 +392,7 @@ test('OEE dashboard has no Report tab; the machine table lives in Reports', asyn
   await page.setViewportSize({ width: 1600, height: 1200 });
   await page.goto('/oee-dashboard');
   await expect(page.locator('.mexa-oeecard').first()).toBeVisible();
+  await page.getByRole('tab', { name: 'Charts', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'OEE Trend' })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Report' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Machine Wise OEE Summary' })).toHaveCount(0);

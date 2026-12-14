@@ -1,23 +1,22 @@
 <div class="page-wrapper">
 
   <!-- HEADER -->
-   <div class="bg-top-bar flex-wrap">
-    <div class="titlebar w-fit flex items-center gap-2 text-white">
-        <span class="material-icons" aria-hidden="true">bar_chart</span>
-      <h1 class="text-xl font-ubuntu font-bold text-white">Charts</h1>
-    </div>
+   <header class="workspace-heading">
+  <div class="workspace-heading-main">
+    <p class="workspace-eyebrow">Production intelligence</p>
+    <h1 class="workspace-title">Charts</h1>
+    <p class="workspace-description">Explore machine output and performance over time, by shift and component.</p>
 
-    
+  </div>
+  <div class="workspace-toolbar">
 
-    <div class="toolbar-right">
-      <!-- The filters apply themselves, as on the dashboards: a choice loads at once, a date when it settles -->
       <div appFilterPanel appAutoApply (autoApply)="loadAll()" class="flex flex-wrap items-end gap-4 w-full justify-center md:justify-end">
 
-        <!-- Machine -->
+
         <div class="flex flex-col md:flex-row gap-2 items-center">
-          <label class="text-sm font-medium text-white">Machine</label>
+          <label class="ui-label">Machine</label>
           <select [(ngModel)]="selectedMachine"
-            class="filter-select" aria-label="Machine" >
+            class="filter-select" [disabled]="metaState !== 'ready' || !machines.length" aria-label="Machine" >
             <option [ngValue]="null">All Machines</option>
             <option *ngFor="let m of machines" [ngValue]="m.id">
               {{ m.machine_serial_no }}
@@ -25,11 +24,11 @@
           </select>
         </div>
 
-        <!-- Shift -->
+
         <div class="flex flex-col md:flex-row gap-2 items-center">
-          <label class="text-sm font-medium text-white">Shift</label>
+          <label class="ui-label">Shift</label>
           <select [(ngModel)]="selectedShift"
-            class="filter-select" aria-label="Shift" >
+            class="filter-select" [disabled]="metaState !== 'ready' || !machines.length" aria-label="Shift" >
             <option [ngValue]="null">All Shifts</option>
             <option *ngFor="let s of shifts" [ngValue]="s.id">
               {{ s.shift_name || s.shift_code }}
@@ -37,22 +36,32 @@
           </select>
         </div>
 
-        <!-- Date -->
+
         <div class="flex flex-col md:flex-row gap-2 items-center">
-          <label class="text-sm font-medium text-white">Date</label>
+          <label class="ui-label">Date</label>
           <input type="date" appReportDate [(ngModel)]="selectedDate"
-            class="filter-date" aria-label="Date" />
+            class="filter-date" [disabled]="metaState !== 'ready' || !machines.length" aria-label="Date" />
         </div>
 
       </div>
     </div>
-    
-  </div>
+</header>
 
 
+
+  <section *ngIf="metaState !== 'ready'" class="mexa-card" aria-live="polite">
+    <app-state *ngIf="metaState === 'loading'" kind="loading" title="Loading chart filters…"></app-state>
+    <app-state *ngIf="metaState === 'error'" kind="error" title="Chart filters unavailable"
+               text="Could not load machines and shifts. Check the connection and try again."
+               action="Try again" (act)="loadMeta()"></app-state>
+  </section>
+  <section *ngIf="metaState === 'ready' && !machines.length" class="mexa-card">
+    <app-state icon="precision_manufacturing" title="No machines available"
+               text="Add a machine to begin exploring production charts."></app-state>
+  </section>
 
   <!-- ── BODY ─────────────────────────────────────────────────────────────── -->
-  <div class="space-y-4">
+  <div *ngIf="metaState === 'ready' && machines.length" class="space-y-4">
 
     <!-- Per-Part Running vs Idle (Stacked Bar) — controlled by widget:partwise-chart -->
     <div *ngIf="auth.hasWidget('charts', 'partwise-chart')" class="bg-common">
@@ -79,17 +88,19 @@
         <div class="animate-spin w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full"></div>
       </div>
 
-      <div *ngIf="!loadingParts && !partDataLoaded"
+      <app-state *ngIf="partError" kind="error" title="Per-part timing unavailable" [text]="partError" action="Try again" (act)="loadAll()"></app-state>
+
+      <div *ngIf="!loadingParts && !partError && !partDataLoaded"
            class="py-16 text-center text-gray-400">
         Select a machine to see per-part timing.
       </div>
 
-      <div *ngIf="!loadingParts && partDataLoaded && partSeries[0]?.data?.length === 0"
+      <div *ngIf="!loadingParts && !partError && partDataLoaded && partSeries[0]?.data?.length === 0"
            class="py-16 text-center text-gray-400">
         No part data found for the selected filters.
       </div>
 
-      <div *ngIf="!loadingParts && partDataLoaded && partSeries[0]?.data?.length > 0"
+      <div *ngIf="!loadingParts && !partError && partDataLoaded && partSeries[0]?.data?.length > 0"
            style="overflow-x: auto; overflow-y: hidden;">
         <div [style.min-width]="partChartWidth">
           <apx-chart
@@ -122,17 +133,19 @@
         <div class="animate-spin w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full"></div>
       </div>
 
-      <div *ngIf="!loadingHourly && !hourlyDataLoaded"
+      <app-state *ngIf="hourlyError" kind="error" title="Hourly production unavailable" [text]="hourlyError" action="Try again" (act)="loadAll()"></app-state>
+
+      <div *ngIf="!loadingHourly && !hourlyError && !hourlyDataLoaded"
            class="py-16 text-center text-gray-400">
         Select a machine to see hourly production data.
       </div>
 
-      <div *ngIf="!loadingHourly && hourlyDataLoaded && hourlyCategories.length === 0"
+      <div *ngIf="!loadingHourly && !hourlyError && hourlyDataLoaded && hourlyCategories.length === 0"
            class="py-16 text-center text-gray-400">
         No hourly data found for the selected filters.
       </div>
 
-      <apx-chart *ngIf="!loadingHourly && hourlyDataLoaded && hourlyCategories.length > 0"
+      <apx-chart *ngIf="!loadingHourly && !hourlyError && hourlyDataLoaded && hourlyCategories.length > 0"
         [series]="hourlySeries"
         [chart]="hourlyChartOptions.chart"
         [colors]="hourlyChartOptions.colors"

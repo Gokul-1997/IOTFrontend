@@ -1,17 +1,16 @@
 <div>
-  <div class="mexa-titlebar">
-    <div>
-        <h1 class="mexa-title">Roles & Permissions</h1>
-        <p class="mexa-subtitle">
-          Your company started with five default roles. Change them to fit how you work, copy one, or create a new role.
-        </p>
-    </div>
-    <span class="mexa-titlebar-spacer"></span>
-    <button type="button" (click)="openCreateModal()"
+  <header class="workspace-heading">
+  <div class="workspace-heading-main">
+    <p class="workspace-eyebrow">Workspace administration</p>
+    <h1 class="workspace-title">Roles & Permissions</h1>
+    <p class="workspace-description">Manage account access and company roles from a single permission workspace.</p>
+
+  </div>
+  <div class="workspace-toolbar"><button type="button" (click)="openCreateModal()"
         class="ui-btn ui-btn-primary">
         + Create Role
-      </button>
-  </div>
+      </button></div>
+</header>
 
   <app-admin-tabs></app-admin-tabs>
 

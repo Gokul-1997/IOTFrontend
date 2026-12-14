@@ -30,7 +30,7 @@ $remap: (
   '34,197,94':   ('#22c55e', var(--st-run)),     /* running → run */
 );
 
-:root { --series-7: #0ea5e9; --series-8: #06b6d4; }
+
 
 .apexcharts-canvas {
   @each $rgb, $pair in $remap {
@@ -69,7 +69,7 @@ $remap: (
 
 /* KPI icons the client coloured with classes: the page's gradient badge */
 .mexa-kpi-icon.navy, .mexa-kpi-icon.sky, .mexa-kpi-icon.purple, .mexa-kpi-icon.blue {
-  background: linear-gradient(135deg, var(--accent), var(--accent-2)) !important; color: #fff !important;
+  background: var(--accent-soft) !important; color: var(--link) !important;
 }
 
 /* date fields in the header have room for the whole date and the picker */

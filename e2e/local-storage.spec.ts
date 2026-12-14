@@ -1,6 +1,5 @@
-import { test, expect, seedAuth } from './fixtures/auth';
+import { test, expect, seedAuth, localFixtureOrigin } from './fixtures/auth';
 
-const origin = 'http://127.0.0.1:4496';
 const imagePath = '/api/files/companies/4/images/machines/80e8bcb4-c6f7-4f2e-a3aa-3d0a4f4a4cc1.png';
 const uploadedPath = imagePath.replace('cc1.png', 'cc2.png');
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aR3sAAAAASUVORK5CYII=', 'base64');
@@ -11,6 +10,7 @@ function gate() {
 }
 
 test('machine photo uploads locally, remains private, previews correctly and prevents premature saving', async ({ page }) => {
+  const origin = localFixtureOrigin();
   await seedAuth(page, { plant_id: 1 });
   await page.routeWebSocket(/.*/, socket => socket.close());
   const pending = gate();
@@ -79,6 +79,7 @@ test('machine photo uploads locally, remains private, previews correctly and pre
 });
 
 test('repeated local images share one download and legacy HTTPS images never receive a Bearer token', async ({ page }) => {
+  const origin = localFixtureOrigin();
   await seedAuth(page);
   await page.routeWebSocket(/.*/, socket => socket.close());
   let localDownloads = 0, legacyDownloads = 0;
@@ -105,7 +106,7 @@ test('repeated local images share one download and legacy HTTPS images never rec
   });
   await page.goto('/dashboard');
   // GokulDemo's floor: each card's photo sits in its .machine-picture
-  const images = page.locator('.floor-card .machine-picture img');
+  const images = page.locator('.ops-machine-card .ops-machine-image img');
   await expect(images).toHaveCount(3);
   await images.nth(0).scrollIntoViewIfNeeded();
   await expect(images.nth(0)).toHaveAttribute('src', /^blob:/);

@@ -9,20 +9,23 @@ import { MatIconModule } from '@angular/material/icon';
 import { SocketService } from '../../core/services/socket.service';
 import { BRAND } from '../../brand';
 import { pageKey } from '../page-identity';
+import { SidebarComponent } from './sidebar.component';
+import { PageDestination, PagePaletteComponent } from './page-palette.component';
 
 /** One destination in the "Go to a page" palette. */
-interface PaletteItem { label: string; path: string; hint: string; icon: string; section: string; key: string; }
+type PaletteItem = PageDestination;
 
 @Component({
   standalone: true,
   selector: 'app-header',
-  imports: [CommonModule, RouterModule, NotificationBellComponent, MatIconModule],
+  imports: [CommonModule, RouterModule, NotificationBellComponent, MatIconModule, SidebarComponent, PagePaletteComponent],
   templateUrl: './header.component.html',
   styleUrl: './header.component.scss',
 })
 export class HeaderComponent implements OnInit, OnDestroy {
   private routeSubscription?: Subscription;
   private grantsSub?: Subscription;
+  private bodyOverflow = '';
   homeRoute = "/dashboard";
   readonly brand = BRAND;
   /** The app bar gains a shadow once the page scrolls under it. */
@@ -88,7 +91,7 @@ export class HeaderComponent implements OnInit, OnDestroy {
     this.openMenu = null;
     this.routeSubscription = this.router.events.subscribe(event => {
       if (event instanceof NavigationEnd) {
-        this.isMobileMenuOpen = false;
+        this.closeMobileMenu();
         this.showUserMenu = false;
         this.openMenu = null;
         this.touch();
@@ -106,6 +109,7 @@ export class HeaderComponent implements OnInit, OnDestroy {
   ngOnDestroy() {
     this.routeSubscription?.unsubscribe();
     this.grantsSub?.unsubscribe();
+    if (this.isMobileMenuOpen) document.body.style.overflow = this.bodyOverflow;
   }
 
   buildMenus() {
@@ -145,6 +149,9 @@ export class HeaderComponent implements OnInit, OnDestroy {
 
   get pageName(): string {
     if (this.router.url.startsWith('/dashboard/live/')) return 'Machine workspace';
+    const accountPages: Record<string, string> = { '/profile': 'My Profile', '/settings': 'Settings', '/notifications': 'Notifications', '/assistant': 'Report assistant', '/no-access': 'Access restricted' };
+    const accountPage = accountPages[this.router.url.split(/[?#]/)[0]];
+    if (accountPage) return accountPage;
     const pages = this.allMenus.flatMap(menu => menu.children || [menu]);
     return pages.find(page => this.isActive(page.path))?.label || 'Workspace';
   }
@@ -154,7 +161,11 @@ export class HeaderComponent implements OnInit, OnDestroy {
   /** The identity key of the page a menu entry opens (its colour in the menu). */
   keyOf(path: string | undefined): string { return pageKey(path ?? ''); }
 
-  toggleUserMenu() { this.showUserMenu = !this.showUserMenu; this.touch(); }
+  toggleUserMenu() {
+    this.showUserMenu = !this.showUserMenu;
+    this.touch();
+    if (this.showUserMenu) setTimeout(() => (document.querySelector('#account-menu a') as HTMLElement | null)?.focus());
+  }
 
   logout() {
     this.showUserMenu = false;
@@ -177,15 +188,48 @@ export class HeaderComponent implements OnInit, OnDestroy {
 
   isMobileMenuOpen = false;
   toggleMobileMenu() {
-    this.isMobileMenuOpen = !this.isMobileMenuOpen;
+    if (this.isMobileMenuOpen) { this.closeMobileMenu(true); return; }
+    this.bodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    this.showUserMenu = false;
+    this.isMobileMenuOpen = true;
     this.touch();
-    if (!this.isMobileMenuOpen) document.getElementById('gokul-menu-toggle')?.focus();
+    setTimeout(() => (document.querySelector('.sf-sidebar a') as HTMLElement | null)?.focus());
+  }
+
+  private closeMobileMenu(restoreFocus = false): void {
+    if (!this.isMobileMenuOpen) return;
+    this.isMobileMenuOpen = false;
+    document.body.style.overflow = this.bodyOverflow;
+    this.touch();
+    if (restoreFocus) document.getElementById('gokul-menu-toggle')?.focus();
+  }
+
+  readonly fullscreenAvailable = typeof document.documentElement.requestFullscreen === 'function';
+  isFullscreen = !!document.fullscreenElement;
+
+  async toggleFullscreen(): Promise<void> {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch { /* Fullscreen may be unavailable in an embedded or managed window. */ }
+  }
+
+  @HostListener('document:fullscreenchange')
+  onFullscreenChange(): void {
+    this.isFullscreen = !!document.fullscreenElement;
+    this.touch();
   }
 
   @HostListener('window:scroll')
   onScroll() {
     const scrolled = window.scrollY > 4;
     if (scrolled !== this.scrolled) { this.scrolled = scrolled; this.touch(); }
+  }
+
+  @HostListener('window:resize')
+  onResize(): void {
+    if (window.innerWidth > 900) this.closeMobileMenu();
   }
 
   @HostListener('document:click', ['$event'])
@@ -248,7 +292,7 @@ export class HeaderComponent implements OnInit, OnDestroy {
     this.paletteIndex = 0;
     this.openMenu = null;
     this.showUserMenu = false;
-    this.isMobileMenuOpen = false;
+    this.closeMobileMenu();
     this.touch();
     setTimeout(() => document.getElementById('palette-input')?.focus());
   }
@@ -276,8 +320,6 @@ export class HeaderComponent implements OnInit, OnDestroy {
       event.preventDefault();
       const target = this.paletteResults[this.paletteIndex];
       if (target) this.goTo(target.path);
-    } else if (event.key === 'Tab') {
-      event.preventDefault();           // the palette is modal: focus stays in its field
     }
   }
 
@@ -292,11 +334,23 @@ export class HeaderComponent implements OnInit, OnDestroy {
       event.preventDefault();
       if (this.paletteOpen) this.closePalette(); else this.openPalette();
     }
+    if (event.key === 'Tab' && (this.paletteOpen || this.isMobileMenuOpen)) {
+      const selector = this.paletteOpen ? '.sf-palette' : '.sf-sidebar';
+      const region = document.querySelector(selector);
+      const elements = Array.from(region?.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input') ?? [])
+        .filter(element => element.getClientRects().length > 0);
+      const first = elements[0], last = elements[elements.length - 1];
+      if (!first || !last) return;
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      else if (!region?.contains(document.activeElement)) { event.preventDefault(); first.focus(); }
+    }
   }
 
   @HostListener('document:keydown.escape')
   onEsc() {
     if (this.paletteOpen) { this.closePalette(); return; }
+    if (this.showUserMenu) (document.querySelector('.user-trigger') as HTMLElement | null)?.focus();
     if (!this.isMobileMenuOpen && this.openMenu) {
       (document.querySelector('.nav-group button[aria-expanded="true"]') as HTMLElement | null)?.focus();
     }

@@ -4,7 +4,7 @@ import { test, expect } from './fixtures/auth';
  * Every dashboard's filters apply themselves (appAutoApply). There is no
  * Submit button any more: a dropdown choice asks for the data with it, and
  * so does a date — once, and with the latest choice. Covers the ten
- * dashboards whose title bar holds filters.
+ * dashboards whose workspace header holds filters.
  */
 
 const json = (body: any) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
@@ -41,10 +41,10 @@ for (const s of screens) {
     await page.setViewportSize({ width: 1366, height: 768 });
     await page.goto(s.path);
 
-    // the title bar is the form itself, or (Alarm Report, Operator Performance) sits over a form of its own
-    const bar = page.locator('.mexa-titlebar');
-    // the filters are in the title bar, or in their own form just under it (Alarm Report, Operator Performance)
-    const filters = page.locator('form.mexa-titlebar, form.mexa-filters');
+    // Each workspace heading contains one filter panel, including dashboards
+    // whose panel is its own form (Alarm Report and Operator Performance).
+    const bar = page.locator('.workspace-heading');
+    const filters = bar.locator('.workspace-filterbar');
     await expect(bar.getByRole('heading', { name: s.title })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Submit' })).toHaveCount(0);
     await expect.poll(() => seen.length).toBeGreaterThan(0);
@@ -78,7 +78,7 @@ test('quick changes ask once, with the last choice', async ({ authedPage: page }
   await page.waitForTimeout(700);
 
   const before = seen.length;
-  const machine = page.locator('form.mexa-titlebar').getByLabel('Machine', { exact: true });
+  const machine = page.locator('.workspace-heading .workspace-filterbar').getByLabel('Machine', { exact: true });
   await machine.selectOption({ label: 'CNC-01' });
   await machine.selectOption({ label: 'CNC-02' });
   await expect.poll(() => seen.length).toBeGreaterThan(before);
@@ -88,7 +88,7 @@ test('quick changes ask once, with the last choice', async ({ authedPage: page }
   expect(after[0]).toContain('machine_id=2');
 });
 
-test('while it loads, the title bar says Updating…', async ({ authedPage: page }) => {
+test('while filtered data loads, its freshness line says Updating…', async ({ authedPage: page }) => {
   let release: () => void = () => {};
   await page.route('**/api/**', (r: any) => r.fulfill(json({ status: 'success', success: true, data: [] })));
   await page.route('**/api/charts/meta*', (r: any) => r.fulfill(json(meta)));
@@ -100,9 +100,11 @@ test('while it loads, the title bar says Updating…', async ({ authedPage: page
   });
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto('/oee-dashboard');
-  const bar = page.locator('form.mexa-titlebar');
-  await bar.getByLabel('Shift', { exact: true }).selectOption({ label: 'Shift 2' });
-  await expect(bar.locator('.mexa-updated')).toContainText('Updating…');
+  const filters = page.locator('.workspace-heading .workspace-filterbar');
+  const freshness = page.locator('.last-updated-vertical .updated-time');
+  await filters.getByLabel('Shift', { exact: true }).selectOption({ label: 'Shift 2' });
+  await expect(freshness).toHaveText('Updating…');
   release();
-  await expect(bar.locator('.mexa-updated')).not.toContainText('Updating…');
+  await expect(freshness).toContainText('Updated ');
+  await expect(freshness).not.toContainText('Updating…');
 });

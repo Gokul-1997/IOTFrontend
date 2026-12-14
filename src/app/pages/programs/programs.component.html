@@ -1,12 +1,17 @@
-<div class="mexa-titlebar">
-  <div class="titlebar w-fit flex items-center gap-2 text-white">
-        <span class="material-icons" aria-hidden="true">swap_horiz</span>
-    <h1 class="mexa-title">Program Transfer</h1>
-    <p class="mexa-subtitle">( Upload a machine's programs — the gateway sends them one at a time, and sends backups )</p>
-  </div>
-</div>
+<header class="workspace-heading">
+  <div class="workspace-heading-main">
+    <p class="workspace-eyebrow">Machine communication</p>
+    <h1 class="workspace-title">Program Transfer</h1>
+    <p class="workspace-description">Send CNC programs, request machine backups, and follow delivery from one workspace.</p>
 
+  </div>
+
+</header>
+
+<div class="program-workspace">
+<aside class="program-machine-rail" aria-label="Machine connection context">
 <section class="mexa-card pt-machine" aria-label="Choose a machine">
+  <div class="pt-rail-heading"><p class="workspace-eyebrow">Transfer destination</p><h2>Machine connection</h2><p>Choose the machine to manage its programs and backups.</p></div>
   <div class="pt-select">
     <label class="ui-label" for="ptMachine">Machine</label>
     <select id="ptMachine" class="ui-input" [(ngModel)]="selectedMachineId" (ngModelChange)="changeMachine()"
@@ -47,6 +52,8 @@
     <span>{{ gatewayLabel() }}</span>
   </p>
 </section>
+</aside>
+<div class="program-content">
 
 <div *ngIf="machinesError" class="mexa-card" role="alert">
   <app-state kind="error" title="Could not load the machines" [text]="machinesError" action="Try again" (act)="loadMachines()"></app-state>
@@ -63,7 +70,7 @@
   <div class="pt-grid">
     <!-- the line of programs the gateway sends, one at a time -->
     <section class="mexa-card pt-card" aria-labelledby="ptProgramTitle">
-      <h2 id="ptProgramTitle" class="mexa-card-title mexa-card-title-left">Programs for the machine</h2>
+      <div class="pt-card-heading"><span class="material-icons" aria-hidden="true">outbox</span><div><p class="workspace-eyebrow">To machine</p><h2 id="ptProgramTitle">Programs for the machine</h2></div></div>
       <div *ngIf="m.next as p; else nothingWaiting" class="pt-file">
         <span class="material-icons pt-file-icon" aria-hidden="true">description</span>
         <div>
@@ -109,7 +116,7 @@
 
     <!-- backups the gateway sends -->
     <section class="mexa-card pt-card" aria-labelledby="ptBackupTitle">
-      <h2 id="ptBackupTitle" class="mexa-card-title mexa-card-title-left">Backup from the machine</h2>
+      <div class="pt-card-heading"><span class="material-icons" aria-hidden="true">move_to_inbox</span><div><p class="workspace-eyebrow">From machine</p><h2 id="ptBackupTitle">Backup from the machine</h2></div></div>
       <div *ngIf="m.last_backup as b; else noBackup" class="pt-file">
         <span class="material-icons pt-file-icon" aria-hidden="true">backup</span>
         <div>
@@ -140,7 +147,7 @@
   <!-- every file of the machine -->
   <section class="mexa-card mexa-card-flush" aria-labelledby="ptFilesTitle">
     <div class="mexa-cardbar pt-filesbar">
-      <h2 id="ptFilesTitle" class="mexa-card-title mexa-card-title-left">Files</h2>
+      <div><p class="workspace-eyebrow">Program library</p><h2 id="ptFilesTitle" class="mexa-card-title mexa-card-title-left">Files</h2></div>
       <div class="mexa-seg" role="group" aria-label="Which files">
         <button type="button" [attr.aria-pressed]="filter === ''" (click)="setFilter('')">All</button>
         <button type="button" [attr.aria-pressed]="filter === 'uploads'" (click)="setFilter('uploads')">Uploads</button>
@@ -215,7 +222,8 @@
                     (pageChange)="goToPage($event)" (limitChange)="setLimit($event)"></app-mexa-pager>
   </section>
 </ng-container>
-
+</div>
+</div>
 
 <!-- ── UPLOAD PROGRAM ── -->
 <div *ngIf="showUpload" class="ui-overlay">
@@ -256,4 +264,3 @@
     </form>
   </div>
 </div>
-

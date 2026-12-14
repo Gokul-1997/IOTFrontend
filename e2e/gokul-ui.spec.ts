@@ -77,13 +77,14 @@ test('machine detail renders API measurements when the socket is unavailable', a
   await expect(page.getByRole('heading', { name: /CELL-01/ })).toBeVisible();
   await expect(page.locator('.output-number')).toContainText('42');
   await expect(page.locator('.oee-number')).toContainText('67.3');
-  await expect(page.locator('.time-values')).toContainText('02h 30m 00s');
-  await expect(page.locator('.machine-panel')).toBeVisible();
-  // the cockpit's spindle-load dial and feed readout carry the API's readings; the spindle panel below
-  await expect(page.locator('.gauge-load .gauge-value')).toContainText('50%');
-  await expect(page.locator('.readout-feed')).toContainText('1,500');
+  await expect(page.locator('.detail-time-values')).toContainText('02h 30m 00s');
+  await expect(page.getByRole('region', { name: 'Live machine readings' })).toBeVisible();
+  // Current readings remain distinct from the history panel's own latest sample.
+  await expect(page.locator('.detail-kpi').filter({ hasText: 'Spindle load' }).locator('.detail-kpi-value')).toContainText('50%');
+  await expect(page.locator('.detail-kpi').filter({ hasText: 'Current feed' }).locator('.detail-kpi-value')).toContainText('1,500');
   await expect(page.locator('app-spindle-panel').getByRole('heading', { name: 'Spindle and feed' })).toBeVisible();
-  await expect(page.locator('.machine-tabs')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'What drives OEE' })).toContainText('85%');
+  await expect(page.getByRole('region', { name: 'Shift production' })).toContainText('42%');
 });
 
 test('password recovery sends the email and renders confirmation', async ({ page }) => {

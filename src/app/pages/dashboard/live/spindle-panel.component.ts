@@ -92,37 +92,46 @@ export function niceScale(top: number): { max: number; ticks: number } {
   imports: [CommonModule, NgApexchartsModule, MetricHelpComponent, StateComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
-    :host { display: block; }
+    :host { display: block; min-width: 0; }
+    .sp-panel { border: 1px solid var(--sf-border, #dde3dc); border-radius: 11px; padding: 22px; background: var(--sf-surface, #fff); color: var(--sf-ink, #182622); }
+    .sp-panel .sp-title { font-size: 16px; font-weight: 500; letter-spacing: -.35px; }
+    .sp-panel .sp-card { border: 1px solid var(--sf-border, #dde3dc); background: var(--sf-canvas, #f4f5f2); border-radius: 8px; padding: 13px; }
+    .sp-panel .sp-cards { grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); gap: 10px; }
+    .sp-panel .sp-stat { border: 1px solid var(--sf-border, #dde3dc); border-radius: 7px; background: var(--sf-canvas, #f4f5f2); }
+    .sp-panel .mexa-seg { display: flex; gap: 3px; border: 1px solid var(--sf-border, #dde3dc); background: var(--sf-canvas, #f4f5f2); padding: 3px; border-radius: 6px; }
+    .sp-panel .mexa-seg button { border-radius: 4px; font-size: 9px; padding: 5px 8px; color: var(--sf-muted, #66746c); white-space: nowrap; }
+    .sp-panel .mexa-seg button[aria-pressed="true"] { background: var(--sf-surface, #fff); color: var(--sf-ink, #182622); box-shadow: 0 1px 3px #123f3210; }
+    .sp-panel .mexa-seg button:focus-visible { outline: 2px solid #377d68; outline-offset: 2px; }
+    @media (max-width: 650px) { .sp-panel { padding: 18px; } .sp-panel .sp-cards { grid-template-columns: 1fr; } }
     apx-chart { display: block; width: 100%; min-width: 0; }
     .sp-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .75rem; margin-bottom: .75rem; }
-    .sp-title { margin: 0; font-size: var(--fs-card-title, .9375rem); font-weight: 700; color: var(--mexa-ink); }
+    .sp-title { margin: 0; font-size: var(--fs-card-title, .9375rem); font-weight: 700; color: var(--sf-ink, #182622); }
     .sp-cards { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr)); margin-bottom: 1rem; }
     .sp-card {border-radius: 12px; padding: .75rem .9rem;  min-width: 0; }
-    .sp-card-label { display: flex; align-items: center; gap: .25rem; margin: 0; font-size: var(--fs-label, .8125rem); font-weight: 600; color: #232834; }
-    .sp-value { margin: .2rem 0 0; font-size: 1.75rem; font-weight: 700; line-height: 1.15; color: var(--mexa-ink); font-variant-numeric: tabular-nums; }
-    .dark .sp-value{color: #000!important}
-    .sp-value small { font-size: .9rem; font-weight: 600; color: var(--mexa-ink-2); margin-left: .3rem; }
-    .sp-value.is-missing { color: var(--mexa-ink-3); }
+    .sp-card-label { display: flex; align-items: center; gap: .25rem; margin: 0; font-size: var(--fs-label, .8125rem); font-weight: 600; color: var(--sf-ink, #182622); }
+    .sp-value { margin: .2rem 0 0; font-size: 1.75rem; font-weight: 700; line-height: 1.15; color: var(--sf-ink, #182622); font-variant-numeric: tabular-nums; }
+    .sp-value small { font-size: .9rem; font-weight: 600; color: var(--sf-muted, #66746c); margin-left: .3rem; }
+    .sp-value.is-missing { color: var(--sf-muted, #66746c); }
     .sp-band { display: inline-flex; align-items: center; gap: .25rem; margin-left: .4rem; vertical-align: middle; }
-    .sp-meter { position: relative; height: 8px; border-radius: 999px; background: var(--mexa-row-alt); margin: .55rem 0 .35rem; overflow: visible; }
-    .sp-meter > i { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--bar, #2b3990); max-width: 100%; }
+    .sp-meter { position: relative; height: 8px; border-radius: 999px; background: var(--sf-border, #dde3dc); margin: .55rem 0 .35rem; overflow: visible; }
+    .sp-meter > i { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--bar, #377d68); max-width: 100%; }
     .sp-mark { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--mark, #94a3b8); }
-    .sp-scale { position: relative; height: 14px; font-size: 11px; color: var(--mexa-ink-3); font-variant-numeric: tabular-nums; }
+    .sp-scale { position: relative; height: 14px; font-size: 11px; color: var(--sf-muted, #66746c); font-variant-numeric: tabular-nums; }
     .sp-scale > span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
     .sp-scale > span:first-child { transform: none; }
     .sp-scale > span:last-child { transform: translateX(-100%); }
-    .sp-note { margin: .35rem 0 0; font-size: var(--fs-small, .75rem); line-height: 1.45; color:#293142; }
-    .sp-at { display: flex; align-items: center; gap: .25rem; margin: .35rem 0 0; font-size: var(--fs-small, .75rem); color: #293142; }
+    .sp-note { margin: .35rem 0 0; font-size: var(--fs-small, .75rem); line-height: 1.45; color:var(--sf-muted, #66746c); }
+    .sp-at { display: flex; align-items: center; gap: .25rem; margin: .35rem 0 0; font-size: var(--fs-small, .75rem); color:var(--sf-muted, #66746c); }
     .sp-at.is-stale { color: #b45309; font-weight: 600; }
     :host-context(.dark) .sp-at.is-stale { color: #f7c667; }
     .sp-at .material-icons { font-size: 14px; }
     .sp-chartbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .25rem; }
     .sp-stats { display: grid; gap: .5rem; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); margin: .5rem 0 0; }
     .sp-stat { border-radius: 10px; padding: .5rem .7rem; }
-    .sp-stat dt { margin: 0; font-size: var(--fs-small, .75rem); color: #353f54; font-weight: 600; }
-    .sp-stat dd { margin: .1rem 0 0; font-size: 1.05rem; font-weight: 700; color: var(--mexa-ink); font-variant-numeric: tabular-nums; }
-    .sp-stat dd small { font-size: .75rem; font-weight: 600; color: var(--mexa-ink-2); margin-left: .2rem; }
-    .sp-basis { margin: .5rem 0 0; font-size: var(--fs-small, .75rem); color: var(--mexa-ink-3); }
+    .sp-stat dt { margin: 0; font-size: var(--fs-small, .75rem); color: var(--sf-muted, #66746c); font-weight: 600; }
+    .sp-stat dd { margin: .1rem 0 0; font-size: 1.05rem; font-weight: 700; color: var(--sf-ink, #182622); font-variant-numeric: tabular-nums; }
+    .sp-stat dd small { font-size: .75rem; font-weight: 600; color: var(--sf-muted, #66746c); margin-left: .2rem; }
+    .sp-basis { margin: .5rem 0 0; font-size: var(--fs-small, .75rem); color: var(--sf-muted, #66746c); }
     .mexa-seg button { min-height: 32px; padding: .25rem .7rem; font-size: .78rem; }
     /* five ranges on a 360px phone: tighter buttons, and the strip scrolls rather than pushing the page */
     .mexa-seg { max-width: 100%; overflow-x: auto; }
@@ -130,7 +139,7 @@ export function niceScale(top: number): { max: number; ticks: number } {
     @media (pointer: coarse) { .mexa-seg button { min-height: 40px; } }
   `],
   template: `
-    <section class="mexa-lift rounded-xl p-4" aria-labelledby="spTitle">
+    <section class="sp-panel" aria-labelledby="spTitle">
       <div class="sp-head">
         <h2 id="spTitle" class="sp-title">Spindle and feed</h2>
         <!-- the range for the chart and the figures under it -->
@@ -168,7 +177,7 @@ export function niceScale(top: number): { max: number; ticks: number } {
           </p>
           <ng-container *ngIf="rated; else noRated">
             <div class="sp-meter" aria-hidden="true">
-              <i [style.width.%]="pctOf(now.rpm, rated)" style="--bar:#2b3990"></i>
+              <i [style.width.%]="pctOf(now.rpm, rated)" style="--bar:#377d68"></i>
             </div>
             <div class="sp-scale" aria-hidden="true"><span style="left:0">0</span><span style="left:100%">Rated {{ fmt0(rated) }} rpm</span></div>
             <p class="sp-note">{{ now.rpm === null ? 'Rated top speed ' + fmt0(rated) + ' rpm.' : fmt1(pctOf(now.rpm, rated)) + ' % of the rated ' + fmt0(rated) + ' rpm.' }}</p>
@@ -410,7 +419,7 @@ export class SpindlePanelComponent implements OnInit, OnChanges, OnDestroy {
       series: [{ name: 'Average', data: avg }, { name: 'Highest', data: max }],
       chart: { type: 'line', width: '100%', height: 240, toolbar: { show: false }, zoom: { enabled: false }, animations: { enabled: false },
                fontFamily: 'inherit', foreColor: ink },
-      colors: ['#2b3990', '#9b7ec8'],
+      colors: ['#377d68', '#b2c49c'],
       stroke: { width: [2.5, 1.5], curve: 'straight', dashArray: [0, 4] },
       markers: { size: 0, hover: { size: 4 } },
       dataLabels: { enabled: false },

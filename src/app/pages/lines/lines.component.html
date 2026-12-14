@@ -1,20 +1,15 @@
 <div class="page-wrapper">
 
   <!-- HEADER -->
-  <div class="bg-top-bar flex-wrap">
-    <div class="toolbar-left">
-      <div class="page-title">
+  <header class="workspace-heading">
+  <div class="workspace-heading-main">
+    <p class="workspace-eyebrow">Factory structure</p>
+    <h1 class="workspace-title">Production Lines</h1>
+    <p class="workspace-description">Group machines into clear production lines within each plant.</p>
+    <p class="workspace-meta">{{ rows.length }} line{{ rows.length !== 1 ? 's' : '' }} total</p>
+  </div>
+  <div class="workspace-toolbar">
 
-        <div class="titlebar w-fit flex items-center gap-2 text-white">
-        <span class="material-icons" aria-hidden="true">linear_scale</span>
-          <h1>Production Lines</h1>
-        </div>
-        <span class="subtitle">{{ rows.length }} line{{ rows.length !== 1 ? 's' : '' }} total</span>
-      </div>
-    </div>
-
-    <div class="toolbar-right">
-      <!-- Search -->
       <div class="search-box">
         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="search-icon size-6">
           <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
@@ -24,19 +19,19 @@
           [(ngModel)]="search"
           (ngModelChange)="onSearchInput()"
           placeholder="Search line name…"
-          class="search-input" />
+          class="search-input" aria-label="Search production lines" />
         <button *ngIf="search" mat-icon-button class="clear-btn" (click)="search=''; onSearchInput()" aria-label="Clear search" title="Clear search">
           <mat-icon>close</mat-icon>
         </button>
       </div>
 
-      <!-- New Line Button -->
+
       <button *ngIf="auth.hasAction('lines', 'create')" class="btn-primary" (click)="openCreate()">
         <mat-icon>add</mat-icon>
         New Line
       </button>
     </div>
-  </div>
+</header>
 
   <!-- TABLE CARD -->
   <div class="table-card mat-elevation-z2 shadow-lg">
@@ -46,7 +41,7 @@
       <mat-spinner aria-label="Loading" diameter="40"></mat-spinner>
     </div>
 
-    <div class="table-wrapper">
+    <div class="table-wrapper" tabindex="0" role="region" aria-label="Production lines table">
       <table mat-table [dataSource]="rows" class="lines-table">
 
         <!-- # -->

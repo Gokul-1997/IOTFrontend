@@ -1,2 +1,17 @@
-.asg-form { max-width: 30rem; display: grid; gap: .9rem; }
-.asg-form > .ui-btn { justify-self: start; }
+:host { display: block; }
+.allocation-layout { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(18rem, .8fr); gap: 1.5rem; align-items: start; max-width: 73rem; }
+.asg-form { display: grid; gap: 1.5rem; margin: 0; padding: 1.8rem; }
+.allocation-card-heading { padding-bottom: 1.25rem; border-bottom: 1px solid var(--mexa-rule); }
+.allocation-card-heading h2 { margin: .4rem 0; font-size: 1.3rem; letter-spacing: -.025em; font-weight: 600; color: var(--mexa-ink); }
+.allocation-card-heading p { margin: 0; color: var(--mexa-ink-3); font-size: .875rem; line-height: 1.7; max-width: 30rem; }
+.allocation-fields { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 1.25rem; }
+.allocation-fields > .ui-btn { justify-self: start; margin-top: .3rem; }
+.allocation-guidance { background: var(--surface-2, #eaf0e6); padding: 2rem; border: 1px solid var(--mexa-rule); border-radius: 1.25rem; }
+.allocation-guidance > .material-icons { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; background: var(--accent-strong); color: white; border-radius: .75rem; margin-bottom: 1.5rem; }
+.allocation-guidance h2 { font-size: clamp(1.4rem, 2vw, 2rem); line-height: 1.25; letter-spacing: -.045em; margin: .75rem 0 2rem; color: var(--mexa-ink); font-weight: 600; }
+.allocation-guidance ol { padding: 0; margin: 0; display: grid; gap: 1.5rem; list-style: none; }
+.allocation-guidance li { display: flex; align-items: baseline; gap: .85rem; }
+.allocation-guidance li > span { color: var(--mexa-ink-3); font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.allocation-guidance strong { color: var(--mexa-ink); font-size: .875rem; font-weight: 600; }
+.allocation-guidance li p { color: var(--mexa-ink-3); font-size: .8rem; line-height: 1.6; margin: .2rem 0 0; }
+@media (max-width: 800px) { .allocation-layout { grid-template-columns: 1fr; } .allocation-guidance { padding: 1.5rem; } .allocation-guidance h2 { margin-bottom: 1.5rem; } .asg-form { padding: 1.3rem; } }

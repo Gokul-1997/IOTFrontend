@@ -1,4 +1,4 @@
-import { Directive, ElementRef, HostListener, Input, OnChanges, OnDestroy, Renderer2 } from '@angular/core';
+import { Directive, ElementRef, HostListener, Input, OnChanges, OnDestroy, Renderer2, NgZone } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { ImageLease, StoredImageService } from '../core/services/stored-image.service';
 
@@ -9,23 +9,52 @@ export class StoredImageDirective implements OnChanges, OnDestroy {
   @Input() imageFallback = '/images/product/machine_login_02.png';
   private lease?: ImageLease;
   private subscription?: Subscription;
-  private observer?: IntersectionObserver;
-  private visible = typeof IntersectionObserver === 'undefined';
+  private visible = false;
+  private watching = false;
+  private frame = 0;
+  private sizes?: ResizeObserver;
+  private readonly scheduleVisibility = () => {
+    if (!this.frame) this.frame = requestAnimationFrame(() => {
+      this.frame = 0;
+      const bounds = this.element.nativeElement.getBoundingClientRect();
+      const next = !document.hidden && bounds.bottom >= -200 && bounds.top <= innerHeight + 200 && bounds.right >= -200 && bounds.left <= innerWidth + 200;
+      if (next !== this.visible) { this.visible = next; this.render(); }
+    });
+  };
 
-  constructor(private element: ElementRef<HTMLImageElement>, private renderer: Renderer2, private images: StoredImageService) {
-    if (typeof IntersectionObserver !== 'undefined') {
-      this.observer = new IntersectionObserver(entries => {
-        const visible = entries.some(entry => entry.isIntersecting);
-        if (visible === this.visible) return;
-        this.visible = visible;
-        this.render();
-      }, { rootMargin: '200px' });
-      this.observer.observe(element.nativeElement);
-    }
-  }
+  constructor(private element: ElementRef<HTMLImageElement>, private renderer: Renderer2,
+    private images: StoredImageService, private zone: NgZone) {}
 
   ngOnChanges(): void {
+    if (this.images.protectedUrl(this.appStoredImage || '')) this.watchVisibility();
+    else this.stopWatching();
     this.render();
+  }
+
+  // Check only when layout or visibility can change. IntersectionObserver kept
+  // CSS telemetry animations on Chromium's main thread even for public images.
+  private watchVisibility(): void {
+    if (this.watching) { this.scheduleVisibility(); return; }
+    this.watching = true;
+    this.zone.runOutsideAngular(() => {
+      document.addEventListener('scroll', this.scheduleVisibility, { capture: true, passive: true });
+      document.addEventListener('visibilitychange', this.scheduleVisibility);
+      window.addEventListener('resize', this.scheduleVisibility, { passive: true });
+      if (typeof ResizeObserver !== 'undefined') {
+        this.sizes = new ResizeObserver(this.scheduleVisibility);
+        this.sizes.observe(document.documentElement);
+      }
+      this.scheduleVisibility();
+    });
+  }
+
+  private stopWatching(): void {
+    cancelAnimationFrame(this.frame); this.frame = 0;
+    this.sizes?.disconnect(); this.sizes = undefined;
+    document.removeEventListener('scroll', this.scheduleVisibility, { capture: true });
+    document.removeEventListener('visibilitychange', this.scheduleVisibility);
+    window.removeEventListener('resize', this.scheduleVisibility);
+    this.watching = false; this.visible = false;
   }
 
   private render(): void {
@@ -48,7 +77,7 @@ export class StoredImageDirective implements OnChanges, OnDestroy {
     if (this.element.nativeElement.getAttribute('src') !== this.imageFallback) this.setSource(this.imageFallback);
   }
 
-  ngOnDestroy(): void { this.observer?.disconnect(); this.release(); }
+  ngOnDestroy(): void { this.stopWatching(); this.release(); }
 
   private setSource(value: string): void {
     if (this.element.nativeElement.getAttribute('src') === value) return;

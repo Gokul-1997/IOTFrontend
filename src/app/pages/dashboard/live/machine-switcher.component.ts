@@ -35,49 +35,52 @@ let nextUid = 0;
   imports: [CommonModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
-    :host { min-width: 0; }
+    :host { display: block; position: relative; min-width: 0; }
+    .ms-heading { margin: 0; color: inherit; font: inherit; line-height: inherit; letter-spacing: inherit; }
     /* the name sits where the plain name sat; its hover and focus shape is drawn around it, outside the layout */
     .ms-trigger { position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: .1rem; max-width: 100%;
                   margin: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
     .ms-trigger::before { content: ''; position: absolute; inset: -.15rem -.4rem; z-index: -1; border-radius: 8px; }
-    .ms-trigger:hover::before { background: rgba(255, 255, 255, .14); }
+    .ms-trigger:hover::before { background: var(--sf-border, #dde3dc); }
     .ms-trigger:focus-visible { outline: none; }
-    .ms-trigger:focus-visible::before { box-shadow: 0 0 0 2px #fff; }
+    .ms-trigger:focus-visible::before { box-shadow: 0 0 0 2px var(--sf-brand, #123f32); }
     .ms-name { min-width: 0; overflow-wrap: anywhere; }
     .ms-chevron { width: 22px; font-size: 22px; transition: transform .15s; }
     .ms-trigger[aria-expanded="true"] .ms-chevron { transform: rotate(180deg); }
-    .ms-panel { position: absolute; top: calc(100% + 6px); left: .5rem; z-index: 40; display: grid; gap: .35rem;
-                width: min(22rem, calc(100% - 1rem)); padding: .35rem; border-radius: 12px; font-size: .9rem; font-weight: 400;
-                background: var(--mexa-card, #fff); color: var(--mexa-ink, #1f2430);
+    .ms-panel { position: absolute; top: calc(100% + 6px); left: 0; z-index: 40; display: grid; gap: .35rem;
+                width: min(25rem, calc(100vw - 3rem)); padding: .35rem; border-radius: 12px; font-size: .9rem; font-weight: 400;
+                background: var(--sf-surface, #fff); color: var(--sf-ink, #182622);
                 box-shadow: 0 16px 40px rgba(18, 14, 64, .2), 0 0 0 1px rgba(18, 14, 64, .06); }
-    .mexa-searchbox, .mexa-search { width: 100%; min-width: 0; }
+    .mexa-searchbox { display: flex; align-items: center; width: 100%; min-width: 0; gap: 8px; padding: 8px 10px; border: 1px solid var(--sf-border, #dde3dc); border-radius: 7px; }
+    .mexa-searchbox > .material-icons { font-size: 17px; color: var(--sf-muted, #66746c); }
+    .mexa-search { width: 100%; min-width: 0; padding: 0; outline: none; background: transparent; border: 0; color: inherit; font: inherit; }
     .ms-list { display: grid; gap: 2px; max-height: min(20rem, 55vh); overflow-y: auto; overscroll-behavior: contain;
                margin: 0; padding: 0; list-style: none; }
     .ms-item { display: flex; align-items: center; gap: .65rem; min-height: 40px; padding: .45rem .7rem; border-radius: 8px;
                font-weight: 500; cursor: pointer; }
-    .ms-item:hover, .ms-item.is-active { background: #eef0fb; }
-    .ms-item.is-active { box-shadow: inset 0 0 0 2px #2b3990; }
-    .ms-item.is-current { background: #863567; color: #fff; }
+    .ms-item:hover, .ms-item.is-active { background: var(--sf-canvas, #f4f5f2); }
+    .ms-item.is-active { box-shadow: inset 0 0 0 2px #123f32; }
+    .ms-item.is-current { background: var(--sf-brand, #123f32); color: #fff; }
     .ms-item.is-current.is-active { box-shadow: inset 0 0 0 2px #fff; }
     .ms-item-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-    .ms-item-state { font-size: .78rem; font-weight: 400; color: var(--mexa-ink-3, #5d6679); }
+    .ms-item-state { font-size: .78rem; font-weight: 400; color: var(--sf-muted, #66746c); }
     .ms-item.is-current .ms-item-state { color: #fff; }
     .ms-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: #94a3b8; }
     .ms-dot[data-state="RUNNING"] { background: #0cad5d; }
     .ms-dot[data-state="IDLE"] { background: #eab308; }
     .ms-dot[data-state="ALARM"] { background: #fb3748; }
-    .ms-item.is-current .ms-dot { box-shadow: 0 0 0 2px #fff; }
-    .ms-note { margin: 0; padding: .5rem .7rem; color: var(--mexa-ink-3, #5d6679); }
-    .ms-retry { padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: #2b3990; text-decoration: underline; cursor: pointer; }
+    .ms-item.is-current .ms-dot { box-shadow: 0 0 0 2px var(--sf-brand, #123f32); }
+    .ms-note { margin: 0; padding: .5rem .7rem; color: var(--sf-muted, #66746c); }
+    .ms-retry { padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: #123f32; text-decoration: underline; cursor: pointer; }
     :host-context(.dark) .ms-panel { box-shadow: 0 16px 40px rgba(0, 0, 0, .5), 0 0 0 1px rgba(255, 255, 255, .08); }
-    :host-context(.dark) .ms-item:hover, :host-context(.dark) .ms-item.is-active { background: #162d4e; }
-    :host-context(.dark) .ms-item.is-active { box-shadow: inset 0 0 0 2px #9fb3ff; }
-    :host-context(.dark) .ms-item.is-current { background: #863567; }
-    :host-context(.dark) .ms-retry { color: #9fb3ff; }
+    :host-context(.dark) .ms-item:hover, :host-context(.dark) .ms-item.is-active { background: #23392f; }
+    :host-context(.dark) .ms-item.is-active { box-shadow: inset 0 0 0 2px #d8f49b; }
+    :host-context(.dark) .ms-item.is-current { background: var(--sf-brand, #123f32); }
+    :host-context(.dark) .ms-retry { color: #d8f49b; }
     @media (prefers-reduced-motion: reduce) { .ms-chevron { transition: none; } }
   `],
   template: `
-  <h1 class="text-xl font-medium text-white">
+  <h1 class="ms-heading">
     <button *ngIf="switchable; else plain" #trigger type="button" class="ms-trigger" title="Choose another machine"
             aria-haspopup="listbox" [attr.aria-expanded]="open" [attr.aria-controls]="open ? uid + '-list' : null"
             (click)="toggle()" (keydown)="onTriggerKey($event)">

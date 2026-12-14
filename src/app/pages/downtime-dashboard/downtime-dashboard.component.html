@@ -6,17 +6,14 @@
 </p> -->
 
 <!-- ══════════ TITLE BAR ══════════ -->
-<form class="mexa-titlebar" (ngSubmit)="submit()" appAutoApply (autoApply)="submit()">
-  <div class="flex gap-2">
-    <div class="titlebar w-fit flex items-center gap-2 text-white">
-        <span class="material-icons" aria-hidden="true">timer_off</span>
-  <h1 class="mexa-title">Downtime Reason Analysis</h1></div>
-  <!-- <p class="mexa-updated" *ngIf="updatedAt || loading">
-  <mat-icon class="!w-4 !h-4 !text-base" [class.mexa-spin]="loading" aria-hidden="true">refresh</mat-icon>
-  
-</p> -->
-</div>
-  <div class="mexa-filters" appFilterPanel>
+<form class="workspace-heading" (ngSubmit)="submit()" appAutoApply (autoApply)="submit()">
+  <div class="workspace-heading-main">
+    <p class="workspace-eyebrow">Production intelligence</p>
+    <h1 class="workspace-title">Downtime Reason Analysis</h1>
+    <p class="workspace-description">Understand where production time is lost and which reasons need attention.</p>
+
+  </div>
+  <div class="workspace-filterbar mexa-filters" appFilterPanel>
     <span class="mexa-filter-set">
       <label class="mexa-filter-label" for="dtMachine">Machine</label>
       <select id="dtMachine" class="mexa-select max-w-24" [(ngModel)]="f.machine_id" name="machine">
@@ -183,7 +180,7 @@
         [xaxis]="paretoChart.xaxis" [yaxis]="paretoChart.yaxis" [grid]="paretoChart.grid"
         [tooltip]="paretoChart.tooltip" [noData]="paretoChart.noData"></apx-chart>
       <div *ngIf="!data.by_reason.length" class="mexa-empty">
-        
+
         <div class="downtime-empty">
           <svg class="empty-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <circle
@@ -337,7 +334,7 @@
             </tr>
             <tr *ngIf="!data.by_reason.length">
               <td colspan="4">
-                
+
                 <div class="mexa-empty">
               <div class="downtime-empty">
           <svg class="empty-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -435,7 +432,7 @@
           </tr>
           <tr *ngIf="!data.events.data.length">
             <td colspan="10">
-              
+
               <div class="mexa-empty">
               <div class="downtime-empty">
           <svg class="empty-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">

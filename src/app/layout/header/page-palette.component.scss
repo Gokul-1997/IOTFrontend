@@ -1,0 +1,22 @@
+.sf-palette-shade { position: fixed; inset: 0; background: #10221a80; z-index: 90; }
+.sf-palette { position: fixed; top: 12vh; left: 50%; translate: -50% 0; width: min(600px, calc(100vw - 28px)); border-radius: 12px; border: 1px solid var(--chrome-line); background: var(--chrome-surface); color: var(--chrome-ink); box-shadow: 0 24px 90px #07170d30; z-index: 91; overflow: hidden; }
+.sf-palette-field { display: flex; align-items: center; gap: 12px; padding: 17px; border-bottom: 1px solid var(--chrome-line); }
+.sf-palette-field > mat-icon { color: var(--chrome-active); }
+.sf-palette-field input { min-width: 0; width: 100%; border: 0; outline: none; background: transparent; color: inherit; font: inherit; font-size: 15px; }
+.sf-palette-field > button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 5px; color: var(--chrome-muted); background: var(--chrome-canvas); cursor: pointer; }
+.sf-palette-field > button mat-icon { font-size: 17px; width: 17px; height: 17px; }
+.sf-palette-caption { margin: 14px 19px 8px; color: var(--chrome-muted); font-size: 10px; text-transform: uppercase; letter-spacing: .08em; }
+.sf-palette ul { list-style: none; margin: 0; padding: 0 8px 8px; max-height: min(56vh, 430px); overflow-y: auto; }
+.sf-palette li { display: flex; align-items: center; gap: 12px; padding: 11px; border-radius: 7px; cursor: pointer; }
+.sf-palette li > mat-icon { width: 20px; height: 20px; font-size: 20px; color: var(--chrome-muted); }
+.sf-palette li.is-selected { background: var(--chrome-soft); }
+.sf-palette li.is-selected > mat-icon { color: var(--chrome-active); }
+.sf-palette li > span { flex: 1; min-width: 0; }
+.sf-palette b { display: block; font-size: 12px; font-weight: 600; }
+.sf-palette small { display: block; color: var(--chrome-muted); font-size: 10px; margin-top: 3px; }
+.sf-palette em { color: var(--chrome-muted); font-size: 9px; font-style: normal; }
+.sf-palette footer { display: flex; gap: 20px; padding: 12px 18px; border-top: 1px solid var(--chrome-line); font-size: 9px; color: var(--chrome-muted); }
+.sf-palette kbd { padding: 2px 3px; font-size: 10px; font-family: inherit; color: var(--chrome-ink); }
+.sf-palette-empty { padding: 30px; text-align: center; font-size: 13px; color: var(--chrome-muted); }
+.sf-palette button:focus-visible { outline: 2px solid var(--chrome-active); outline-offset: 2px; }
+@media (max-width: 480px) { .sf-palette em { display: none; } .sf-palette footer { gap: 12px; } }

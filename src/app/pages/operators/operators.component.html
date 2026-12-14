@@ -4,22 +4,18 @@
 <div class="page-wrapper">
 
   <!-- HEADER -->
-  <div class="bg-top-bar flex-wrap">
-    <div class="toolbar-left">
-      <div class="page-title">
-        <div class="titlebar w-fit flex items-center gap-2 text-white">
-        <span class="material-icons" aria-hidden="true">badge</span>
-          <h1>Operators</h1>
-        </div>
-        <span class="subtitle">{{ total }} operator{{ total !== 1 ? 's' : '' }} total</span>
-      </div>
-    </div>
-
-    <div class="toolbar-right">
+  <header class="workspace-heading">
+  <div class="workspace-heading-main">
+    <p class="workspace-eyebrow">People & skills</p>
+    <h1 class="workspace-title">Operators</h1>
+    <p class="workspace-description">Maintain the people and operator codes behind every production shift.</p>
+    <p class="workspace-meta">{{ total }} operator{{ total !== 1 ? 's' : '' }} total</p>
+  </div>
+  <div class="workspace-toolbar">
       <div class="search-box">
         <mat-icon class="search-icon">search</mat-icon>
         <input type="text" [(ngModel)]="search" (ngModelChange)="onSearchInput()"
-          placeholder="Search name / code…" class="search-input" />
+          placeholder="Search name / code…" class="search-input" aria-label="Search operators" />
         <button *ngIf="search" mat-icon-button class="clear-btn" (click)="search=''; onSearchInput()" aria-label="Clear search" title="Clear search">
           <mat-icon>close</mat-icon>
         </button>
@@ -29,7 +25,7 @@
         Add Operator
       </button>
     </div>
-  </div>
+</header>
 
   <!-- ── TABLE CARD ──────────────────────────────────────────────────── -->
   <div class="table-card mat-elevation-z2">
@@ -38,7 +34,7 @@
       <mat-spinner aria-label="Loading" diameter="40"></mat-spinner>
     </div>
 
-    <div class="table-wrapper">
+    <div class="table-wrapper" tabindex="0" role="region" aria-label="Operators table">
       <table mat-table [dataSource]="rows" class="machines-table">
 
         <!-- # -->

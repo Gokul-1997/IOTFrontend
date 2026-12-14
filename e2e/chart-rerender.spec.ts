@@ -78,7 +78,7 @@ test('a click on the page should not re-fetch or redraw the charts', async ({ au
 
   // click somewhere inert — a heading, not a control
   for (let i = 0; i < 3; i++) {
-    await page.locator('.mexa-title').click();
+    await page.getByRole('heading', { level: 1 }).click();
     await page.waitForTimeout(400);
   }
 

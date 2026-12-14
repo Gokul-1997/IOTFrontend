@@ -1,4 +1,6 @@
-import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { forkJoin } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, Validators, ReactiveFormsModule, FormGroup } from '@angular/forms';
 import { OperatorService } from '../operators/operator.service';
@@ -12,13 +14,16 @@ import { ToastService } from '../../core/services/toast.service';
   selector: 'app-operator-shift',
   imports: [CommonModule, ReactiveFormsModule],
   templateUrl: './operator-shift.component.html',
-  styleUrls: ['./operator-shift.component.scss']
+  styleUrls: ['./assignment.component.scss']
 })
 export class OperatorShiftComponent implements OnInit {
 
   operators: any[] = [];
   shifts: any[] = [];
   saving = false;
+  loading = true;
+  error = '';
+  private readonly destroyRef = inject(DestroyRef);
 
   form!: FormGroup;
 
@@ -38,27 +43,39 @@ export class OperatorShiftComponent implements OnInit {
       shift_id: ['', Validators.required],
       effective_from: ['', Validators.required]
     });
-  /* Zoneless: an HTTP response resolving does not schedule a render, so a
-     callback that changes what is on screen has to say so itself. */
-    /* Both APIs answer { data: [...] }. The whole object was used as the list,
-       so the dropdowns were empty and Angular threw NG0900 trying to loop over
-       it. Operators are paged: ask for all of them. */
-    this.operatorService.getAll({ limit: 500 }).subscribe((d: any) => {
-      this.operators = Array.isArray(d) ? d : (d?.data || []);
-      this.cdr.markForCheck();
-    });
-    this.shiftService.getShifts().subscribe((d: any) => {
-      this.shifts = Array.isArray(d) ? d : (d?.data || []);
-      this.cdr.markForCheck();
+    this.loadOptions();
+  }
+
+  loadOptions() {
+    this.loading = true; this.error = '';
+    forkJoin({
+      operators: this.operatorService.getAll({ limit: 500 }),
+      shifts: this.shiftService.getShifts()
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: ({ operators, shifts }: any) => {
+        this.operators = Array.isArray(operators) ? operators : (operators?.data || []);
+        this.shifts = Array.isArray(shifts) ? shifts : (shifts?.data || []);
+        this.loading = false; this.cdr.markForCheck();
+      },
+      error: () => {
+        this.loading = false; this.error = 'Could not load operators and shifts. Try again to continue.';
+        this.cdr.markForCheck();
+      }
     });
   }
 
+  invalid(name: string): boolean {
+    const control = this.form.get(name);
+    return !!control && control.invalid && control.touched;
+  }
+
   submit() {
-    if (this.form.invalid) return;
+    if (!this.auth.hasAction('assignments', 'create') || this.saving || this.loading || this.error) return;
+    if (this.form.invalid) { this.form.markAllAsTouched(); return; }
 
     this.saving = true;
 
-    this.assignmentService.assignOperatorShift(this.form.value).subscribe({
+    this.assignmentService.assignOperatorShift(this.form.value).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
         this.saving = false;
         this.toast.success('Operator assigned to shift');

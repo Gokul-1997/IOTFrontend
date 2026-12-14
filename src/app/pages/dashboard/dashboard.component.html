@@ -1,171 +1,97 @@
-<div class="machine-dashboard">
-  <header class="tx-titlebar floor-band">
-    <div class="band-main">
-      <h1 class="tx-title">Live Dashboard</h1>
-      <div class="tx-legend machine-status-filters" *ngIf="auth.hasWidget('dashboard', 'status'); else plainNote" role="group" aria-label="Filter machines by status">
-        <button type="button" class="tx-legend-item status-filter all" [class.on]="statusFilter === 'all'" [attr.aria-pressed]="statusFilter === 'all'" (click)="setFilter('all')"><i class="tx-legend-dot all" aria-hidden="true"></i>Total <b>{{ totalCount }}</b></button>
-        <button type="button" class="tx-legend-item status-filter running" [class.on]="statusFilter === 'running'" [attr.aria-pressed]="statusFilter === 'running'" (click)="setFilter('running')"><i class="tx-legend-dot run" aria-hidden="true"></i>Running <b>{{ runningCount }}</b></button>
-        <button type="button" class="tx-legend-item status-filter idle" [class.on]="statusFilter === 'idle'" [attr.aria-pressed]="statusFilter === 'idle'" (click)="setFilter('idle')"><i class="tx-legend-dot idle" aria-hidden="true"></i>Idle <b>{{ idleCount }}</b></button>
-        <button type="button" class="tx-legend-item status-filter alarm" [class.on]="statusFilter === 'alarm'" [attr.aria-pressed]="statusFilter === 'alarm'" (click)="setFilter('alarm')"><i class="tx-legend-dot alarm" aria-hidden="true"></i>Alarm <b>{{ alarmCount }}</b></button>
-        <button type="button" class="tx-legend-item status-filter offline" [class.on]="statusFilter === 'offline'" [attr.aria-pressed]="statusFilter === 'offline'" (click)="setFilter('offline')"><i class="tx-legend-dot disc" aria-hidden="true"></i>Offline <b>{{ offlineCount }}</b></button>
-      </div>
-      <ng-template #plainNote><p class="tx-subtitle">Every machine, as it runs</p></ng-template>
+<div class="ops-workspace machine-dashboard">
+  <header class="ops-heading">
+    <div>
+      <p class="ops-eyebrow"><span class="ops-live-dot" aria-hidden="true"></span>Factory operations / live</p>
+      <h1>Live Dashboard<span class="ops-title-mark">.</span></h1>
+      <p class="ops-intro">Your production floor, in focus.</p>
     </div>
-
-    <div class="tx-filters floor-actions">
-      <span class="floor-clock"><span class="clock-meta"><span class="shift-name">{{ shift.shift_code || 'Current shift' }}</span><span>{{ currentDateStr }}</span></span><span class="clock-time"><strong>{{ currentTime }}</strong><small>IST</small></span></span>
-      <span class="floor-refresh">
-        <span class="tx-updated" *ngIf="updatedAt"><mat-icon aria-hidden="true">sync</mat-icon>updated {{ updatedAt | date:'h:mm:ss a' }}</span>
-        <button type="button" class="tx-btn tx-btn-ghost" (click)="refresh()" [disabled]="loading" aria-label="Refresh data"><mat-icon aria-hidden="true" [class.spin]="loading">refresh</mat-icon><span>{{ loading ? 'Refreshing…' : 'Refresh' }}</span></button>
-      </span>
-    </div>
-
-    <!-- the floor: this screen's machines as blocks on a plant floor, each lit by
-         its stack light, its fill the utilisation, its name on its side. A
-         drawing for the eye (the cards below carry every reading, for everyone);
-         a click on a machine opens it. -->
-    <div class="deck-stage" *ngIf="pagedMachines.length">
-      <div class="floor-scene">
-        <svg class="scene-svg" viewBox="0 0 880 525" aria-hidden="true" focusable="false">
-          <polygon class="plate-side left" [attr.points]="plate.sideLeft"/>
-          <polygon class="plate-side right" [attr.points]="plate.sideRight"/>
-          <polygon class="plate-top" [attr.points]="plate.top"/>
-          <path class="plate-grid" [attr.d]="plate.grid"/>
-          <path class="plate-aisle" [attr.d]="plate.aisle"/>
-          <path class="plate-edge" [attr.d]="plate.edge"/>
-          <path class="plate-edge stripes" [attr.d]="plate.edge"/>
-          <polygon *ngFor="let b of sceneBays" class="bay" [class.free]="!b.taken" [attr.points]="b.points"/>
-
-          <g *ngFor="let p of scenePods; trackBy: trackByPod" class="pod" [ngClass]="p.state" [class.hot]="hoveredId === p.id"
-             (click)="goToLive(p.id)" (mouseenter)="hoveredId = p.id" (mouseleave)="hoveredId = null">
-            <polygon class="pod-shadow" [attr.points]="p.shadow"/>
-            <!-- an alarm rings out across the floor, under the machine -->
-            <ng-container *ngIf="p.state === 'alarm'">
-              <ellipse class="pod-ripple" [attr.cx]="p.cx" [attr.cy]="p.cy" [attr.rx]="p.rx" [attr.ry]="p.ry"/>
-              <ellipse class="pod-ripple late" [attr.cx]="p.cx" [attr.cy]="p.cy" [attr.rx]="p.rx" [attr.ry]="p.ry"/>
-            </ng-container>
-            <polygon class="pod-left" [attr.points]="p.left"/>
-            <polygon class="pod-right" [attr.points]="p.right"/>
-            <polygon *ngIf="p.util !== null" class="pod-fill" [attr.points]="p.fill"/>
-            <path class="pod-ticks" [attr.d]="p.ticks"/>
-            <polygon class="pod-top" [attr.points]="p.top"/>
-            <polygon class="pod-shine" [attr.points]="p.shine"/>
-            <polygon class="pod-cover" [attr.points]="p.cover"/>
-            <text class="pod-name" [attr.transform]="p.leftText" x="12" y="27">{{ p.name }}</text>
-            <text class="pod-word" [attr.transform]="p.leftText" x="12" y="46">{{ p.word }}</text>
-            <text *ngIf="p.util !== null" class="pod-util" [attr.transform]="p.rightText" x="10" y="60">{{ p.util }}%</text>
-            <line class="pod-pole" [attr.x1]="p.pole.x" [attr.x2]="p.pole.x" [attr.y1]="p.pole.y1" [attr.y2]="p.pole.y2"/>
-            <rect class="lamp red" [class.on]="p.state === 'alarm'" [attr.x]="p.lampX" [attr.y]="p.lampY[0] - 5" width="12" height="10" rx="2.5"/>
-            <rect class="lamp amber" [class.on]="p.state === 'idle'" [attr.x]="p.lampX" [attr.y]="p.lampY[1] - 5" width="12" height="10" rx="2.5"/>
-            <rect class="lamp green" [class.on]="p.state === 'running'" [attr.x]="p.lampX" [attr.y]="p.lampY[2] - 5" width="12" height="10" rx="2.5"/>
-          </g>
-        </svg>
-        <!-- the lit lamps' glow sits over the drawing as page elements, so its
-             breathing runs on the compositor instead of redrawing the floor -->
-        <span *ngFor="let p of scenePods; trackBy: trackByPod" class="pod-glow" [ngClass]="p.state" [style.left.%]="p.glowX" [style.top.%]="p.glowY" aria-hidden="true"></span>
-      </div>
-
-      <aside class="floor-brief" aria-label="The floor right now">
-        <section class="brief-block">
-          <p class="brief-label">Running now</p>
-          <p class="brief-big"><b>{{ runningCount }}</b><span>of {{ totalCount }} machine{{ totalCount === 1 ? '' : 's' }}</span></p>
-          <div class="brief-states" role="img" [attr.aria-label]="pulseLabel">
-            <i *ngFor="let s of stateShares; trackBy: trackByState" [ngClass]="s.state" [style.flex-grow]="s.count"></i>
-          </div>
-          <p class="brief-util" *ngIf="floorUtilisation !== null && auth.hasWidget('dashboard', 'utilization')">
-            Floor utilisation <b>{{ floorUtilisation | number:'1.0-0' }}%</b><app-metric-help topic="utilization" basis="shift"></app-metric-help>
-          </p>
-        </section>
-        <section class="brief-block" *ngIf="shiftClock as sc">
-          <p class="brief-label">Shift {{ shift.shift_code || '' }}</p>
-          <p class="brief-mid"><b>{{ sc.elapsed }}</b><span>of {{ sc.planned }} · {{ sc.left }} to go</span></p>
-          <div class="brief-track" aria-hidden="true"><i [style.width.%]="sc.pct"></i></div>
-        </section>
-        <section class="brief-block brief-attention">
-          <p class="brief-label">Needs attention <span>on this screen</span></p>
-          <ul *ngIf="attention.length; else allClear">
-            <li *ngFor="let m of attention; trackBy: trackByMachine">
-              <a [routerLink]="['/dashboard/live', m.machine_id]" class="att" [ngClass]="cardState(m)" (mouseenter)="hoveredId = m.machine_id" (mouseleave)="hoveredId = null">
-                <i aria-hidden="true"></i><b>{{ m.machine_serial_no || 'Machine ' + m.machine_id }}</b><span>{{ attentionReason(m) }}</span>
-              </a>
-            </li>
-          </ul>
-          <p class="brief-more" *ngIf="attentionMore">and {{ attentionMore }} more on this screen</p>
-          <ng-template #allClear><p class="brief-clear"><mat-icon aria-hidden="true">task_alt</mat-icon>Every machine on this screen is running.</p></ng-template>
-        </section>
-      </aside>
+    <div class="ops-heading-tools">
+      <div class="ops-clock"><strong>{{ currentTime }}</strong><span>{{ currentDateStr }} <b>IST</b></span></div>
+      <button type="button" class="ops-button" (click)="refresh()" [disabled]="loading" aria-label="Refresh data"><mat-icon aria-hidden="true" [class.spin]="loading">refresh</mat-icon>{{ loading ? 'Refreshing' : 'Refresh' }}</button>
     </div>
   </header>
 
-  <div class="tx-notice warn dashboard-notice" *ngIf="loadError" role="alert"><span>The latest refresh was unsuccessful. {{ machines.length ? 'The last available readings remain visible; retrying automatically.' : 'Check the connection; retrying automatically.' }}</span> <button type="button" (click)="refresh()">Retry</button></div>
+  <div class="ops-notice" *ngIf="loadError" role="alert"><mat-icon aria-hidden="true">wifi_off</mat-icon><span>The latest refresh was unsuccessful. {{ machines.length ? 'The last available readings remain visible; retrying automatically.' : 'Check the connection; retrying automatically.' }}</span><button type="button" (click)="refresh()">Retry</button></div>
 
-  <div class="tx-section-head grid-context">
-    <h2>{{ statusFilter === 'all' ? 'All machines' : (statusFilter | titlecase) + ' machines' }}</h2>
-    <span>{{ listCount }} machine{{ listCount === 1 ? '' : 's' }} · {{ loading ? 'updating readings…' : 'select a machine for its live details' }}</span>
-    <button *ngIf="statusFilter !== 'all'" type="button" class="tx-link" (click)="setFilter('all')">Show all</button>
-  </div>
+  <section class="ops-overview" aria-label="Operations overview">
+    <div class="ops-fleet-summary" *ngIf="auth.hasWidget('dashboard', 'status'); else plainOverview">
+      <div class="ops-panel-label"><span>Fleet availability</span><span class="ops-live-label">Live</span></div>
+      <div class="ops-fleet-number"><strong>{{ runningCount }}</strong><div><b>machines running</b><span>of {{ totalCount }} connected machine{{ totalCount === 1 ? '' : 's' }}</span></div></div>
+      <div class="ops-state-track" role="img" [attr.aria-label]="runningCount + ' of ' + totalCount + ' machines running'"><i class="running" [style.width.%]="totalCount ? boundedPercent(runningCount / totalCount * 100) : 0"></i></div>
+      <div class="ops-fleet-foot"><span><i class="ops-status-dot running" aria-hidden="true"></i>Running {{ runningCount }}</span><span><i class="ops-status-dot idle" aria-hidden="true"></i>Idle {{ idleCount }}</span><span><i class="ops-status-dot offline" aria-hidden="true"></i>Offline {{ offlineCount }}</span></div>
+    </div>
+    <ng-template #plainOverview><div class="ops-fleet-summary ops-plain-summary"><p class="ops-panel-label">Connected operations</p><h2>Every machine.<br>One clear view.</h2><p>Current readings from your production floor.</p></div></ng-template>
 
-  <section class="floor-grid" aria-label="Machine cards">
-    <a *ngFor="let m of pagedMachines; let i = index; trackBy: trackByMachine" class="machine-card floor-card" [ngClass]="cardState(m)" [class.alarm-blink]="cardState(m) === 'alarm'" [class.hot]="hoveredId === m.machine_id" [style.--i]="i"
-       [routerLink]="['/dashboard/live', m.machine_id]" [attr.aria-label]="'Open ' + m.machine_serial_no + ', ' + cardState(m)"
-       (mouseenter)="hoveredId = m.machine_id" (mouseleave)="hoveredId = null">
-      <header class="floor-card-head">
-        <span class="mini-beacon" aria-hidden="true"><i class="red"></i><i class="amber"></i><i class="green"></i></span>
-        <span class="machine-picture"><img [appStoredImage]="m.image_url || '/images/product/machine-placeholder.svg'" imageFallback="/images/product/machine-placeholder.svg" [alt]="m.machine_serial_no || 'Industrial machine'" loading="lazy"></span>
-        <div class="floor-card-name">
-          <h2>{{ m.machine_serial_no || 'Machine ' + m.machine_id }}</h2>
-          <p *ngIf="(m.alarm || m.status === 'ALARM') && (m.status === 'RUNNING' || m.status === 'IDLE' || m.status === 'OFFLINE'); else plainState" class="alarm-operating-state">Machine {{ m.status | lowercase }} · alarm active</p>
-          <ng-template #plainState><p>{{ cardState(m) === 'unknown' ? 'Awaiting machine status' : 'Machine ' + (m.status | lowercase) }}</p></ng-template>
-        </div>
-        <span class="machine-state tx-pill" [ngClass]="pillClass(m)"><i aria-hidden="true"></i>{{ cardState(m) | uppercase }}</span>
-      </header>
+    <div class="ops-shift-summary">
+      <div class="ops-panel-label"><span>Current shift</span><mat-icon aria-hidden="true">schedule</mat-icon></div>
+      <h2>{{ shift.shift_code || 'Current shift' }}</h2>
+      <ng-container *ngIf="shiftClock as sc; else noShiftClock">
+        <p><b>{{ sc.elapsed }}</b> elapsed <span>/ {{ sc.planned }}</span></p>
+        <div class="ops-meter" aria-hidden="true"><i [style.width.%]="sc.pct"></i></div>
+        <span class="ops-shift-remaining">{{ sc.left }} remaining in this shift</span>
+      </ng-container>
+      <ng-template #noShiftClock><p class="ops-shift-remaining">Shift timing will appear when reported.</p></ng-template>
+      <p class="ops-average" *ngIf="floorUtilisation !== null && auth.hasWidget('dashboard', 'utilization')">Average utilisation <b>{{ floorUtilisation | number:'1.0-1' }}%</b><app-metric-help topic="utilization" basis="shift"></app-metric-help></p>
+    </div>
 
-      <div class="floor-card-body">
-        <dl class="machine-details tx-kv" *ngIf="auth.hasWidget('dashboard', 'operator')">
-          <div><dt>Operator</dt><dd [title]="m.operator_name || 'Unassigned'">{{ m.operator_name || 'Unassigned' }}</dd></div>
-          <div><dt>Part Name</dt><dd [title]="m.part_name || 'No active part'">{{ m.part_name || 'No active part' }}</dd></div>
-          <div><dt>Part No</dt><dd [title]="m.part_number || '—'" class="mono">{{ m.part_number || '—' }}</dd></div>
-        </dl>
-      </div>
-
-      <div class="floor-stats machine-quantities">
-        <div *ngIf="auth.hasWidget('dashboard', 'target')"><span>Target</span><strong>{{ m.target_qty == null ? '—' : (m.target_qty | number) }}</strong></div>
-        <div *ngIf="auth.hasWidget('dashboard', 'partcount')"><span>Made</span><strong class="achieved-value">{{ m.achieved_qty == null ? '—' : (m.achieved_qty | number) }}</strong></div>
-        <div *ngIf="auth.hasWidget('dashboard', 'utilization')" class="machine-utilization"><span>Utilisation</span><strong>{{ m.utilization == null ? '—' : (m.utilization | number:'1.0-1') + '%' }}</strong></div>
-      </div>
-      <div class="floor-split machine-time-row" *ngIf="auth.hasWidget('dashboard', 'runtime')">
-        <div class="split-bar" aria-hidden="true"><span class="run" [style.flex-grow]="minutes(m.run_minutes)"></span><span class="idle" [style.flex-grow]="minutes(m.idle_minutes)"></span></div>
-        <div class="split-legend">
-          <div class="run-time"><span><i class="tx-legend-dot run" aria-hidden="true"></i>Run time</span><strong class="mono">{{ m.run_time || '—' }}</strong></div>
-          <div class="idle-time"><span><i class="tx-legend-dot idle" aria-hidden="true"></i>Idle time</span><strong class="mono">{{ m.idle_time || '—' }}</strong></div>
-        </div>
-      </div>
-
-      <footer class="machine-card-footer">
-        <div class="machine-target-progress" *ngIf="auth.hasWidget('dashboard', 'partcount') && auth.hasWidget('dashboard', 'target')">
-          <div><span>Production target</span><strong>{{ machinePlan(m) === null ? 'No target set' : (machinePlan(m) | number:'1.0-1') + '%' }}</strong></div>
-          <div class="tx-meter" [class.done]="(machinePlan(m) ?? 0) >= 100" aria-hidden="true"><span [style.width.%]="boundedPercent(machinePlan(m))"></span></div>
-        </div>
-        <span class="open-machine">Live details <mat-icon aria-hidden="true">arrow_forward</mat-icon></span>
-      </footer>
-    </a>
+    <aside class="ops-attention" aria-label="Machines needing attention on this page">
+      <div class="ops-panel-label"><span>Attention queue</span><mat-icon aria-hidden="true">notifications_none</mat-icon></div>
+      <ul *ngIf="attention.length; else allClear">
+        <li *ngFor="let m of attention; trackBy: trackByMachine"><a [routerLink]="['/dashboard/live', m.machine_id]" [ngClass]="cardState(m)" (mouseenter)="hoveredId = m.machine_id" (mouseleave)="hoveredId = null"><i class="ops-status-dot" [ngClass]="cardState(m)" aria-hidden="true"></i><b>{{ m.machine_serial_no || 'Machine ' + m.machine_id }}</b><span>{{ attentionReason(m) }}</span><mat-icon aria-hidden="true">north_east</mat-icon></a></li>
+      </ul>
+      <ng-template #allClear><div class="ops-all-clear"><mat-icon aria-hidden="true">task_alt</mat-icon><strong>{{ pagedMachines.length ? 'All clear on this page' : 'Waiting for machines' }}</strong><span>{{ pagedMachines.length ? 'Every machine is running.' : 'Machine states will appear here.' }}</span></div></ng-template>
+      <p class="ops-attention-foot">{{ attentionMore ? '+ ' + attentionMore + ' more need attention · ' : '' }}Current page · select a machine to investigate</p>
+    </aside>
   </section>
 
-  <div class="tx-empty dashboard-empty" *ngIf="!pagedMachines.length" role="status">
-    <strong>{{ loading ? 'Loading machines…' : totalCount ? 'No ' + statusFilter + ' machines' : loadError ? 'Unable to load machines' : 'No machines connected yet' }}</strong>
-    {{ loading ? 'Current readings will appear here.' : totalCount ? 'Choose another status to see your machines.' : 'Your connected machines will appear here when data is available.' }}
-    <div *ngIf="totalCount"><button type="button" class="tx-btn tx-btn-ghost" (click)="setFilter('all')">Show all machines</button></div>
-  </div>
-
-  <footer class="mexa-pager dashboard-pagination" *ngIf="totalPages > 1">
-    <span>Page {{ displayPage }} of {{ totalPages }}</span>
-    <div class="pager-buttons">
-      <button type="button" class="mexa-pagebtn" (click)="goToPage(displayPage - 1)" [disabled]="displayPage === 1" aria-label="Previous page">‹ Prev</button>
-      <button type="button" class="mexa-pagebtn" *ngFor="let p of pageNumbers" (click)="goToPage(p)" [class.current]="p === displayPage" [attr.aria-current]="p === displayPage ? 'page' : null" [attr.aria-label]="'Page ' + p">{{ p }}</button>
-      <button type="button" class="mexa-pagebtn" (click)="goToPage(displayPage + 1)" [disabled]="displayPage === totalPages" aria-label="Next page">Next ›</button>
+  <section class="ops-machines" aria-labelledby="machine-grid-title">
+    <div class="ops-section-heading">
+      <div><p class="ops-eyebrow">Machine directory</p><h2 id="machine-grid-title">{{ statusFilter === 'all' ? 'All machines' : (statusFilter | titlecase) + ' machines' }} <span>{{ listCount }}</span></h2></div>
+      <span class="ops-updated"><mat-icon aria-hidden="true">sync</mat-icon>{{ updatedAt ? 'Updated ' + (updatedAt | date:'h:mm:ss a':'+0530') + ' IST' : 'Waiting for readings' }}</span>
     </div>
-    <!-- the floor turns its own pages, like a screen on the shop wall; the bar shows the next turn coming -->
-    <span class="page-timer" *ngIf="autoRotate" aria-hidden="true"><i *ngFor="let t of [pageTurn]" [style.animation-duration.ms]="autoPageMs"></i></span>
-    <button type="button" class="tx-btn tx-btn-ghost tx-btn-sm rotation-toggle" (click)="toggleRotation()" [attr.aria-pressed]="autoRotate"><mat-icon aria-hidden="true">{{ autoRotate ? 'pause' : 'play_arrow' }}</mat-icon>{{ autoRotate ? 'Pause auto-advance' : 'Resume auto-advance' }}</button>
+    <div class="ops-toolbar">
+      <div class="ops-status-filters machine-status-filters" *ngIf="auth.hasWidget('dashboard', 'status')" role="group" aria-label="Filter machines by status">
+        <button type="button" class="status-filter all" [class.on]="statusFilter === 'all'" [attr.aria-pressed]="statusFilter === 'all'" (click)="setFilter('all')">All machines <b>{{ totalCount }}</b></button>
+        <button type="button" class="status-filter running" [class.on]="statusFilter === 'running'" [attr.aria-pressed]="statusFilter === 'running'" (click)="setFilter('running')"><i class="ops-status-dot running" aria-hidden="true"></i>Running <b>{{ runningCount }}</b></button>
+        <button type="button" class="status-filter idle" [class.on]="statusFilter === 'idle'" [attr.aria-pressed]="statusFilter === 'idle'" (click)="setFilter('idle')"><i class="ops-status-dot idle" aria-hidden="true"></i>Idle <b>{{ idleCount }}</b></button>
+        <button type="button" class="status-filter alarm" [class.on]="statusFilter === 'alarm'" [attr.aria-pressed]="statusFilter === 'alarm'" (click)="setFilter('alarm')"><i class="ops-status-dot alarm" aria-hidden="true"></i>Alarm <b>{{ alarmCount }}</b></button>
+        <button type="button" class="status-filter offline" [class.on]="statusFilter === 'offline'" [attr.aria-pressed]="statusFilter === 'offline'" (click)="setFilter('offline')"><i class="ops-status-dot offline" aria-hidden="true"></i>Offline <b>{{ offlineCount }}</b></button>
+      </div>
+      <span class="ops-grid-note">{{ loading ? 'Updating readings…' : 'Select a machine to open live details' }}</span>
+    </div>
+
+    <div class="ops-machine-grid floor-grid" aria-label="Machine cards">
+      <a *ngFor="let m of pagedMachines; let i = index; trackBy: trackByMachine" class="ops-machine-card machine-card" [ngClass]="cardState(m)" [class.hot]="hoveredId === m.machine_id" [routerLink]="['/dashboard/live', m.machine_id]" [attr.aria-label]="'Open ' + m.machine_serial_no + ', ' + cardState(m)" (mouseenter)="hoveredId = m.machine_id" (mouseleave)="hoveredId = null">
+        <header class="ops-card-heading">
+          <span class="ops-machine-image"><img [appStoredImage]="m.image_url || '/images/product/machine-placeholder.svg'" imageFallback="/images/product/machine-placeholder.svg" [alt]="m.machine_serial_no || 'Industrial machine'" loading="lazy"></span>
+          <div class="ops-card-name"><span class="ops-machine-id">Machine {{ m.machine_id }}</span><h3>{{ m.machine_serial_no || 'Machine ' + m.machine_id }}</h3></div>
+          <span class="ops-state machine-state" [ngClass]="cardState(m)"><i aria-hidden="true"></i>{{ cardState(m) === 'unknown' ? 'No data' : (cardState(m) | titlecase) }}</span>
+        </header>
+        <p *ngIf="(m.alarm || m.status === 'ALARM') && (m.status === 'RUNNING' || m.status === 'IDLE' || m.status === 'OFFLINE')" class="ops-card-alarm">Machine {{ m.status | lowercase }} · alarm active</p>
+        <dl class="ops-machine-assignment machine-details" *ngIf="auth.hasWidget('dashboard', 'operator')">
+          <div><dt>Operator</dt><dd [title]="m.operator_name || 'Unassigned'">{{ m.operator_name || 'Unassigned' }}</dd></div>
+          <div><dt>Part name</dt><dd [title]="m.part_name || 'No active part'">{{ m.part_name || 'No active part' }}</dd></div>
+          <div><dt>Part No</dt><dd [title]="m.part_number || '—'" class="mono">{{ m.part_number || '—' }}</dd></div>
+        </dl>
+        <div class="ops-card-metrics machine-quantities">
+          <div *ngIf="auth.hasWidget('dashboard', 'partcount')"><span>Parts made</span><strong class="achieved-value">{{ m.achieved_qty == null ? '—' : (m.achieved_qty | number) }}</strong></div>
+          <div *ngIf="auth.hasWidget('dashboard', 'target')"><span>Target</span><strong>{{ m.target_qty == null ? '—' : (m.target_qty | number) }}</strong></div>
+          <div *ngIf="auth.hasWidget('dashboard', 'utilization')" class="machine-utilization"><span>Utilisation</span><strong>{{ m.utilization == null ? '—' : (m.utilization | number:'1.0-1') + '%' }}</strong></div>
+        </div>
+        <div class="ops-card-target" *ngIf="auth.hasWidget('dashboard', 'partcount') && auth.hasWidget('dashboard', 'target')"><div><span>Production progress</span><b>{{ machinePlan(m) === null ? 'No target set' : (machinePlan(m) | number:'1.0-1') + '%' }}</b></div><div class="ops-meter" [class.done]="(machinePlan(m) ?? 0) >= 100" aria-hidden="true"><i [style.width.%]="boundedPercent(machinePlan(m))"></i></div></div>
+        <div class="ops-card-time machine-time-row" *ngIf="auth.hasWidget('dashboard', 'runtime')">
+          <div class="ops-time-split" aria-hidden="true"><i class="run" [style.flex-grow]="minutes(m.run_minutes)"></i><i class="idle" [style.flex-grow]="minutes(m.idle_minutes)"></i></div>
+          <div class="ops-time-labels"><span class="run-time"><i class="ops-status-dot running" aria-hidden="true"></i>Run <b>{{ m.run_time || '—' }}</b></span><span class="idle-time"><i class="ops-status-dot idle" aria-hidden="true"></i>Idle <b>{{ m.idle_time || '—' }}</b></span></div>
+        </div>
+        <footer class="ops-card-footer"><span>View machine</span><mat-icon aria-hidden="true">arrow_forward</mat-icon></footer>
+      </a>
+    </div>
+    <div class="ops-empty dashboard-empty" *ngIf="!pagedMachines.length" role="status"><mat-icon aria-hidden="true">precision_manufacturing</mat-icon><strong>{{ loading ? 'Loading machines…' : totalCount ? 'No ' + statusFilter + ' machines' : loadError ? 'Unable to load machines' : 'No machines connected yet' }}</strong><p>{{ loading ? 'Current readings will appear here.' : totalCount ? 'Choose another status to see your machines.' : 'Your connected machines will appear here when data is available.' }}</p><button *ngIf="totalCount" type="button" class="ops-button" (click)="setFilter('all')">Show all machines</button></div>
+  </section>
+
+  <footer class="ops-pagination dashboard-pagination" *ngIf="totalPages > 1">
+    <div class="ops-pagination-meta"><span>Page <b>{{ displayPage }}</b> of {{ totalPages }}</span><button type="button" class="ops-rotation rotation-toggle" (click)="toggleRotation()" [attr.aria-pressed]="autoRotate" [attr.aria-label]="autoRotate ? 'Pause auto-advance' : 'Resume auto-advance'"><mat-icon aria-hidden="true">{{ autoRotate ? 'pause' : 'play_arrow' }}</mat-icon>{{ autoRotate ? 'Auto-advance on' : 'Auto-advance paused' }}</button></div>
+    <div class="ops-page-buttons pager-buttons"><button type="button" (click)="goToPage(displayPage - 1)" [disabled]="displayPage === 1" aria-label="Previous page"><mat-icon aria-hidden="true">chevron_left</mat-icon></button><button type="button" *ngFor="let p of pageNumbers" (click)="goToPage(p)" [class.current]="p === displayPage" [attr.aria-current]="p === displayPage ? 'page' : null" [attr.aria-label]="'Page ' + p">{{ p }}</button><button type="button" (click)="goToPage(displayPage + 1)" [disabled]="displayPage === totalPages" aria-label="Next page"><mat-icon aria-hidden="true">chevron_right</mat-icon></button></div>
+    <span class="ops-page-timer" *ngIf="autoRotate" aria-hidden="true"><i *ngFor="let t of [pageTurn]" [style.animation-duration.ms]="autoPageMs"></i></span>
   </footer>
 </div>

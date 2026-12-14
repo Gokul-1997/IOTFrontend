@@ -4,47 +4,35 @@
   <!-- <div class="page-title">
         <mat-icon class="title-icon">precision_manufacturing</mat-icon>
         <div>
-          <h2>Machines</h2>          
+          <h2>Machines</h2>
         </div>
         <span class="subtitle">{{ total }} machine{{ total !== 1 ? 's' : '' }} total</span>
       </div> -->
 
   <!-- HEADER -->
-  <div class="bg-top-bar">
-    <div class="toolbar-left flex gap-2 items-center">
-      <mat-icon class="title-icon">work_outline</mat-icon>
-      <h1 class="text-xl font-bold">Jobs</h1>
-    </div>
-    <div class="toolbar-right flex gap-2 items-center">
+  <header class="workspace-heading">
+  <div class="workspace-heading-main">
+    <p class="workspace-eyebrow">Production control</p>
+    <h1 class="workspace-title">Jobs</h1>
+    <p class="workspace-description">Allocate machines to components, follow active work, and close completed jobs.</p>
+
+  </div>
+  <div class="workspace-toolbar">
       <button class="btn-primary" (click)="openCreate()" *ngIf="auth.hasAction('job', 'create')">
         <mat-icon>add</mat-icon>
         Create Job
       </button>
     </div>
-  </div>
+</header>
 
-  <!--
-    Segmented control, kept separate from the action toolbar.
 
-    The two buttons this replaces painted the SAME colour whether or not
-    they were selected — the selected and unselected branches of the class
-    binding were identical — so there was no way to tell which view you
-    were looking at. Selection is now carried by fill, weight, a count and
-    aria-pressed, not by hue alone.
-  -->
-  <!--
-    Segmented control on its own surface.
 
-    The two buttons this replaces painted the SAME colour whether or not
-    they were selected — the selected and unselected branches of the class
-    binding were identical — so there was no way to tell which view you
-    were looking at. Selection is now carried by fill, weight, a count and
-    aria-pressed, not by hue alone.
-
-    The bar is white because this page sits on a saturated gradient, where
-    secondary grey text would not clear 4.5:1.
-  -->
-  <div class="ui-tabs ui-tabs-center">
+  <section class="mexa-card mexa-card-flush jobs-workspace" aria-label="Production jobs">
+    <div class="jobs-workspace-top">
+      <div><p class="workspace-eyebrow">Machine allocation</p><h2>{{ tab === 'active' ? 'Work in progress' : 'Completed production' }}</h2></div>
+      <div class="jobs-live-count" *ngIf="activeState === 'ready' && tab === 'active'"><span class="jobs-live-dot" aria-hidden="true"></span><strong>{{ activeSource.data.length }}</strong><span>running jobs</span></div>
+    </div>
+  <div class="ui-tabs jobs-navigation">
     <div class="flex gap-2" role="group" aria-label="Which jobs to show">
       <button type="button" class="ui-tab" (click)="setTab('active')"
               [class.is-active]="tab === 'active'" [attr.aria-pressed]="tab === 'active'">
@@ -60,14 +48,12 @@
       </button>
     </div>
 
-    
+
   </div>
 
-  
-<div class="mexa-card">
-  <!-- Says in words which list is on screen, so the state is never
-         carried by styling alone. -->
-    <p class="ui-viewbar-hint text-center mb-2">
+
+
+    <p class="jobs-view-hint">
       {{ tab === 'active'
          ? 'Jobs running right now. Stopping one frees its machine.'
          : 'Jobs that have already finished, newest first.' }}
@@ -180,7 +166,7 @@
     <mat-paginator [length]="historyTotal" [pageIndex]="historyPage - 1" [pageSize]="historyLimit"
       [pageSizeOptions]="[5,10,20]" [disabled]="historyState === 'loading'" (page)="changeHistoryPage($event)" showFirstLastButtons></mat-paginator>
   </div>
-</div>
+</section>
 
   <!-- MODAL -->
   <app-job-create-modal
@@ -191,26 +177,26 @@
   <!-- STOP CONFIRMATION DIALOG -->
   <div *ngIf="confirmRow"
        class="ui-overlay">
-    <div class="ui-dialog ui-dialog-sm">
+    <div class="ui-dialog ui-dialog-sm" role="dialog" aria-modal="true" aria-labelledby="stopJobTitle">
 
       <!-- Title -->
        <div class="flex justify-between">
       <div class="flex items-center gap-3">
-        
+
         <div class="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center shrink-0">
           <svg class="w-5 h-5 text-red-600" fill="currentColor" viewBox="0 0 20 20">
             <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 1 1-2 0 1 1 0 0 1 2 0zm-1-8a1 1 0 0 0-1 1v3a1 1 0 0 0 2 0V6a1 1 0 0 0-1-1z" clip-rule="evenodd"/>
           </svg>
         </div>
         <div>
-          <h3 class="text-base font-semibold text-gray-900 dark:text-white">Stop Job</h3>
+          <h3 id="stopJobTitle" class="ui-dialog-title">Stop Job</h3>
           <p class="text-sm text-gray-500">This action cannot be undone.</p>
         </div>
         </div>
 
         <div><button type="button" (click)="cancelStop()"
                 [disabled]="stopping"
-                class="btn-secondary disabled:opacity-50">X</button></div>
+                class="ui-close disabled:opacity-50" aria-label="Close stop job confirmation"><span class="material-icons" aria-hidden="true">close</span></button></div>
       </div>
 
       <!-- Details -->
@@ -240,7 +226,7 @@
 
       <!-- Buttons -->
       <div class="flex justify-end gap-3 pt-2">
-        
+
         <button type="button" (click)="confirmStop()"
                 [disabled]="stopping"
                 class="bg-red-600 hover:bg-red-700 text-white text-sm font-semibold px-5 py-2 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed">

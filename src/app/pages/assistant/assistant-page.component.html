@@ -1,8 +1,8 @@
-<div class="mexa-titlebar">
+<header class="workspace-heading">
   <div class="titlebar w-fit flex items-center gap-2 text-white">
     <span class="material-icons" aria-hidden="true">auto_awesome</span>
-    <h1 class="mexa-title">{{ name }}</h1>
-    <p class="mexa-subtitle">( Company assistant )</p>
+    <div class="workspace-heading-main"><span class="workspace-eyebrow">Intelligence / Company assistant</span><h1>{{ name }}</h1><p class="workspace-description">Explore your production data and find the next action.</p></div>
+
   </div>
   <span class="mexa-titlebar-spacer"></span>
   <div class="ap-actions">
@@ -13,6 +13,6 @@
       <span class="material-icons" aria-hidden="true">close_fullscreen</span>Small view
     </button>
   </div>
-</div>
+</header>
 
 <app-assistant-chat class="ap-chat" variant="page"></app-assistant-chat>

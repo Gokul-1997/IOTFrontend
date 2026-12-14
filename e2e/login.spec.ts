@@ -17,7 +17,7 @@ test.describe('Login page — render', () => {
   test('TC-L-02 page title or heading is present', async ({ page }) => {
     await page.goto('/login');
     // At minimum some heading or brand text visible
-    const heading = page.getByRole('heading', { name: /sign in|login|welcome/i });
+    const heading = page.getByRole('heading', { name: 'Your next shift starts here.', exact: true });
     await expect(heading.first()).toBeVisible({ timeout: 8_000 });
   });
 });

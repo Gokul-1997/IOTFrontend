@@ -6,15 +6,15 @@ import { StoredImageService } from '../core/services/stored-image.service';
 
 @Component({ standalone: true, imports: [StoredImageDirective], template: '<img [appStoredImage]="image()" />' })
 class Host { image = signal('/api/files/companies/4/images/machines/80e8bcb4-c6f7-4f2e-a3aa-3d0a4f4a4cc1.png'); }
-let fixture: ComponentFixture<Host>, callback: IntersectionObserverCallback, service: any;
-let release: ReturnType<typeof vi.fn>, disconnect: ReturnType<typeof vi.fn>;
+let fixture: ComponentFixture<Host>, service: any;
+let release: ReturnType<typeof vi.fn>;
+let imageVisible = false;
 beforeEach(() => {
-  release = vi.fn(); disconnect = vi.fn();
-  vi.stubGlobal('IntersectionObserver', class {
-    constructor(cb: IntersectionObserverCallback) { callback = cb; }
-    observe() {}
-    disconnect = disconnect;
-  });
+  vi.useFakeTimers(); release = vi.fn(); imageVisible = false;
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => ({
+    x: 0, y: imageVisible ? 10 : 10000, left: 0, right: 100,
+    top: imageVisible ? 10 : 10000, bottom: imageVisible ? 100 : 10100, width: 100, height: 90, toJSON: () => ({})
+  }));
   service = {
     protectedUrl: (value: string) => value.startsWith('/api/files/') ? 'https://own-api.example' + value : null,
     acquire: vi.fn().mockReturnValue({ source$: new BehaviorSubject('blob:private-image'), release })
@@ -22,8 +22,8 @@ beforeEach(() => {
   TestBed.configureTestingModule({ imports: [Host], providers: [{ provide: StoredImageService, useValue: service }] });
   fixture = TestBed.createComponent(Host); fixture.detectChanges();
 });
-afterEach(() => { fixture.destroy(); vi.unstubAllGlobals(); });
-const visible = (value: boolean) => callback([{ isIntersecting: value } as IntersectionObserverEntry], {} as IntersectionObserver);
+afterEach(() => { fixture.destroy(); vi.restoreAllMocks(); vi.useRealTimers(); });
+const visible = (value: boolean) => { imageVisible = value; document.dispatchEvent(new Event('scroll')); vi.advanceTimersByTime(20); };
 
 test('offscreen files defer download and release their consumer when they leave the viewport', () => {
   expect(service.acquire).not.toHaveBeenCalled();

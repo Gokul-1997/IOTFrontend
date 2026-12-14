@@ -39,14 +39,14 @@ const toRate = (v: any): number | null =>
   standalone: true,
   imports: [CommonModule, FormsModule, RouterModule, StateComponent, SkeletonRowsComponent],
   template: `
-  <div class="mexa-titlebar">
-  <div class="titlebar w-fit flex items-center gap-2 text-white">
-  <span class="material-icons" aria-hidden="true">payments</span>
-    <h1 class="mexa-title">Tariff &amp; Rates</h1>
+  <header class="workspace-heading">
+    <div class="workspace-heading-main">
+      <p class="workspace-eyebrow">Resource pricing</p>
+      <h1 class="workspace-title">Tariff &amp; Rates</h1>
+      <p class="workspace-description">Set energy tariffs and machine hour rates for accurate operating costs.</p>
     </div>
-    <span class="mexa-titlebar-spacer"></span>
-    <a routerLink="/energy-dashboard" class="mexa-submit flex items-center gap-2">Go to Energy Dashboard <span class="ui-tab-icon material-icons" aria-hidden="true">east</span></a>
-  </div>
+    <a routerLink="/energy-dashboard" class="ui-btn ui-btn-ghost">Energy Dashboard <span class="ui-tab-icon material-icons" aria-hidden="true">east</span></a>
+  </header>
 
   <section class="mexa-card p-4" aria-labelledby="tfListTitle">
     <div class="tf-head">
