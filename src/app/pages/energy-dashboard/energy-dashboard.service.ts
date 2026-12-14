@@ -21,6 +21,8 @@ export class EnergyDashboardService {
     for (const k of ['from', 'to', 'machine_id', 'search', 'show', 'page', 'limit', 'part']) {
       if (f[k] !== null && f[k] !== undefined && f[k] !== '') q[k] = f[k];
     }
+    // the Machine Detail table's header: its sort and filters (shared/table)
+    for (const k of Object.keys(f)) if ((k === 'sort' || k === 'dir' || k.startsWith('f_')) && f[k]) q[k] = f[k];
     return q;
   }
 
@@ -36,7 +38,7 @@ export class EnergyDashboardService {
     return this.http.post<any>(`${this.api}/dashboard/energy/settings`, s);
   }
 
-  exportAs(format: 'xlsx' | 'csv', filters: any): Observable<Blob> {
+  exportAs(format: 'xlsx' | 'csv' | 'pdf', filters: any): Observable<Blob> {
     const { page, limit, part, ...rest } = this.toQuery(filters);
     return this.http.get(`${this.api}/dashboard/energy/export/${format}`,
       { params: rest, responseType: 'blob' });

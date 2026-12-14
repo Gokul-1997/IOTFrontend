@@ -22,7 +22,7 @@
   <fieldset class="allocation-fields" [disabled]="loading || saving || !!error">
   <div class="ui-field">
     <label class="ui-label" for="asg-operator">Operator</label>
-    <select id="asg-operator" class="ui-input" [class.is-invalid]="invalid('operator_id')" [attr.aria-invalid]="invalid('operator_id')" aria-required="true" [attr.aria-describedby]="invalid('operator_id') ? 'asg-operator-error' : null" formControlName="operator_id">
+    <select appSearchSelect id="asg-operator" class="ui-input" [class.is-invalid]="invalid('operator_id')" [attr.aria-invalid]="invalid('operator_id')" aria-required="true" [attr.aria-describedby]="invalid('operator_id') ? 'asg-operator-error' : null" formControlName="operator_id">
       <option value="">Select operator</option>
       <option *ngFor="let o of operators" [value]="o.id">{{ o.operator_name }}</option>
     </select>
@@ -31,7 +31,7 @@
 
   <div class="ui-field">
     <label class="ui-label" for="asg-machine">Machine</label>
-    <select id="asg-machine" class="ui-input" [class.is-invalid]="invalid('machine_id')" [attr.aria-invalid]="invalid('machine_id')" aria-required="true" [attr.aria-describedby]="invalid('machine_id') ? 'asg-machine-error' : null" formControlName="machine_id">
+    <select appSearchSelect id="asg-machine" class="ui-input" [class.is-invalid]="invalid('machine_id')" [attr.aria-invalid]="invalid('machine_id')" aria-required="true" [attr.aria-describedby]="invalid('machine_id') ? 'asg-machine-error' : null" formControlName="machine_id">
       <option value="">Select machine</option>
       <option *ngFor="let m of machines" [value]="m.id">{{ m.machine_serial_no }}</option>
     </select>

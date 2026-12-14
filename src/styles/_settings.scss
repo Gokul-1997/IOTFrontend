@@ -1,0 +1,140 @@
+/* ── Settings (pages/settings) ──────────────────────────────────────────
+   10 Dec 2026, the user: "Settings page also look better, very professional
+   feel". The page is built like My Profile, its neighbour in the account menu.
+   Each section is a card with a head: its title, and its reach as a chip.
+   Every setting is one row: an icon tile, what it is and does, and its switch
+   or link. The rows share one grid, so they line up from card to card. What
+   happens to a row (saved, saving, an error, a change waiting to be saved)
+   sits under its words, in line with them.
+   Keyed to the page's element, loaded last (styles.scss), so the MEXA card,
+   switch and button classes keep their look and only the layout is the page's. */
+
+app-settings {
+  display: block;
+  --set-line: #e4e6ee;
+  --set-tile: #eef0fb;
+  --set-tile-ink: #2f3fae;
+  --set-chip: #f3f4f8;
+  --set-chip-ink: #4b5262;
+  --set-crit: #fdecec;
+  --set-crit-ink: #b42318;
+  --set-hover: #f5f6fb;
+  --set-good: #047857;
+  --set-warn: #fff7e8;
+  --set-warn-line: #f3d9a6;
+  --set-warn-ink: #8a4b06;
+  --set-bad: #fdf1f1;
+  --set-bad-line: #f3c4c4;
+  --set-bad-ink: #a4161a;
+  --set-focus: #2b3990;
+}
+.dark app-settings,
+:root[data-theme="dark"] app-settings {
+  --set-line: rgba(160, 170, 205, .2);
+  --set-tile: rgba(185, 182, 255, .12);
+  --set-tile-ink: #c9c7ff;
+  --set-chip: rgba(255, 255, 255, .07);
+  --set-chip-ink: #c3c9d6;
+  --set-crit: rgba(248, 113, 113, .15);
+  --set-crit-ink: #fca5a5;
+  --set-hover: rgba(255, 255, 255, .05);
+  --set-good: #6ee7b7;
+  --set-warn: rgba(251, 191, 36, .1);
+  --set-warn-line: rgba(251, 191, 36, .3);
+  --set-warn-ink: #fcd34d;
+  --set-bad: rgba(248, 113, 113, .1);
+  --set-bad-line: rgba(248, 113, 113, .32);
+  --set-bad-ink: #fca5a5;
+  --set-focus: #9fb3ff;
+}
+
+app-settings {
+  /* a settings list reads best in a narrow column, with each switch near its words */
+  .set-page { display: grid; gap: 1rem; width: 100%; max-width: 50rem; margin: 0 auto; }
+  .set-card { margin: 0; padding: 1.25rem 1.5rem; }
+
+  /* ── a section's head: its title, and its reach ── */
+  .set-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 2.65rem;
+              padding-bottom: .85rem; border-bottom: 1px solid var(--set-line); }
+  .set-head h2 { margin: 0; font-size: var(--fs-card-title, .9375rem); font-weight: 700; line-height: 1.35; color: var(--mexa-ink); }
+  .set-chip { display: inline-flex; align-items: center; gap: .3rem; padding: .22rem .7rem .22rem .5rem; border-radius: 999px;
+              background: var(--set-chip); color: var(--set-chip-ink); font-size: .75rem; font-weight: 600; line-height: 1.35; white-space: nowrap; }
+  .set-chip .material-icons { font-size: 1rem; }
+  .set-chip.is-critical { background: var(--set-crit); color: var(--set-crit-ink); }
+
+  /* ── a setting: its tile, what it is and does, and its control ── */
+  .set-row { position: relative; display: flex; align-items: center; gap: .9rem; min-height: 4.5rem; padding: .9rem 0; }
+  /* between two rows a hairline, starting where the words start */
+  .set-row + .set-row::before { content: ''; position: absolute; top: 0; left: 3.4rem; right: 0; border-top: 1px solid var(--set-line); }
+  .set-tile { flex: none; width: 2.5rem; height: 2.5rem; border-radius: 12px; display: grid; place-items: center;
+              background: var(--set-tile); color: var(--set-tile-ink); }
+  .set-tile .material-icons { font-size: 1.3rem; }
+  .set-tile.is-critical { background: var(--set-crit); color: var(--set-crit-ink); }
+  .set-text { flex: 1; min-width: 0; }
+  .set-label { display: block; margin: 0; font-size: .9rem; font-weight: 600; line-height: 1.4; color: var(--mexa-ink); }
+  .set-hint { display: block; margin: .2rem 0 0; font-size: .8rem; line-height: 1.5; color: var(--mexa-ink-3); }
+
+  /* ── what happened to a row, under its words ── */
+  .set-status, .set-note, .set-alert, .set-pending { margin: -.3rem 0 .9rem 3.4rem; }
+  .set-status { display: flex; align-items: center; gap: .4rem; font-size: .8rem; line-height: 1.45; color: var(--mexa-ink-2); }
+  .set-status .material-icons { font-size: 1.05rem; }
+  .set-status .ui-spinner { flex: none; color: var(--set-tile-ink); }
+  .set-status.is-ok { color: var(--set-good); font-weight: 600; }
+  .set-note { display: flex; align-items: flex-start; gap: .45rem; padding: .6rem .75rem; border-radius: 10px;
+              background: var(--set-warn); border: 1px solid var(--set-warn-line); color: var(--set-warn-ink); font-size: .8rem; line-height: 1.5; }
+  .set-note .material-icons { flex: none; font-size: 1.05rem; margin-top: .05rem; }
+  /* guidance, not a problem: the page's own indigo, so it never reads as the waiting change under it */
+  .set-note.is-info { background: var(--set-tile); border-color: transparent; color: var(--set-tile-ink); }
+  .set-alert { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; padding: .55rem .6rem .55rem .75rem; border-radius: 10px;
+               background: var(--set-bad); border: 1px solid var(--set-bad-line); color: var(--set-bad-ink); font-size: .82rem; line-height: 1.45; }
+  .set-alert > .material-icons { flex: none; font-size: 1.15rem; }
+  .set-alert-text { flex: 1 1 12rem; min-width: 0; }
+  /* a company change waits for its Save */
+  .set-pending { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; padding: .5rem .55rem .5rem .85rem; border-radius: 12px;
+                 background: var(--set-warn); border: 1px solid var(--set-warn-line); }
+  .set-pending p { flex: 1 1 10rem; display: flex; align-items: center; gap: .4rem; margin: 0; font-size: .8rem; font-weight: 600; color: var(--set-warn-ink); }
+  .set-pending .material-icons { font-size: 1.1rem; }
+  .set-pending .ui-btn .ui-spinner { margin-right: .4rem; }
+
+  /* ── the company's own switch, under the person's ── */
+  .set-group { padding-top: 1rem; border-top: 1px solid var(--set-line); }
+  .set-overline { margin: 0; font-size: .6875rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--mexa-ink-3); }
+  .set-group .set-row { padding-top: .7rem; }
+
+  /* ── a row that opens a page: the whole row is the link ── */
+  .set-link { margin: 0 -.75rem; padding-left: .75rem; padding-right: .75rem; border-radius: 12px; color: inherit; text-decoration: none;
+              transition: background-color .15s ease; }
+  .set-link + .set-link::before { left: 4.15rem; right: .75rem; }
+  .set-link:hover { background: var(--set-hover); }
+  .set-link:focus-visible { outline: 2px solid var(--set-focus); outline-offset: -2px; }
+  .set-chevron { flex: none; color: var(--mexa-ink-3); transition: transform .15s ease, color .15s ease; }
+  .set-link:hover .set-chevron { transform: translateX(2px); color: var(--mexa-ink); }
+
+  /* ── where the rest of the account is: on the field, under the cards ── */
+  .set-foot { display: flex; align-items: center; gap: .5rem; margin: 0; padding: .65rem .9rem; border-radius: 12px;
+              background: rgba(255, 255, 255, .12); border: 1px solid rgba(255, 255, 255, .24); color: #fff; font-size: .82rem; line-height: 1.45; }
+  .set-foot .material-icons { flex: none; font-size: 1.15rem; }
+  .set-foot a { color: #fff; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+  .set-foot a:hover { text-decoration-thickness: 2px; }
+  .set-foot a:focus-visible { outline: 2px solid #fff; outline-offset: 2px; border-radius: 4px; }
+
+  /* from 1600 px every card is drawn at 1.2 × (_responsive.scss): the column and the note grow to match */
+  @media (min-width: 1600px) {
+    .set-page { max-width: 60rem; }
+    .set-foot { zoom: 1.2; }
+  }
+  @media (max-width: 767px) {
+    .set-card { padding: 1rem 1.05rem; }
+    .set-row { gap: .75rem; min-height: 4rem; }
+    .set-row + .set-row::before { left: 3.25rem; }
+    .set-link + .set-link::before { left: 4rem; }
+    /* too narrow to indent: notes and actions take the card's width */
+    .set-status, .set-note, .set-alert, .set-pending { margin-left: 0; }
+  }
+  @media (max-width: 420px) {
+    .set-pending > .ui-btn { width: 100%; justify-content: center; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .set-link, .set-chevron { transition: none; }
+  }
+}

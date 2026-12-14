@@ -1,0 +1,26 @@
+/* A chart in a Mexa AI answer: the answer's own card, the chart, what it is from, and keep it. */
+:host { display: block; margin-top: .6rem; }
+.ac { margin: 0; padding: .6rem .6rem .45rem; border: 1px solid var(--mexa-rule); border-radius: 12px; background: var(--mexa-card); }
+.ac-head { display: grid; gap: .1rem; padding: 0 .2rem .2rem; }
+.ac-title { display: flex; align-items: center; gap: .35rem; font-weight: 700; font-size: .9rem; color: var(--mexa-ink);
+  .material-icons { font-size: 17px; color: var(--tbl-accent, #2b3a8f); } }
+.ac-sub { font-size: .76rem; color: var(--mexa-ink-2); }
+.ac-plot { min-height: 160px; }
+.ac-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem .75rem;
+  padding: .35rem .2rem 0; border-top: 1px dashed var(--mexa-rule); }
+.ac-src { display: inline-flex; align-items: center; gap: .25rem; font-size: .74rem; color: var(--mexa-ink-2);
+  .material-icons { font-size: 14px; color: #0b7267; } }
+.ac-actions { display: inline-flex; flex-wrap: wrap; gap: .15rem .7rem; }
+.ac-link { display: inline-flex; align-items: center; gap: .25rem; min-height: 28px; padding: .1rem 0; border: 0; background: none;
+  color: var(--tbl-accent, #2b3a8f); font: inherit; font-size: .78rem; font-weight: 600; cursor: pointer;
+  .material-icons { font-size: 16px; }
+  &:hover:not(:disabled) { text-decoration: underline; }
+  &:disabled { opacity: .6; cursor: default; }
+  &:focus-visible { outline: 2px solid var(--tbl-accent, #2b3a8f); outline-offset: 2px; border-radius: 4px; } }
+.ac-problem { margin: .35rem .2rem 0; font-size: .76rem; color: #b42334; }
+:host-context(.dark) {
+  .ac-src .material-icons { color: #34d399; }
+  .ac-link { color: #a5b4fc; &:focus-visible { outline-color: #a5b4fc; } }
+  .ac-problem { color: #f59aa6; }
+}
+@media (pointer: coarse) { .ac-link { min-height: 40px; } }

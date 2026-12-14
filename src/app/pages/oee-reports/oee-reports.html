@@ -16,7 +16,7 @@
 
   <div class="flex flex-col gap-1">
     <label class="label_custom" for="orMachine">Machine</label>
-    <select id="orMachine" name="orMachine" [(ngModel)]="selectedMachine" [disabled]="loadingMeta" class="filter-select">
+    <select appSearchSelect id="orMachine" name="orMachine" [(ngModel)]="selectedMachine" [disabled]="loadingMeta" class="filter-select">
       <option [ngValue]="null">All Machines</option>
       <option *ngFor="let m of machines" [ngValue]="m.id">{{ m.machine_serial_no }}</option>
     </select>
@@ -26,14 +26,14 @@
     <label class="label_custom" for="orShift">Shift</label>
     <select id="orShift" name="orShift" [(ngModel)]="selectedShift" [disabled]="loadingMeta" class="filter-select">
       <option [ngValue]="null">All Shifts</option>
-      <option *ngFor="let s of shifts" [ngValue]="s.id">{{ s.shift_code }}</option>
+      <option *ngFor="let s of shifts" [ngValue]="s.id">{{ shiftName(s) }}</option>
     </select>
   </div>
 
   <!-- Reset: today, every machine and shift -->
   <div class="flex gap-2">
     <button type="button" (click)="reset()"
-      class="btn-clear flex-1 min-w-0 inline-flex items-center justify-center gap-1">
+      class="ui-btn ui-btn-ghost flex-1 min-w-0 inline-flex items-center justify-center gap-1">
       <span class="material-icons text-[18px]" aria-hidden="true">restart_alt</span> Reset
     </button>
   </div>
@@ -42,20 +42,13 @@
 <p *ngIf="error" class="mexa-note mexa-note-bad" role="alert">{{ error }}</p>
 
 <div class="mexa-tablewrap" tabindex="0" role="region" aria-label="OEE records table — scroll sideways to see every column">
-  <div class="table-wrap">
-    <table class="mexa-table is-dense is-striped">
+
+    <table class="mexa-table is-dense is-striped" [mexaTable]="tbl">
       <caption class="sr-only">OEE records by machine and shift</caption>
       <thead>
         <tr>
           <th scope="col" class="col-index">#</th>
-          <th *ngFor="let c of columns" scope="col" [ngClass]="c.cls || ''" [attr.aria-sort]="c.sort ? ariaSort(c.sort) : null">
-            <button *ngIf="c.sort as key; else plainHead" type="button" class="mexa-sort"
-                    (click)="changeSort(key)" [attr.aria-current]="sortBy === key">
-              {{ c.label }}
-              <span class="mexa-sort-arrow" aria-hidden="true">{{ sortIcon(key) }}</span>
-            </button>
-            <ng-template #plainHead>{{ c.label }}</ng-template>
-          </th>
+          <th *ngFor="let c of columns" scope="col" [ngClass]="c.cls || ''" [mexaCol]="c.key">{{ c.label }}</th>
         </tr>
       </thead>
       <tbody *ngIf="loading" appSkeletonRows [cols]="columns.length + 1" label="Loading the OEE records…"></tbody>
@@ -69,7 +62,7 @@
         </tr>
       </tbody>
     </table>
-  </div>
+
 </div>
 
 <!-- The same footer as every table; the API pages it -->

@@ -21,7 +21,7 @@
 
     <span class="mexa-filter-set">
       <label class="mexa-filter-label" for="opMachine">Machine</label>
-      <select id="opMachine" class="mexa-select" [(ngModel)]="f.machine_id" name="machine">
+      <select appSearchSelect id="opMachine" class="mexa-select" [(ngModel)]="f.machine_id" name="machine">
         <option [ngValue]="null">All</option>
         <option *ngFor="let m of machines" [ngValue]="m.id">{{ m.machine_serial_no }}</option>
       </select>
@@ -29,7 +29,7 @@
 
     <span class="mexa-filter-set">
       <label class="mexa-filter-label" for="opOperator">Operator</label>
-      <select id="opOperator" class="mexa-select" [(ngModel)]="f.operator_id" name="operator">
+      <select appSearchSelect id="opOperator" class="mexa-select" [(ngModel)]="f.operator_id" name="operator">
         <option [ngValue]="null">All</option>
         <option *ngFor="let o of operatorList" [ngValue]="o.id">{{ o.operator_name }}</option>
       </select>
@@ -77,6 +77,7 @@
 <p *ngIf="errorMsg" class="mexa-note mexa-note-bad" role="alert">{{ errorMsg }}</p>
 <ng-container *ngIf="loading && !views.has('kpis')">
   <app-skeleton kind="kpis" [count]="5" label="Loading dashboard"></app-skeleton>
+
 </ng-container>
 
 <ng-container *ngIf="views.has('kpis')">
@@ -93,7 +94,7 @@
        Each band tile opens its operators in Operator Performance Details;
        Total Operators, every operator. Same tile again shows all. -->
   <div class="mexa-kpis">
-    <div class="mexa-kpi navy mexa-kpi-drill">
+    <div class="mexa-kpi kpi1 mexa-kpi-drill">
       <div class="mexa-kpi-head">
         <span class="mexa-kpi-label">Total Operators</span>
         <span class="mexa-kpi-icon navy"  aria-hidden="true"><mat-icon>groups</mat-icon></span>
@@ -102,7 +103,7 @@
       <p class="mexa-kpi-sub" *ngIf="data.bands.unrated">{{ data.bands.unrated }} with nothing measured</p>
     </div>
 
-    <div class="mexa-kpi red mexa-kpi-drill" [class.is-on]="drill.kind === 'excellent'">
+    <div class="mexa-kpi kpi1 mexa-kpi-drill" [class.is-on]="drill.kind === 'excellent'">
       <div class="mexa-kpi-head">
         <span class="mexa-kpi-label">Excellent Performer</span>
         <span class="mexa-kpi-icon red"  aria-hidden="true"><mat-icon>star</mat-icon></span>
@@ -111,7 +112,7 @@
       <p class="mexa-kpi-sub">Score {{ data.score_bands.excellent }}% and above</p>
     </div>
 
-    <div class="mexa-kpi sky mexa-kpi-drill" [class.is-on]="drill.kind === 'good'">
+    <div class="mexa-kpi kpi2 mexa-kpi-drill" [class.is-on]="drill.kind === 'good'">
       <div class="mexa-kpi-head">
         <span class="mexa-kpi-label">Good Performer</span>
         <span class="mexa-kpi-icon sky"  aria-hidden="true"><mat-icon>verified</mat-icon></span>
@@ -120,7 +121,7 @@
       <p class="mexa-kpi-sub">Score {{ data.score_bands.good }}–{{ data.score_bands.excellent }}%</p>
     </div>
 
-    <div class="mexa-kpi purple mexa-kpi-drill" [class.is-on]="drill.kind === 'average'">
+    <div class="mexa-kpi kpi2 mexa-kpi-drill" [class.is-on]="drill.kind === 'average'">
       <div class="mexa-kpi-head">
         <span class="mexa-kpi-label">Avg Performer</span>
         <span class="mexa-kpi-icon purple"  aria-hidden="true"><mat-icon>shield</mat-icon></span>
@@ -129,7 +130,7 @@
       <p class="mexa-kpi-sub">Score {{ data.score_bands.average }}–{{ data.score_bands.good }}%</p>
     </div>
 
-    <div class="mexa-kpi blue mexa-kpi-drill" [class.is-on]="drill.kind === 'needs_help'">
+    <div class="mexa-kpi kpi3 mexa-kpi-drill" [class.is-on]="drill.kind === 'needs_help'">
       <div class="mexa-kpi-head">
         <span class="mexa-kpi-label">Who Needs Help</span>
         <span class="mexa-kpi-icon blue"  aria-hidden="true"><mat-icon>help</mat-icon></span>
@@ -139,6 +140,13 @@
     </div>
   </div>
 
+  <div class="mexa-card mt-4 mb-4" *ngIf="data.kpis">
+    <h3 class="mexa-card-title">Estimated Production</h3>
+    <p class="mexa-kpi-value">{{ data.kpis.estimated_production == null ? '—' : (data.kpis.estimated_production | number:'1.0-1') }}</p>
+    <p class="ui-hint">Measured running time: {{ data.kpis.continuous_running_hours == null ? '—' : (data.kpis.continuous_running_hours | number:'1.0-1') }} h</p>
+    <p class="ui-hint">Running hours ÷ component cycle time in hours. Calculated for each machine using measured running time in the selected period and its current component cycle time, then added once per machine.</p>
+    <p class="ui-hint" *ngIf="data.kpis.missing_cycle_machines">Unavailable: {{ data.kpis.missing_cycle_machines }} running machine(s) have no valid component cycle time.</p>
+  </div>
 
 </ng-container>
 
@@ -237,6 +245,9 @@
           <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="export('csv')" [disabled]="exporting">
               <img src="../images/icons/FileCsv.svg" alt="CSV" class="w-5 h-5"/> {{ exporting === 'csv' ? 'Preparing…' : 'CSV' }}
             </button>
+          <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="export('pdf')" [disabled]="exporting">
+            <span class="material-icons" aria-hidden="true">picture_as_pdf</span>{{ exporting === 'pdf' ? 'Preparing…' : 'PDF' }}
+          </button>
         </span>
         <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="reset()"><span class="material-icons" aria-hidden="true">restart_alt</span>Reset filters</button>
       </span>
@@ -249,18 +260,13 @@
     </p>
 
     <div class="mexa-tablewrap" tabindex="0" role="region" aria-label="Table — scroll sideways to see every column">
-      <table class="mexa-table">
+      <table class="mexa-table" [mexaTable]="tbl">
         <caption class="sr-only">Operators, sorted by {{ sort }}</caption>
         <thead>
           <tr>
             <th scope="col">#</th>
-            <th scope="col" *ngFor="let c of columns" [class]="$any(c).cls || ''" [attr.aria-sort]="ariaSort(c.key)">
-              <button type="button" class="mexa-sort" (click)="sortBy(c.key)" [attr.aria-current]="sort === c.key">
-                {{ c.label }}
-                <span class="mexa-sort-arrow" aria-hidden="true">{{ sort === c.key ? (dir === 'asc' ? '▲' : '▼') : '⇅' }}</span>
-              </button>
-            </th>
-            <th scope="col">Status</th>
+            <th scope="col" *ngFor="let c of columns" [ngClass]="$any(c).cls || ''" [mexaCol]="c.key">{{ c.label }}</th>
+            <th scope="col" mexaCol="band">Status</th>
           </tr>
         </thead>
         <tbody>
@@ -268,7 +274,15 @@
             <td class="num">{{ (data.operators.page - 1) * data.operators.limit + i + 1 }}</td>
             <td class="num">{{ r.operator_code }}</td>
             <td class="strong">
-              {{ r.operator_name }}
+              <!-- the operator's photo, or initials, beside the name (3 Dec 2026) -->
+              <span class="inline-flex items-center gap-2 align-middle">
+                <img *ngIf="r.photo_url; else perfInitials" [appStoredImage]="r.photo_url" [imageFallback]="noPerson" alt=""
+                     class="h-7 w-7 rounded-full object-cover shrink-0" />
+                <ng-template #perfInitials>
+                  <span aria-hidden="true" class="h-7 w-7 rounded-full shrink-0 inline-grid place-items-center text-[10px] font-bold bg-slate-200 text-slate-700 dark:bg-[#2e3c62] dark:text-slate-100">{{ initialsOf(r.operator_name) }}</span>
+                </ng-template>
+                <span>{{ r.operator_name }}</span>
+              </span>
               <!-- the shared-machine caveat, stated on the row it applies to -->
               <span *ngIf="r.shared_machines > 0" class="mexa-rank-sub">{{ r.shared_machines }} machine(s) shared</span>
             </td>
@@ -276,6 +290,7 @@
             <td class="wrap">{{ r.machine_names || '--' }}</td>
             <td class="num strong qty">{{ pct(r.score) }}</td>
             <td class="num whitespace-nowrap qty">{{ hms(r.run_seconds) }}</td>
+            <td class="num qty" [title]="r.missing_cycle_machines ? 'Component cycle time is unavailable for a running machine' : 'Measured running time ÷ current component cycle time, calculated per machine'">{{ r.estimated_production == null ? '—' : (r.estimated_production | number:'1.0-1') }}</td>
             <td class="num whitespace-nowrap qty">{{ hms(r.downtime_seconds) }}</td>
             <td class="num qty">{{ pct(r.utilization_pct) }}</td>
             <td class="num qty">{{ r.produced }}</td>

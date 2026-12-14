@@ -26,6 +26,8 @@ export class AlarmDashboardService {
                      'alarm_code', 'severity', 'search', 'show', 'sort', 'dir', 'page', 'limit', 'part']) {
       if (f[k] !== null && f[k] !== undefined && f[k] !== '') q[k] = f[k];
     }
+    // the table's header filters (shared/table: f_<column>=a,b)
+    for (const k of Object.keys(f)) if (k.startsWith('f_') && f[k]) q[k] = f[k];
     return q;
   }
 
@@ -35,7 +37,7 @@ export class AlarmDashboardService {
 
   /** responseType 'blob' matters: the default JSON parse would corrupt an
    *  xlsx body before it reached the browser's save dialog. */
-  exportAs(format: 'xlsx' | 'csv', filters: any): Observable<Blob> {
+  exportAs(format: 'xlsx' | 'csv' | 'pdf', filters: any): Observable<Blob> {
     const { page, limit, part, ...rest } = this.toQuery(filters);
     return this.http.get(`${this.api}/dashboard/alarms/export/${format}`,
       { params: rest, responseType: 'blob' });

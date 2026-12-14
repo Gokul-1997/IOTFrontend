@@ -6,13 +6,15 @@ import { HeaderComponent } from '../header/header.component';
 import { BRAND } from '../../brand';
 import { pageKey } from '../page-identity';
 import { ConfirmDialogComponent } from '../../shared/confirm/confirm-dialog.component';
+import { PhotoViewerComponent } from '../../shared/photo-viewer/photo-viewer.component';
+import { PhotoCropComponent } from '../../shared/photo-crop/photo-crop.component';
 import { AssistantWidgetComponent } from '../../shared/assistant/assistant-widget.component';
 import { AuthService } from '../../core/services/auth.service';
 
 @Component({
   selector: 'app-main-layout',
   standalone: true,
-  imports: [RouterOutlet, HeaderComponent, ConfirmDialogComponent, AssistantWidgetComponent],
+  imports: [RouterOutlet, HeaderComponent, ConfirmDialogComponent, PhotoViewerComponent, PhotoCropComponent, AssistantWidgetComponent],
   templateUrl: './main-layout.html',
   styleUrl: './main-layout.scss',
 })

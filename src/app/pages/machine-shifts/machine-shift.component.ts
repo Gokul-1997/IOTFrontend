@@ -1,6 +1,6 @@
 import { ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Subscription } from 'rxjs';
+import { Subscription, forkJoin } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import {
   FormBuilder,
@@ -12,11 +12,12 @@ import {
 import { MachinesService } from '../machines/machines.service';
 import { ShiftsService } from '../shifts/shifts.service';
 import { MachineShiftService } from './machine-shift.service';
+import { SearchSelectDirective } from '../../shared/search-select.directive';
 
 @Component({
   standalone: true,
   selector: 'app-machine-shift',
-  imports: [CommonModule, ReactiveFormsModule,FormsModule], // ✅ NO FormsModule
+  imports: [CommonModule, ReactiveFormsModule,FormsModule, SearchSelectDirective], // ✅ NO FormsModule
   templateUrl: './machine-shift.component.html',
   styleUrls: ['./machine-shift.component.scss']
 })
@@ -28,6 +29,9 @@ export class MachineShiftComponent implements OnInit {
   loadingConfig = false;
   saving = false;
   error = '';
+  mastersError = '';
+  loadingMasters = false;
+  private mastersRequest?: Subscription;
   saved = false;
   private configuredMachine: number | null = null;
   private configRequest?: Subscription;
@@ -51,11 +55,31 @@ export class MachineShiftComponent implements OnInit {
 
     /* Zoneless: without markForCheck both dropdowns stay empty until an
        unrelated click forces a change-detection pass. */
-    this.machineService.getAllForDropdown().pipe(takeUntilDestroyed(this.destroyRef)).subscribe((res: any) => {
-      this.machines = res.data || [];
-      this.cdr.markForCheck();
-    });
-    this.shiftService.getShifts().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(d => { this.shifts = d; this.cdr.markForCheck(); });
+    this.loadMasters();
+  }
+
+  loadMasters() {
+    this.mastersRequest?.unsubscribe();
+    this.loadingMasters = true;
+    this.mastersError = '';
+    this.form.disable({ emitEvent: false });
+    this.cdr.markForCheck();
+    this.mastersRequest = forkJoin({ machines: this.machineService.getAllForDropdown(), shifts: this.shiftService.getShifts() })
+      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: (res: any) => {
+          this.machines = res.machines?.data || [];
+          this.shifts = Array.isArray(res.shifts) ? res.shifts : res.shifts?.data || [];
+          this.loadingMasters = false;
+          this.form.enable({ emitEvent: false });
+          if (this.form.value.machine_id) this.loadConfig();
+          this.cdr.markForCheck();
+        },
+        error: () => {
+          this.loadingMasters = false;
+          this.mastersError = 'Could not load machines and shifts. Retry to continue.';
+          this.cdr.markForCheck();
+        }
+      });
   }
 
   loadConfig() {

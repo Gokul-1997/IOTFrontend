@@ -9,7 +9,8 @@ test('Gokul navigation opens management pages and remembers the selected theme',
   await mockApi(page);
   await page.goto('/dashboard');
   await expect(page).toHaveTitle('Gokul | Industrial Intelligence');
-  await expect(page.getByRole('link', { name: 'Gokul home' })).toBeVisible();
+  // the name holds the words it shows ("Gokul Control room"), then where it goes
+  await expect(page.getByRole('link', { name: 'Gokul Control room home' })).toBeVisible();
   await expect(page.locator('body')).not.toContainText(/\bSTM\b|\bMEXA\b/);
   await page.getByRole('button', { name: 'Master', exact: true }).click();
   await page.getByRole('link', { name: 'Machines', exact: true }).click();
@@ -45,14 +46,17 @@ test('restricted users only see permitted navigation', async ({ authedPage: page
   await page.addInitScript(() => {
     const user = JSON.parse(localStorage.getItem('user') || '{}');
     user.roles = ['OPERATOR'];
-    user.permissions = ['page:quality'];
+    // Gokul (Dec 2026): the Quality page and its menu entry ask for page:quality:view
+    user.permissions = ['page:quality:view'];
     localStorage.setItem('user', JSON.stringify(user));
   });
   await page.goto('/quality');
   await expect(page.getByRole('button', { name: 'Dashboards', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Master', exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Admin', exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Analytics', exact: true }).click();
+  // Gokul's menu (Dec 2026) puts Quality at the top level, so Analytics has
+  // nothing to offer this user and is not shown at all.
+  await expect(page.getByRole('button', { name: 'Analytics', exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Quality', exact: true })).toBeVisible();
 });
 
@@ -110,7 +114,8 @@ test('reset password validates matching values and completes the recovery flow',
   await expect(page.getByText('Passwords do not match.')).toBeVisible();
   await page.getByLabel('Confirm password', { exact: true }).fill('new-password-123');
   await page.getByRole('button', { name: 'Reset password', exact: true }).click();
-  await expect(page.getByRole('status')).toContainText('Password reset successful.');
+  // Gokul's wording since Dec 2026 (see e2e/password-setup.spec.ts)
+  await expect(page.getByRole('status')).toContainText('Your password has been reset.');
   await expect(page).toHaveURL(/\/login$/);
 });
 

@@ -43,6 +43,7 @@
             <!-- image well: the label wraps the input, so the whole card is the control -->
             <div class="sm:col-span-4 lg:col-span-3">
               <span class="ui-label" id="mfImageLabel">Machine photo</span>
+              <div class="mf-image-wrap">
               <label class="mf-image" [attr.aria-labelledby]="'mfImageLabel'">
                 <input type="file" accept="image/jpeg,image/png,image/webp" (change)="onFileSelect($event)"
                        [disabled]="uploading || saving || loadingOptions"
@@ -64,8 +65,16 @@
                   </span>
                 </ng-template>
               </label>
+              <!-- the photo comes off with the corner icon, as well as being replaced; it goes on Save (28 Oct 2026) -->
+              <button *ngIf="(previewUrl || form.get('image_url')?.value) && !uploading" type="button" class="mf-image-remove"
+                      (click)="removeImage()" [disabled]="saving" aria-label="Remove photo" title="Remove photo">
+                <span class="material-icons" aria-hidden="true">close</span>
+              </button>
+              </div>
               <p id="mfImageHint" class="ui-hint">
-                {{ uploading ? 'Uploading…' : (form.value.plant_id ? 'JPG, PNG or WebP, up to 5 MB. Optional.' : 'Choose a plant, then add a photo.') }}
+                {{ uploading ? 'Uploading…'
+                   : photoNote ? 'Ready: ' + photoNote + '. Save to keep it.'
+                   : (form.value.plant_id ? 'JPG, PNG or WebP. Optional. You frame it next; it is saved small.' : 'Choose a plant, then add a photo.') }}
               </p>
               <p *ngIf="uploadError" class="ui-error" role="alert">{{ uploadError }}</p>
               
@@ -104,7 +113,7 @@
 
               <div>
                 <label class="ui-label" for="mfSerial">
-                  Machine serial no<span class="ui-req" aria-hidden="true">*</span>
+                  Machine No<span class="ui-req" aria-hidden="true">*</span>
                 </label>
                 <input id="mfSerial" class="ui-input" formControlName="machine_serial_no"
                        placeholder="e.g. VMC-102-F" autocomplete="off"
@@ -113,14 +122,14 @@
                        [attr.aria-invalid]="invalid('machine_serial_no')"
                        [attr.aria-describedby]="invalid('machine_serial_no') ? 'mfSerialErr' : null" />
                 <p *ngIf="invalid('machine_serial_no')" id="mfSerialErr" class="ui-error" role="alert">
-                  Serial number is required — it identifies the machine everywhere else.
+                  Machine No is required — it identifies the machine everywhere else.
                 </p>
               </div>
 
               <div>
                 <label class="ui-label" for="mfModel">Model</label>
                 <input id="mfModel" class="ui-input" formControlName="model"
-                       placeholder="e.g. Mazak VCN-530C" autocomplete="off" />
+                       placeholder="e.g. STM VL850" autocomplete="off" />
               </div>
 
               <!-- the controller's make, then its model: the company's gateway gets the make for this machine (Program Transfer) -->
@@ -176,9 +185,10 @@
             </div>
 
             <div>
-              <label class="ui-label" for="mfMmc">MMC no</label>
+              <!-- stored as mmc_no; called Serial No since 28 Nov 2026 (the user), as in the Machines table -->
+              <label class="ui-label" for="mfMmc">Serial No</label>
               <input id="mfMmc" class="ui-input" formControlName="mmc_no"
-                     placeholder="e.g. MMC-04" autocomplete="off" />
+                     placeholder="From nameplate" autocomplete="off" />
             </div>
 
             <div class="flex items-end">
@@ -235,8 +245,8 @@
         </section>
 
         <div class="flex gap-4 mt-8">
-        <!-- ══ 4. Cost ══ -->
-        <section class="" aria-labelledby="mfSecCost">
+        <!-- ══ 4. Cost ══ only for whoever may set hour rates (Master → Machine Hour Rates → Edit) -->
+        <section *ngIf="canSetRate" class="" aria-labelledby="mfSecCost">
           <h3 id="mfSecCost" class="ui-section-title">Cost</h3>
           <!-- <p class="ui-section-hint">What an hour of this machine costs. The Downtime and OEE screens price its idle and alarm time with it.</p> -->
 
@@ -251,7 +261,7 @@
                        [attr.aria-describedby]="form.get('hour_rate')?.invalid && form.get('hour_rate')?.touched ? 'mfRateErr' : 'mfRateHint'" />
                 <span class="ui-unit" aria-hidden="true">₹/hour</span>
               </div>
-              <p *ngIf="!(form.get('hour_rate')?.invalid && form.get('hour_rate')?.touched)" id="mfRateHint" class="ui-hint">Leave blank if not known. Every machine's rate can be set at once on Master → Tariff &amp; Rates.</p>
+              <p *ngIf="!(form.get('hour_rate')?.invalid && form.get('hour_rate')?.touched)" id="mfRateHint" class="ui-hint">Leave blank if not known. Every machine's rate can be set at once on Master → Machine Hour Rates.</p>
               <p *ngIf="form.get('hour_rate')?.invalid && form.get('hour_rate')?.touched" id="mfRateErr" class="ui-error" role="alert">
                 Enter rupees per hour, from 0 to 10,00,000.
               </p>

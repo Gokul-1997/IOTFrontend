@@ -24,7 +24,7 @@
 
     <div class="ops-shift-summary">
       <div class="ops-panel-label"><span>Current shift</span><mat-icon aria-hidden="true">schedule</mat-icon></div>
-      <h2>{{ shift.shift_code || 'Current shift' }}</h2>
+      <h2>{{ shift.shift_name || shift.shift_code || 'Current shift' }}</h2>
       <ng-container *ngIf="shiftClock as sc; else noShiftClock">
         <p><b>{{ sc.elapsed }}</b> elapsed <span>/ {{ sc.planned }}</span></p>
         <div class="ops-meter" aria-hidden="true"><i [style.width.%]="sc.pct"></i></div>
@@ -63,7 +63,7 @@
     <div class="ops-machine-grid floor-grid" aria-label="Machine cards">
       <a *ngFor="let m of pagedMachines; let i = index; trackBy: trackByMachine" class="ops-machine-card machine-card" [ngClass]="cardState(m)" [class.hot]="hoveredId === m.machine_id" [routerLink]="['/dashboard/live', m.machine_id]" [attr.aria-label]="'Open ' + m.machine_serial_no + ', ' + cardState(m)" (mouseenter)="hoveredId = m.machine_id" (mouseleave)="hoveredId = null">
         <header class="ops-card-heading">
-          <span class="ops-machine-image"><img [appStoredImage]="m.image_url || '/images/product/machine-placeholder.svg'" imageFallback="/images/product/machine-placeholder.svg" [alt]="m.machine_serial_no || 'Industrial machine'" loading="lazy"></span>
+          <span class="ops-machine-image"><img [appStoredImage]="m.image_url" [alt]="m.machine_serial_no || 'Industrial machine'" loading="lazy"></span>
           <div class="ops-card-name"><span class="ops-machine-id">Machine {{ m.machine_id }}</span><h3>{{ m.machine_serial_no || 'Machine ' + m.machine_id }}</h3></div>
           <span class="ops-state machine-state" [ngClass]="cardState(m)"><i aria-hidden="true"></i>{{ cardState(m) === 'unknown' ? 'No data' : (cardState(m) | titlecase) }}</span>
         </header>
@@ -75,7 +75,7 @@
         </dl>
         <div class="ops-card-metrics machine-quantities">
           <div *ngIf="auth.hasWidget('dashboard', 'partcount')"><span>Parts made</span><strong class="achieved-value">{{ m.achieved_qty == null ? '—' : (m.achieved_qty | number) }}</strong></div>
-          <div *ngIf="auth.hasWidget('dashboard', 'target')"><span>Target</span><strong>{{ m.target_qty == null ? '—' : (m.target_qty | number) }}</strong></div>
+          <div *ngIf="auth.hasWidget('dashboard', 'target')"><span>Target</span><strong>{{ m.target_basis === null || m.target_qty == null ? '—' : (m.target_qty | number) }}</strong><small *ngIf="m.target_basis === 'first_cycle_after_setting' || m.target_basis === 'standard_cycle'" class="ops-estimated" [title]="m.target_basis === 'first_cycle_after_setting' ? 'Based on the first completed cycle after Setting' : 'Based on the configured cycle time'">Estimated</small></div>
           <div *ngIf="auth.hasWidget('dashboard', 'utilization')" class="machine-utilization"><span>Utilisation</span><strong>{{ m.utilization == null ? '—' : (m.utilization | number:'1.0-1') + '%' }}</strong></div>
         </div>
         <div class="ops-card-target" *ngIf="auth.hasWidget('dashboard', 'partcount') && auth.hasWidget('dashboard', 'target')"><div><span>Production progress</span><b>{{ machinePlan(m) === null ? 'No target set' : (machinePlan(m) | number:'1.0-1') + '%' }}</b></div><div class="ops-meter" [class.done]="(machinePlan(m) ?? 0) >= 100" aria-hidden="true"><i [style.width.%]="boundedPercent(machinePlan(m))"></i></div></div>

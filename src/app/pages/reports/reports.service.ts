@@ -3,7 +3,7 @@ import { HttpClient, HttpResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 
-export type ReportType = 'production' | 'oee-hourly' | 'shift-oee';
+export type ReportType = 'production' | 'quality' | 'oee-hourly' | 'shift-oee';
 
 /** Mirrors MAX_DIRECT_DAYS in Backend report.limits.js; the server is the
  *  authority and re-states it on GET /reports/columns. */
@@ -21,6 +21,7 @@ export function rangeDays(from: string, to: string): number {
 /** Where each report's file is downloaded from. */
 const EXPORT_PATHS: Record<ReportType, string> = {
   'production': 'production',
+  'quality':    'quality',
   'oee-hourly': 'hourly-oee',
   'shift-oee':  'shift-oee'
 };
@@ -52,6 +53,10 @@ export class ReportsService {
     return this.http.get(`${this.api}/production-data`, { params: this.toParams(f) });
   }
 
+  getQualityData(f: ReportFilters): Observable<any> {
+    return this.http.get(`${this.api}/quality-data`, { params: this.toParams(f) });
+  }
+
   getOeeHourlyData(f: ReportFilters): Observable<any> {
     return this.http.get(`${this.api}/oee-hourly-data`, { params: this.toParams(f) });
   }
@@ -66,7 +71,7 @@ export class ReportsService {
    * are the same report. A small one is the file (200); a large one is
    * emailed instead (202 and a message): see shared/report-file.ts.
    */
-  exportFile(type: ReportType, format: 'csv' | 'xlsx', f: ReportFilters,
+  exportFile(type: ReportType, format: 'csv' | 'xlsx' | 'pdf', f: ReportFilters,
              columns: string[], sort?: string, dir?: 'asc' | 'desc'): Observable<HttpResponse<Blob>> {
     const params: Record<string, string> = { ...this.toParams(f), format, columns: columns.join(',') };
     if (sort) { params['sort'] = sort; params['dir'] = dir || 'asc'; }

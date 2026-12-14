@@ -6,7 +6,8 @@ import { debounceTime, distinctUntilChanged, takeUntil } from 'rxjs/operators';
 
 import { MatTableModule } from '@angular/material/table';
 import { MatPaginatorModule } from '@angular/material/paginator';
-import { MatSortModule } from '@angular/material/sort';
+import { MEXA_TABLE } from '../../shared/table/mexa-table';
+import { BLANK, ColumnOption, TableState } from '../../shared/table/table-state';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
@@ -18,6 +19,9 @@ import { OperatorService } from './operator.service';
 import { OperatorFormComponent } from './operator-form.component';
 import { ToastService } from '../../core/services/toast.service';
 import { AuthService } from '../../core/services/auth.service';
+import { NO_PERSON, StoredImageDirective } from '../../shared/stored-image.directive';
+import { initialsOf } from '../../shared/initials';
+import { PhotoViewerService } from '../../shared/photo-viewer/photo-viewer.service';
 
 @Component({
   standalone: true,
@@ -26,16 +30,21 @@ import { AuthService } from '../../core/services/auth.service';
   styleUrl: './operators.component.scss',
   imports: [
     CommonModule, FormsModule,
-    MatTableModule, MatPaginatorModule, MatSortModule,
+    MatTableModule, MatPaginatorModule, ...MEXA_TABLE,
     MatButtonModule, MatIconModule, MatSlideToggleModule,
     MatInputModule, MatTooltipModule, MatProgressSpinnerModule,
-    OperatorFormComponent
+    OperatorFormComponent, StoredImageDirective
   ]
 })
 export class OperatorsComponent implements OnInit, OnDestroy {
 
   rows: any[] = [];
-  displayedColumns = ['index', 'operator_code', 'operator_name', 'shift', 'machines', 'actions'];
+  displayedColumns = ['index', 'operator_code', 'operator_name', 'shift', 'current_machine', 'machines', 'actions'];
+  readonly noPerson = NO_PERSON;
+  /** "Saran Kumar" → "SK": in the photo's place for an operator with none. */
+  readonly initials = initialsOf;
+  /** The Current machine filter's choices: every machine of the company, then "Not assigned". */
+  machineChoices: ColumnOption[] = [];
 
   loading       = false;
   search        = '';
@@ -58,8 +67,15 @@ export class OperatorsComponent implements OnInit, OnDestroy {
     private service: OperatorService,
     private toast:   ToastService,
     private cdr:     ChangeDetectorRef,
-    public auth:     AuthService
+    public auth:     AuthService,
+    private photos:  PhotoViewerService
   ) {}
+
+  /** The operator's photo in full, from the small one in the list (3 Dec 2026). */
+  viewPhoto(o: any): void {
+    this.photos.open({ kind: 'person', src: o?.photo_url, title: o?.operator_name,
+                       subtitle: o?.operator_code ? `ID ${o.operator_code}` : null });
+  }
 
   ngOnInit() {
     this.searchSubject.pipe(
@@ -71,6 +87,37 @@ export class OperatorsComponent implements OnInit, OnDestroy {
       this.load();
     });
     this.load();
+    this.loadMachineChoices();
+  }
+
+  /* The filter offers machines by name, in the order the API lists them
+     (VMCs, then HMCs, numbers as numbers); ids go to the API, so two machines
+     with one name stay apart. A machine list that did not load leaves only
+     "Not assigned" to choose. */
+  private loadMachineChoices() {
+    const none: ColumnOption = { value: BLANK, label: 'Not assigned' };
+    this.machineChoices = [none];
+    this.service.getMachines().pipe(takeUntil(this.destroy$)).subscribe({
+      next: (res: any) => {
+        const machines: any[] = res?.data || [];
+        this.machineChoices = [
+          ...machines
+            .filter(m => m?.id != null)
+            .map(m => ({ value: String(m.id), label: String(m.machine_serial_no || `Machine ${m.id}`) })),
+          none
+        ];
+        this.cdr.markForCheck();
+      },
+      error: () => {}
+    });
+  }
+
+  /** "2026-12-08" → "8 Dec" (with the year when it is not this year), read as the calendar day it is. */
+  fromDay(iso: string): string {
+    const [y, m, d] = String(iso || '').split('-').map(Number);
+    if (!y || !m || !d) return iso || '';
+    const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1];
+    return y === new Date().getFullYear() ? `${d} ${month}` : `${d} ${month} ${y}`;
   }
 
   ngOnDestroy() {
@@ -78,13 +125,23 @@ export class OperatorsComponent implements OnInit, OnDestroy {
     this.destroy$.complete();
   }
 
+  /* The table's header (shared/table, 29 Oct 2026): the API pages the
+     operators, so it sorts and filters them. */
+  readonly operatorTable = new TableState<any>([
+    { key: 'code' }, { key: 'name' }, { key: 'shift' },
+    // the machine each operator is on now (2 Dec 2026): sorted by name, filtered by machine
+    { key: 'machine', filter: 'list', options: () => this.machineChoices },
+    { key: 'machines' }
+  ], { mode: 'server', onChange: () => { this.page = 1; this.load(); } });
+
   load() {
     this.loadRequest?.unsubscribe();
     this.loading = true;
     this.loadRequest = this.service.getAll({
       page:   this.page,
       limit:  this.limit,
-      search: this.search
+      search: this.search,
+      ...this.operatorTable.params()
     }).pipe(takeUntil(this.destroy$)).subscribe({
       next: (res: any) => {
         this.rows    = res.data || res;

@@ -24,9 +24,10 @@ describe('workspace shell', () => {
       isCompanyAdmin: () => false, getCompanyPermissions: () => [],
       hasPermission: (key: string) => permissions.has(key),
       getFirstAccessibleRoute: () => '/dashboard', grantsChanged$: grants,
+      accountChanged$: new Subject<void>(),
     };
     component = new HeaderComponent(router, auth as any, { connected: () => true } as any,
-      { markForCheck: vi.fn() } as any);
+      { markForCheck: vi.fn() } as any, { isDark: () => false, toggle: vi.fn() } as any);
     component.ngOnInit();
   });
 

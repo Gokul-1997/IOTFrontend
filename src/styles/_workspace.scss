@@ -74,23 +74,25 @@ body { background: #2b3990 var(--stm-field) no-repeat; background-size: 100% 100
   --mexa-good:  #22c55e;
   --mexa-warn:  #f5a623;
   --mexa-bad:   #ef4444;
+  --mexa-bad-ink: #b42318;
   --mexa-info:  #3b9ae1;
 }
 
 :root[data-theme="dark"], .dark {
   /* the same field, deepened: still recognisably STM, dark enough that a
      dark card reads as a card on it */
-  --stm-field:    linear-gradient(to top right, #0e1233 0%, #171a45 38%, #2a1840 68%, #461a2e 100%);
+  --stm-field:    linear-gradient(to top right, #2b3990 0%, #3f3a8c 20%, #6e3b78 50%, #b8404f 100%);
   --mexa-bar:     linear-gradient(90deg, rgba(30, 36, 100, .85) 0%, rgba(30, 30, 80, .6) 60%, rgba(40, 24, 60, .4) 100%);
   --mexa-card-shadow: 0 10px 28px rgba(0, 0, 0, .35), 0 1px 3px rgba(0, 0, 0, .3);
   --mexa-ground:  #0d0f15;
-  --mexa-card:    #031735;
+  --mexa-card:    #272664;
   --mexa-ink:     #e8ebf2;
   --mexa-ink-2:   #a8b0c2;
   --mexa-ink-3:   #949eb2;   /* 5.3:1 or better on the dark surfaces */
-  --mexa-rule:    #252b39;
+  --mexa-rule:    #3c4f7a;
   --mexa-thead:   #262a3a;
   --mexa-row-alt: #0a1e3f;
+  --mexa-bad-ink: #fca5a5;
 }
 
 .mexa-shell {
@@ -108,7 +110,7 @@ body { background: #2b3990 var(--stm-field) no-repeat; background-size: 100% 100
 
 .mexa-footer {
   padding: 1.75rem 0 1.25rem;
-  text-align: right;
+  text-align: left;
   font-size: .8rem;
   color: var(--mexa-on-field-2);
 }
@@ -235,7 +237,7 @@ body { background: #2b3990 var(--stm-field) no-repeat; background-size: 100% 100
   color: #fff;
   border: 0;
   border-radius: 9px;
-  padding:0.45rem 1.4rem;
+  padding:0.3rem 0.6rem;
   font: inherit;
   font-size: .92rem;
   font-weight: 700;
@@ -267,6 +269,7 @@ body { background: #2b3990 var(--stm-field) no-repeat; background-size: 100% 100
   background: #384BCA!important;
   color: #ffffff;
   padding: 1.5rem;
+  border: 0;
 }
 // .mexa-kpi.oee .mexa-kpi-icon,
 // .mexa-kpi.avail .mexa-kpi-icon,
@@ -278,22 +281,26 @@ body { background: #2b3990 var(--stm-field) no-repeat; background-size: 100% 100
 /* Tile colours are the darkest shade of each hue that keeps white text at
    4.5:1 (WCAG AA) — the brighter #0CAD5D / #0EA5E9 / #8B5CF6 read at 2.8–4.2:1. */
 .mexa-kpi.avail{
-  background: #e56a5a!important;
+  background: #c33b31!important;
   color: #ffffff;
   padding: 1.5rem;
+  border: 0;
 }
 .mexa-kpi.perf{
-  background: #e1a93d!important;
+  background: #8a5a08!important;
   color: #ffffff;
   padding: 1.5rem;
+  border: 0;
 }
 .mexa-kpi.qual{
-  background: #26A0FC!important;
+  background: #086caf!important;
   color: #ffffff;
   padding: 1.5rem;
+  border: 0;
 }
 .rep-kpis .mexa-kpi.repcard {
   color: #fff;
+  border: 0;
   &:nth-child(1) { background: #1e3a8a !important; }
   &:nth-child(2) { background: #0B7CAF !important; }
   &:nth-child(3) { background: #9162AE !important; }
@@ -412,7 +419,7 @@ button.mexa-kpi[aria-pressed="true"] {
 /* For a figure where up is the bad direction (energy used): the colour
    follows the meaning, the arrow follows the number. */
 .mexa-delta-good { color: var(--mexa-good); }
-.mexa-delta-bad  { color: var(--mexa-bad); }
+.mexa-delta-bad  { color: var(--mexa-bad-ink); }
 
 /* A tile's value that is itself the alarm (the machine most overloaded). */
 .mexa-kpi-alert { color: #c32b3f; }
@@ -635,7 +642,10 @@ button.mexa-kpi[aria-pressed="true"] {
 }
 .mexa-rank li:last-child { border-bottom: 0; }
 .mexa-rank-n { color: var(--mexa-ink-3); font-size: .8rem; margin-right: .35rem; }
-.mexa-rank-name { font-size: .9rem; color: var(--mexa-ink); font-weight: 600; min-width: 0; }
+.mexa-rank-name { font-size: .9rem; color: var(--mexa-ink); font-weight: 600; min-width: 0; 
+    display: flex;
+    gap: 5px;
+    align-items: center;}
 .mexa-rank-sub { 
   display: flex; font-size: .78rem; color: var(--mexa-ink-3); font-weight: 400; gap:5px; 
   align-items: center; 
@@ -756,6 +766,13 @@ a.mexa-pill { text-decoration: none; }
     border-bottom: 1px solid #ccc;
 }
 .mexa-oeecard-name { font-size: .98rem; font-weight: 700; color: #000; }
+
+.dark{
+  .mexa-oeecard-head {
+    background: #172d4e;
+}
+.mexa-oeecard-name { color: #fff; }
+}
 .mexa-oeecard-grade {
   display: inline-flex; align-items: center; gap: .35rem;
   font-size: .72rem; font-weight: 600; color: var(--mexa-ink-3);
@@ -804,8 +821,9 @@ a.mexa-pill { text-decoration: none; }
    colours the KPI row and the trend use for them. */
 .mexa-oeecard.mexa-oeecard-tint {
   background: #fff;
-  border: 1px solid color-mix(in srgb, var(--band) 60%, transparent);
+  border: 5px solid color-mix(in srgb, var(--band) 60%, transparent);
   gap: .6rem;
+  box-shadow: var(--mexa-card-shadow);
 }
 .mexa-oeecard-status {
   display: inline-flex; align-items: center; gap: .3rem;
@@ -1090,13 +1108,14 @@ a.mexa-pill { text-decoration: none; }
 
 
 .mexa-kpi {
-    border: 0;
+    // border: 0;
     border-radius: 16px;
     padding: 0.5rem .5rem;
     box-shadow: var(--mexa-card-shadow) 0 10px 28px rgba(18, 14, 64, .18), 0 1px 3px rgba(18, 14, 64, .08);
     min-width: 0;
     color: #202652;
     background: #fff;
+    border:2px solid #979797;
 }
 
 .mexa-kpi-icon{
@@ -1138,38 +1157,56 @@ a.mexa-pill { text-decoration: none; }
 // }
 
 .mexa-kpi.green{
-  background:#009688!important;
+  background:#2B3991!important;
   color: #fff;
+  
 }
 .mexa-kpi.yellow{
-  background:#b47405!important;
+  background:#2B3991!important;
   color: #fff;
 }
 
 .mexa-kpi.navy{
-  background: #4b62ff!important;
+  background: #883D66!important;
   color: #fff;
 }
 .mexa-kpi.sky{
-  background:#0EA5E9!important;
+  background:#883D66!important;
   color: #fff;
 }
 .mexa-kpi.purple{
-  background:#9365B0!important;
+  background:#A53E53!important;
   color: #fff;
 }
 .mexa-kpi.blue{
-  background :#857cff !important;
+  background :#A53E53 !important;
   color: #fff;
 }
 .mexa-kpi.red{
-  background: #d74e44!important;
+  background: #A53E53!important;
   color: #fff;
 }
 .mexa-kpi.grey{
-  background:#ad4972 !important;
+  background:#A53E53 !important;
   color: #fff;
 }
+
+
+.mexa-kpi.kpi1{
+  background:#2B3991!important;
+  color: #fff;  
+}
+.mexa-kpi.kpi2{
+  background:#883D66!important;
+  color: #fff;  
+}
+.mexa-kpi.kpi3{
+  background:#A53E53!important;
+  color: #fff;  
+}
+
+
+
 .dark{
 
 .mexa-kpi.green{
@@ -1303,7 +1340,7 @@ a.mexa-pill { text-decoration: none; }
    card; the ring tracks stayed light grey. */
 .dark .apexcharts-datalabels-group .apexcharts-datalabel-label,
 .dark .apexcharts-datalabels-group .apexcharts-datalabel-value { fill: var(--mexa-ink) !important; }
-.dark .apexcharts-radialbar-track .apexcharts-radialbar-area { stroke: #262a3a !important; }
+.dark .apexcharts-radialbar-track .apexcharts-radialbar-area { stroke: #323174 !important; }
 .circ{
   width: 10px;
   height: 10px;
@@ -1350,3 +1387,13 @@ a.mexa-pill { text-decoration: none; }
     gap: 20px;
     margin-top: 20px;
 }
+/* UI audit: bright status fills keep their hue, with readable text. */
+app-dashboard {
+  button[class*="bg-[#F5A623]"], .blink.yellow { color: #422006; }
+  button[class*="bg-[#F5A623]"]:hover { background-color: #92400e; color: #fff; }
+}
+.mexa-attention-n.red { background-color: #b42318; }
+.dark app-alarm-dashboard p.text-slate-500 { color: #cbd5e1; }
+.dark app-charts .text-green-600 { color: #86efac; }
+.dark app-charts .text-red-500 { color: #fca5a5; }
+.dark app-quality .text-red-500 { color: #fecaca; }

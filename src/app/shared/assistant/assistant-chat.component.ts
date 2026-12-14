@@ -9,6 +9,7 @@ import { AssistantContext, AssistantMessage, AssistantService, AssistantSource, 
 import { AuthService } from '../../core/services/auth.service';
 import { environment } from '../../../environments/environment';
 import { downloadError, saveOrMessage } from '../report-file';
+import { AssistantChartComponent } from './assistant-chart.component';
 import { dayText } from '../report-value';
 
 /** Downloads the assistant may start: the report files, nothing else. */
@@ -33,7 +34,7 @@ export function toBlocks(text: string): AssistantBlock[] {
 
 /** An icon for a suggested question, from what it is about. */
 const ICONS: [RegExp, string][] = [
-  [/running|right now/i, 'sensors'], [/oee/i, 'speed'], [/alarm/i, 'notifications_active'],
+  [/chart|graph|trend/i, 'insights'], [/running|right now/i, 'sensors'], [/oee/i, 'speed'], [/alarm/i, 'notifications_active'],
   [/maintenance|ticket/i, 'handyman'], [/downtime/i, 'timer_off'], [/program/i, 'swap_horiz'], [/energy/i, 'bolt'],
   [/how do i|where/i, 'help_outline'], [/production|shift/i, 'precision_manufacturing'], [/company/i, 'apartment']
 ];
@@ -57,7 +58,7 @@ export function timeGreeting(at: Date = new Date()): string {
 @Component({
   selector: 'app-assistant-chat',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, AssistantChartComponent],
   templateUrl: './assistant-chat.component.html',
   styleUrl: './assistant-chat.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

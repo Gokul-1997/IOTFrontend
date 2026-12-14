@@ -209,3 +209,47 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--primary); }
 :root .mexa-oeecard-foot { background: var(--card-2) !important; color: var(--ink-2) !important; border-top: 1px solid var(--rule); padding: .6rem 1rem; }
 :root .mexa-oeecard-foot > div, :root .mexa-oeecard-foot > div > div { flex-direction: row !important; justify-content: space-between; width: 100%; align-items: center; gap: .5rem; font-size: .7rem; }
 @media (max-width: 700px) { :root .workspace-filterbar { width: 100%; }.workspace-filterbar .mexa-filter-set { flex: 1 1 auto; }:root .mexa-select { width: 100%; }:root .workspace-filterbar .mexa-date { min-width: 0; width: 8.5rem; flex: 1; } }
+
+/* ── Shift Timeline in the workspace system ────────────────────────────────
+   The component keeps its own lanes (alarms, reasons, jobs, shifts); the
+   panel, bar, break and tooltip take the product surfaces here, one class
+   stronger than the component's encapsulated rules. */
+app-shift-timeline { display: block; min-width: 0; }
+app-shift-timeline .tl-panel { background: var(--sf-surface, #fff); border: 1px solid var(--sf-border, #dde3dc); border-radius: 11px; padding: 22px; color: var(--sf-ink, #182622); }
+app-shift-timeline .tl-panel h3 { font-size: 16px; font-weight: 500; letter-spacing: -.35px; margin-bottom: 12px; color: var(--sf-ink, #182622); }
+app-shift-timeline .tl-panel .tl-bar { height: 28px; border-radius: 5px; background: var(--sf-canvas, #f4f5f2); }
+app-shift-timeline .tl-panel .tl-break { background: #ffffff55; border: 1px dashed #53685c; }
+app-shift-timeline .tl-panel .tl-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; padding-top: 16px; }
+app-shift-timeline .tl-panel .tl-footer > div { font-size: 10px; justify-content: flex-start; color: var(--sf-muted, #66746c); }
+app-shift-timeline .tl-panel .tl-footer > p { color: var(--sf-muted, #66746c); font-size: 9px; text-align: left; }
+app-shift-timeline .tl-panel .tl-tip { background: var(--sf-surface, #fff); color: var(--sf-ink, #182622); border-color: var(--sf-border, #dde3dc); }
+app-shift-timeline .tl-panel .tl-tip::after { border-top-color: var(--sf-surface, #fff); }
+app-shift-timeline .tl-panel .tl-tip.is-below::after { border-top-color: transparent; border-bottom-color: var(--sf-surface, #fff); }
+
+/* ── Pages merged from the Gokul branch (Dec 2026) ─────────────────────────
+   My Profile, Settings, the multi-select, the ticket dialog and Machine Health
+   came with their own navy and violet colours; here they take the product's
+   forest tokens instead, in both themes. Doubled :root outranks their
+   .dark / [data-theme] scopes. */
+:root:root app-profile {
+  --pf-line: var(--rule); --pf-tile: var(--accent-soft); --pf-tile-ink: var(--accent-strong);
+  --pf-chip: var(--accent-soft); --pf-chip-ink: var(--accent-strong);
+  --pf-quiet: var(--card-2); --pf-quiet-ink: var(--ink-2); --pf-skel: var(--card-2);
+  --pf-good: var(--st-run-ink); --pf-caps: var(--st-idle-ink);
+}
+:root:root app-profile :is(.pf-avatar, .pf-picture-frame) { background: var(--brand); color: var(--brand-3); }
+:root:root app-profile .pf-pick:focus-within,
+:root:root app-profile .pf-eye:focus-visible { outline-color: var(--focus); }
+:root:root app-settings {
+  --set-line: var(--rule); --set-tile: var(--accent-soft); --set-tile-ink: var(--accent-strong);
+  --set-chip: var(--card-2); --set-chip-ink: var(--ink-2); --set-hover: var(--card-2);
+  --set-good: var(--st-run-ink); --set-focus: var(--focus);
+}
+:root:root .ms-trigger.is-open { border-color: var(--focus); }
+:root:root .ms-chip { background: var(--accent-soft); color: var(--accent-strong); }
+:root:root app-maintenance-dashboard :is(.bar-cht, .mt-facts-inner) { background-color: var(--card-2) !important; }
+:root:root app-maintenance-dashboard .mt-facts-inner dt { color: var(--ink-3) !important; }
+/* Settings' closing note was white on Gokul's dark field; on the limestone canvas it vanished */
+:root:root app-settings .set-foot { background: var(--card-2); border-color: var(--rule); color: var(--ink-2); }
+:root:root app-settings .set-foot a { color: var(--link); }
+:root:root app-settings .set-foot a:focus-visible { outline-color: var(--focus); }

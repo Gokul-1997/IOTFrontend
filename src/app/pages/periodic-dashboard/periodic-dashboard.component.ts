@@ -1,6 +1,7 @@
 import { Component, OnInit, OnDestroy, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { NgApexchartsModule } from 'ng-apexcharts';
 import { Subject, Subscription, takeUntil, catchError, of, Subject as RxSubject, debounceTime, distinctUntilChanged } from 'rxjs';
@@ -13,9 +14,14 @@ import { FilterPanelDirective } from '../../shared/filter-panel.directive';
 import { AutoApplyDirective } from '../../shared/auto-apply.directive';
 import { updatedLabel } from '../../shared/updated-label';
 import { MexaPagerComponent } from '../../shared/mexa-pager/mexa-pager';
-import { DashPart, DashTab, DashViewHooks, DashViews, revealWhenShown, viewInUrl, TileDrill } from '../../shared/dash-view/dash-view';
+import { DashPart, DashTab, DashViewHooks, DashViews, viewInUrl, TileDrill } from '../../shared/dash-view/dash-view';
 import { DashViewTabsComponent } from '../../shared/dash-view/dash-view-tabs.component';
 import { ConfirmService } from '../../shared/confirm/confirm.service';
+import { SearchSelectDirective } from '../../shared/search-select.directive';
+import { MEXA_TABLE } from '../../shared/table/mexa-table';
+import { TableState, codes } from '../../shared/table/table-state';
+import { MultiOption, MultiSelectComponent } from '../../shared/multi-select/multi-select.component';
+import { PreventiveDashboardComponent } from '../preventive-dashboard/preventive-dashboard.component';
 
 /** Charts | Maintenance Details (upcoming, by type, the tickets and the plan), under the tiles both share. */
 const TABS: DashTab[] = [
@@ -38,25 +44,36 @@ const TABS: DashTab[] = [
 @Component({
   selector: 'app-periodic-dashboard',
   standalone: true,
-  imports: [DashViewTabsComponent, MexaPagerComponent, AutoApplyDirective, FilterPanelDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent],
+  imports: [DashViewTabsComponent, MexaPagerComponent, AutoApplyDirective, FilterPanelDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent, SearchSelectDirective, MultiSelectComponent, PreventiveDashboardComponent, ...MEXA_TABLE],
   templateUrl: './periodic-dashboard.component.html'
 })
 export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHooks {
   /** "Are you sure?" in the app's own dialog, not the browser's confirm() box. */
   private readonly confirm = inject(ConfirmService);
+  private readonly auth = inject(AuthService);
+  private readonly route = inject(ActivatedRoute);
+  readonly canViewSchedule = this.auth.hasAction('analytics-periodic', 'view');
+  private readonly tabs: DashTab[] = [
+    ...(this.canViewSchedule ? TABS : []),
+    ...(this.auth.hasAction('analytics-preventive', 'view')
+      ? [{ key: 'breakdown', label: 'Breakdown', icon: 'build', parts: [] }]
+      : [])
+  ];
 
 
   /* ── Charts | Maintenance Details ──
      Each part of the page is asked for only while it is on screen and out
      of date (shared/dash-view). */
-  private url = viewInUrl(TABS);
-  readonly views = new DashViews(this, TABS, this.url.initial);
+  private url = viewInUrl(this.tabs);
+  readonly views = new DashViews(this, this.tabs, this.url.initial);
 
   /** Chart options keep the same reference until apply() bumps this. */
   private charts = new ChartMemo();
 
   /* ── filters ── */
   machines: any[] = [];
+  /** The machines as the Create Ticket dialog's many-machines field offers them. */
+  machineOptions: MultiOption[] = [];
   selectedMachine: number | null = null;
   search = '';
   statusFilter = '';
@@ -85,10 +102,51 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
 
   /* ── the plan ── */
   schedules: any[] = [];
-  showPlan = false;
-  /** The machine the plan's schedules were asked for; null until the plan is opened. */
+
+  /* The tables' headers (shared/table, 29 Oct 2026). The tickets are paged by
+     the API, which sorts and filters them; the rest are all here. */
+  readonly upcomingTable = new TableState<any>([
+    { key: 'machine_serial_no', filter: 'list' }, { key: 'title' }, { key: 'due_date', type: 'date' },
+    { key: 'assigned_to_name', value: u => u.assigned_to_name || 'Unassigned', filter: 'list' },
+    { key: 'status', value: u => (u.is_overdue ? 'Overdue' : 'Scheduled'), filter: 'list' }
+  ]);
+  readonly frequencyTable = new TableState<any>([
+    { key: 'frequency', value: f => this.frequencyLabel(f.frequency) },
+    { key: 'open', type: 'number' }, { key: 'completed', type: 'number' }, { key: 'overdue', type: 'number' },
+    { key: 'next_due_at', type: 'date' }
+  ]);
+  readonly ticketTable = new TableState<any>([
+    { key: 'ticket' },
+    { key: 'assignee', filter: 'list', options: () => [{ value: '__blank__', label: 'Unassigned' },
+      ...[...new Set((this.data?.tickets?.data || []).map((t: any) => t.assigned_to_name).filter(Boolean))]
+        .map(n => ({ value: n as string, label: n as string }))] },
+    { key: 'machine', filter: 'list', options: () => (this.machines || []).map((m: any) => ({ value: m.machine_serial_no, label: m.machine_serial_no })) },
+    { key: 'title' },
+    { key: 'priority', filter: 'list', options: codes(['CRITICAL', 'HIGH', 'MEDIUM', 'LOW']) },
+    { key: 'frequency', filter: 'list', options: () => ['DAILY', 'WEEKLY', 'MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY']
+      .map(f => ({ value: f, label: this.frequencyLabel(f) })) },
+    { key: 'due' },
+    { key: 'status', filter: 'list', options: codes(['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'RESOLVED', 'CLOSED']) },
+    { key: 'completed' }
+  ], { mode: 'server', onChange: () => { this.page = 1; this.load(); } });
+  readonly scheduleTable = new TableState<any>([
+    { key: 'machine_serial_no', filter: 'list' }, { key: 'title' },
+    { key: 'frequency', value: s => this.frequencyLabel(s.frequency), filter: 'list' },
+    { key: 'next_due_at', type: 'date' }, { key: 'grace_days', type: 'number' },
+    { key: 'assigned_to_name', value: s => s.assigned_to_name || 'Unassigned', filter: 'list' },
+    { key: 'active', value: s => (s.is_active ? 'Active' : 'Off'), filter: 'list' }
+  ]);
+  /** The machine the plan's schedules were asked for; null until Maintenance Details is opened. */
   private plansFor: string | null = null;
   private plansSub = Subscription.EMPTY;
+  /* Create Ticket opens its form in the dialog every page uses (30 Nov 2026,
+     the user: "all pages use a modal, but this one shows in the page —
+     why?"). The plan's list stays on Maintenance Details. */
+  scheduleOpen = false;
+  /** Save was pressed: what is missing is said under its field. */
+  scheduleTried = false;
+  /** Why the server refused the last save, in the dialog until the next try. */
+  scheduleError = '';
   savingSchedule = false;
   scheduleForm: any = this.blankSchedule();
 
@@ -106,12 +164,17 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
   constructor(
     private svc: PeriodicDashboardService,
     private toast: ToastService,
-    private cdr: ChangeDetectorRef,
-    private auth: AuthService
+    private cdr: ChangeDetectorRef
   ) {}
 
   /** Export is its own grant — a company can have this page without being able to take data off it. */
   get canExport(): boolean { return this.auth.hasAction('analytics-periodic', 'export'); }
+  get canEditSchedule(): boolean { return this.canViewSchedule && this.auth.hasAction('analytics-periodic', 'edit'); }
+  get canStopSchedule(): boolean { return this.canViewSchedule && this.auth.hasAction('analytics-periodic', 'delete'); }
+  get canRunSchedules(): boolean {
+    return this.canViewSchedule && this.auth.hasAction('analytics-periodic', 'generate') &&
+      (this.auth.isCompanyAdmin() || !this.auth.getUser().plant_id);
+  }
 
   /** Upcoming Maintenance: the design's Today | This Week | This Month. */
   upcomingWindow: 'today' | 'week' | 'month' = 'week';
@@ -127,10 +190,13 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
   }
 
   ngOnInit(): void {
+    const linkedMachine = Number(this.route.snapshot.queryParamMap.get('machine_id'));
+    if (Number.isSafeInteger(linkedMachine) && linkedMachine > 0) this.selectedMachine = linkedMachine;
     this.svc.getMeta()
       .pipe(takeUntil(this.destroy$), catchError(() => of(null)))
       .subscribe(res => {
         this.machines = res?.data?.machines ?? [];
+        this.machineOptions = this.machines.map((m: any) => ({ value: m.id, label: m.machine_serial_no }));
         this.cdr.markForCheck();
       });
 
@@ -155,17 +221,22 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
     this.errorMsg = '';
     this.views.show(tab);
     this.url.write(tab);
+    this.ensureSchedules();
     this.cdr.markForCheck();
   }
 
-  /** The title bar's plan button: the plan is on Maintenance Details, so opening it goes there. */
-  togglePlan(): void {
-    this.showPlan = !this.showPlan;
-    if (this.showPlan) {
-      this.setView('details');
-      this.ensureSchedules();
-      revealWhenShown('pePlan', 'pePlanTitle');
-    }
+  /** Create Ticket — the title bar's button, or the "no plan yet" note's: a new schedule, in the dialog. */
+  openSchedule(): void {
+    if (!this.canEditSchedule) return;
+    this.scheduleForm = this.blankSchedule();
+    this.scheduleTried = false;
+    this.scheduleError = '';
+    this.scheduleOpen = true;
+    this.cdr.markForCheck();
+  }
+
+  closeSchedule(): void {
+    this.scheduleOpen = false;
     this.cdr.markForCheck();
   }
 
@@ -221,20 +292,20 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
     const machine = JSON.stringify([this.selectedMachine]);
     return {
       kpis: machine, charts: machine,
-      table: JSON.stringify([this.selectedMachine, this.search, this.statusFilter, this.dueFilter, this.page, this.limit])
+      table: JSON.stringify([this.selectedMachine, this.search, this.statusFilter, this.dueFilter, this.ticketTable.params(), this.page, this.limit])
     };
   }
 
   fetchParts(parts: DashPart[]) {
     const table = parts.includes('table')
-      ? { search: this.search, status: this.statusFilter, due: this.dueFilter, page: this.page, limit: this.limit } : {};
+      ? { search: this.search, status: this.statusFilter, due: this.dueFilter, page: this.page, limit: this.limit, table: this.ticketTable.params() } : {};
     return this.svc.getPeriodic({ machine_id: this.selectedMachine, ...table, part: parts.join(',') })
       .pipe(takeUntil(this.destroy$));
   }
 
   applyParts(parts: DashPart[], res: any, err?: any): boolean {
     if (!res || res.status !== 'success' || !res.data) {
-      this.errorMsg = err?.error?.message || (err ? 'Unable to load periodic maintenance data.' : 'No periodic maintenance data available.');
+      this.errorMsg = err?.error?.message || (err ? 'Unable to load schedule data.' : 'No schedule data available.');
       this.cdr.markForCheck();
       return false;
     }
@@ -296,13 +367,13 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
   /* ── the plan ── */
 
   /**
-   * The plan's schedules, asked for only while the plan is open and only
-   * when the machine has changed since — never on landing, and never by
-   * paging the tickets.
+   * The plan's schedules, asked for only while Maintenance Details is on
+   * show and only when the machine has changed since — never on landing on
+   * Charts, and never by paging the tickets.
    */
   private ensureSchedules(): void {
     const key = JSON.stringify([this.selectedMachine]);
-    if (!this.showPlan || this.plansFor === key) return;
+    if (this.views.tab !== 'details' || this.plansFor === key) return;
     this.plansFor = key;
     this.plansSub.unsubscribe();
     this.plansSub = this.svc.getSchedules(this.selectedMachine)
@@ -313,7 +384,7 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
       });
   }
 
-  /** A schedule was saved, stopped or generated from: the plan loads again when it is (or next is) open. */
+  /** A schedule was saved, stopped or generated from: the plan loads again when it is (or next is) on show. */
   private reloadSchedules(): void {
     this.plansFor = null;
     this.ensureSchedules();
@@ -321,56 +392,87 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
 
   blankSchedule() {
     return {
-      id: null, machine_id: null, title: '', description: '',
+      // a new schedule: one or more machines (one schedule each); an edit stays on its machine
+      id: null, machine_id: null, machine_ids: [] as number[], title: '', description: '',
       frequency: 'MONTHLY', next_due_at: this.todayStr(),
       grace_days: 0, assigned_user_id: null, is_active: true
     };
   }
 
   editSchedule(s: any): void {
+    if (!this.canEditSchedule) return;
     this.scheduleForm = {
       ...s,
       next_due_at: s.next_due_at ? String(s.next_due_at).slice(0, 10) : this.todayStr()
     };
-    this.showPlan = true;
-    this.ensureSchedules();
+    this.scheduleTried = false;
+    this.scheduleError = '';
+    this.scheduleOpen = true;
     this.cdr.markForCheck();
   }
 
-  saveSchedule(): void {
+  /** What the dialog still needs, said under each field once Save was pressed (the server's own rules). */
+  get scheduleMissing(): { machine: boolean; title: boolean; due: boolean; grace: boolean } {
     const f = this.scheduleForm;
-    if (!f.machine_id)      { this.toast.error('Choose a machine'); return; }
-    if (!f.title?.trim())   { this.toast.error('A task name is required'); return; }
-    if (!f.next_due_at)     { this.toast.error('Set the first due date'); return; }
+    const grace = f.grace_days;
+    const graceSet = grace !== null && grace !== undefined && grace !== '';
+    return {
+      machine: this.scheduleTried && (f.id ? !f.machine_id : !f.machine_ids?.length),
+      title:   this.scheduleTried && !String(f.title ?? '').trim(),
+      due:     this.scheduleTried && !f.next_due_at,
+      grace:   this.scheduleTried && graceSet && !(Number.isInteger(Number(grace)) && Number(grace) >= 0 && Number(grace) <= 365)
+    };
+  }
 
+  saveSchedule(): void {
+    if (!this.canEditSchedule || this.savingSchedule) return;
+    this.scheduleTried = true;
+    this.scheduleError = '';
+    const missing = this.scheduleMissing;
+    if (missing.machine || missing.title || missing.due || missing.grace) {
+      this.cdr.markForCheck();
+      return;
+    }
+
+    const f = this.scheduleForm;
     this.savingSchedule = true;
     this.cdr.markForCheck();
 
-    this.svc.saveSchedule({ ...f, grace_days: Number(f.grace_days) || 0 })
+    const { machine_ids, ...fields } = f;
+    const body = f.id ? fields : { ...fields, machine_id: undefined, machine_ids };
+    this.svc.saveSchedule({ ...body, title: String(f.title).trim(), grace_days: Number(f.grace_days) || 0 })
       .pipe(takeUntil(this.destroy$))
       .subscribe({
-        next: () => {
+        next: res => {
           this.savingSchedule = false;
+          this.scheduleOpen = false;
           this.scheduleForm = this.blankSchedule();
-          this.toast.success('Schedule saved');
-          this.reloadSchedules();
-          this.reloadAll();
+          // each schedule's next ticket is raised as it is saved
+          const raised = Number(res?.data?.raised) || 0;
+          const count = Number(res?.data?.count) || 1;
+          const saved = count === 1 ? 'Schedule saved' : `${count} schedules saved`;
+          this.toast.success(raised ? `${saved} · ${raised} ticket${raised === 1 ? '' : 's'} raised` : saved);
+          // what it made is on Maintenance Details — Upcoming, the tickets and the plan — so that is where it goes
+          this.plansFor = null;
+          this.views.stale();
+          if (this.views.tab === 'details') this.load(); else this.setView('details');
         },
         error: err => {
           this.savingSchedule = false;
+          this.scheduleError = err?.error?.message || 'Could not save the schedule. Try again.';
           this.cdr.markForCheck();
-          this.toast.error(err?.error?.message || 'Could not save the schedule');
         }
       });
   }
 
   async deleteSchedule(s: any): Promise<void> {
+    if (!this.canStopSchedule) return;
     const yes = await this.confirm.ask({
       title: `Stop scheduling "${s.title}"?`,
-      message: 'No new tickets are raised for it. Tickets it already raised are kept.',
+      message: 'No new tickets are raised for it. Its next ticket goes if nobody has started it; the others are kept.',
       confirmText: 'Stop scheduling'
     });
-    if (!yes) return;
+    if (!yes || !this.canStopSchedule) return;
     this.svc.deleteSchedule(s.id)
       .pipe(takeUntil(this.destroy$))
       .subscribe({
@@ -380,6 +482,7 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
   }
 
   runEngine(): void {
+    if (!this.canRunSchedules || this.running) return;
     this.running = true;
     this.cdr.markForCheck();
     this.svc.runEngine()
@@ -401,12 +504,13 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
 
   /* ── export ── */
 
-  export(format: 'xlsx' | 'csv'): void {
+  export(format: 'xlsx' | 'csv' | 'pdf'): void {
     this.exporting = format;
     this.cdr.markForCheck();
 
     this.svc.exportAs(format, {
-      machine_id: this.selectedMachine, search: this.search, status: this.statusFilter, due: this.dueFilter
+      machine_id: this.selectedMachine, search: this.search, status: this.statusFilter, due: this.dueFilter,
+      table: this.ticketTable.params()
     })
       .pipe(takeUntil(this.destroy$))
       .subscribe({
@@ -415,7 +519,7 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url;
-          a.download = `periodic_maintenance_${this.todayStr()}.${format}`;
+          a.download = `schedule_${this.todayStr()}.${format}`;
           a.click();
           // revoke on the next tick, not immediately — Safari has not
           // started reading the blob when click() returns
@@ -478,11 +582,11 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
     return this.charts.memo('workloadDonut', () => {
     const total = this.workloadSeries.reduce((a, b) => a + b, 0);
     return {
-      chart: { type: 'donut', height: 250, fontFamily: 'inherit' },
+      chart: { type: 'donut', height: 180, fontFamily: 'inherit' },
       labels: (this.data?.technician_workload || []).map((w: any) => w.technician),
       colors: this.palette,
       plotOptions: {
-        pie: { donut: { size: '64%', labels: {
+        pie: { donut: { size: '60%', labels: {
           show: true,
           total: { show: true, label: 'Total', fontSize: '.8rem', formatter: () => String(total) }
         } } }

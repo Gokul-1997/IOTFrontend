@@ -101,6 +101,21 @@
   --chart-amber: var(--st-idle);
   --chart-red: var(--st-alarm);
 
+  /* the table tokens (styles/system.scss) came from the Gokul branch in navy */
+  --tbl-accent: var(--accent-strong);
+  --tbl-head-bg: var(--thead);
+  --tbl-head-ink: var(--ink-2);
+  --tbl-head-rule: var(--rule);
+  --tbl-col-rule: var(--rule);
+  --tbl-row: var(--card);
+  --tbl-row-alt: var(--row-alt);
+  --tbl-row-hover: var(--card-2);
+  --tbl-row-selected: var(--accent-soft);
+  --tbl-rule: var(--rule);
+  --tbl-bad: var(--st-alarm-ink);
+  --tbl-warn: var(--st-idle-ink);
+  --tbl-good: var(--st-run-ink);
+
   --mat-sys-primary: var(--primary);
   --mat-sys-on-primary: var(--card);
   --mat-sys-primary-container: var(--accent-soft);

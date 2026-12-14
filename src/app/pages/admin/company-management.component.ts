@@ -8,6 +8,8 @@ import { ToastService } from '../../core/services/toast.service';
 import { AuthService } from '../../core/services/auth.service';
 import { AdminTabsComponent } from './admin-tabs.component';
 import { ConfirmService } from '../../shared/confirm/confirm.service';
+import { MEXA_TABLE } from '../../shared/table/mexa-table';
+import { TableState } from '../../shared/table/table-state';
 import { environment } from '../../../environments/environment';
 
 /** Timezones for a company's day: a short list first, then every one the browser knows. */
@@ -21,7 +23,7 @@ type AiFigure = 'person_daily' | 'company_daily' | 'monthly_usd';
 @Component({
   selector: 'app-company-management',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, AdminTabsComponent],
+  imports: [CommonModule, FormsModule, RouterModule, AdminTabsComponent, ...MEXA_TABLE],
   templateUrl: './company-management.component.html',
 })
 export class CompanyManagementComponent implements OnInit {
@@ -42,6 +44,20 @@ export class CompanyManagementComponent implements OnInit {
   get inactiveCompanyCount(): number { return this.companies.filter(c => !c.is_active).length; }
   get unassignedCompanyCount(): number { return this.companies.filter(c => !c.plan_id).length; }
   get hasCompanyFilters(): boolean { return !!this.searchTerm.trim() || this.statusFilter !== 'all' || this.planFilter !== 'all'; }
+
+  /* The tables' headers (shared/table, 29 Oct 2026): sort any column, filter the plan, the status. */
+  readonly companyTable = new TableState<any>([
+    { key: 'company_name' },
+    { key: 'plan_name', filter: 'list' },
+    { key: 'status', value: c => (c.is_active ? 'Active' : 'Inactive'), filter: 'list' }
+  ]);
+  readonly plantTable = new TableState<any>([
+    { key: 'plant_code' }, { key: 'plant_name' }, { key: 'location' },
+    { key: 'status', value: p => (p.is_active ? 'Active' : 'Inactive'), filter: 'list' }
+  ]);
+  readonly historyTable = new TableState<any>([
+    { key: 'changed_at', type: 'date' }, { key: 'plan_name', filter: 'list' }, { key: 'by', value: h => h.changed_by_name ?? h.changed_by }
+  ]);
 
   get filteredCompanies(): any[] {
     const query = this.searchTerm.trim().toLocaleLowerCase();
@@ -148,6 +164,7 @@ export class CompanyManagementComponent implements OnInit {
   // ── Page Access Modal ──
   showAccessModal = false;
   accessCompany: any = null;
+  accessSearch = '';
   allPermissions: any[] = [];       // all permissions grouped by module
   companyPermIds: Set<number> = new Set();  // selected permission IDs
   accessLoading = false;
@@ -293,8 +310,14 @@ export class CompanyManagementComponent implements OnInit {
       : this.companyService.createCompany(this.form);
 
     obs.subscribe({
-      next: () => {
-        this.toast.success(this.isEditing ? 'Company updated' : 'Company created with admin user');
+      next: (res: any) => {
+        /* Report mail delivery so an administrator can help if SMTP fails. */
+        if (this.isEditing) this.toast.success('Company updated');
+        else if (res?.welcome_email === 'failed') {
+          this.toast.error('Company created, but the password setup email was not sent. Check the mail service, then ask the admin to request a new link using Forgot password.');
+        } else if (res?.welcome_email === 'unknown') {
+          this.toast.error('Company created, but the password setup email is slow to send. If it does not arrive, the admin can request a new link using Forgot password.');
+        } else this.toast.success('Company created. A password setup link has been emailed to the admin.');
         this.closeModal();
         this.loadCompanies();
       },
@@ -413,6 +436,7 @@ export class CompanyManagementComponent implements OnInit {
   // ── Page Access Modal (Super User assigns page+action per company) ──
   openAccessModal(company: any) {
     this.accessCompany = company;
+    this.accessSearch = '';
     this.showAccessModal = true;
     this.loadAccess();
   }
@@ -485,12 +509,23 @@ export class CompanyManagementComponent implements OnInit {
   }
 
   // Permission helpers for access modal
+  get visibleAccessModules(): any[] {
+    const words = this.accessSearch.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return this.allPermissions;
+    return this.allPermissions.filter(module => {
+      const search = [module.label, module.group, module.module,
+        ...module.permissions.map((permission: any) => permission.actionLabel || permission.action)]
+        .join(' ').toLowerCase();
+      return words.every(word => search.includes(word));
+    });
+  }
+
   getAccessGroups(): string[] {
-    return [...new Set(this.allPermissions.map((m: any) => m.group))] as string[];
+    return [...new Set(this.visibleAccessModules.map(m => m.group))];
   }
 
   getModulesByGroup(group: string): any[] {
-    return this.allPermissions.filter((m: any) => m.group === group);
+    return this.visibleAccessModules.filter(m => m.group === group);
   }
 
   isPermSelected(permId: number): boolean {
@@ -638,15 +673,18 @@ export class CompanyManagementComponent implements OnInit {
     const yes = await this.confirm.ask({
       title: `Permanently delete "${company.company_name}"?`,
       message: 'This cannot be undone. It deletes:',
-      items: ['All users in this company', 'All roles and permissions', 'All machines, shifts and operators', 'All of its data'],
+      items: ['All users in this company', 'All roles and permissions', 'All machines, shifts and operators',
+              'All of its data: production, energy, alarms, maintenance, programs and machine photos'],
       confirmText: 'Delete permanently',
       icon: 'delete_forever'
     });
     if (!yes) return;
     this.loading = true;
     this.cdr.detectChanges();
+    /* A refusal says why (a licence, an S&T account, another company's
+       records pointing at it) and nothing has been deleted. */
     this.companyService.permanentDeleteCompany(company.id).subscribe({
-      next: () => { this.toast.success('Company permanently deleted'); this.loadCompanies(); },
+      next: () => { this.toast.success(`${company.company_name} permanently deleted`); this.loadCompanies(); },
       error: (err: any) => { this.toast.error(err.error?.message || 'Failed to delete company'); this.loading = false; this.cdr.detectChanges(); }
     });
   }

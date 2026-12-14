@@ -5,9 +5,9 @@ const machineName = 'HMC-7-F / Precision Manufacturing Cell 004 — Main Product
 const operatorName = 'Ramakrishnan Subramanian — Senior Production Operator';
 const partName = 'Precision turbine housing / Finish machining — Revision C';
 const componentId = 'COMPONENT-2026-PRECISION-TURBINE-HOUSING-000487';
+const localOrigin = () => localFixtureOrigin();
 
 async function openMachine(page: Page, dark = false) {
-  const localOrigin = localFixtureOrigin();
   await seedAuth(page, { roles: ['COMPANY_ADMIN'], plant_id: null });
   await page.addInitScript(theme => localStorage.setItem('theme', theme), dark ? 'dark' : 'light');
   // Every API, WebSocket and external asset is isolated from production.
@@ -17,7 +17,7 @@ async function openMachine(page: Page, dark = false) {
     if (url.pathname.startsWith('/api/')) {
       return route.fulfill({ json: { status: 'success', data: [], unread: 0 } });
     }
-    return url.origin === localOrigin ? route.continue() : route.abort();
+    return url.origin === localOrigin() ? route.continue() : route.abort();
   });
 
   await page.route('**/api/dashboard/live/25', route => route.fulfill({ json: {

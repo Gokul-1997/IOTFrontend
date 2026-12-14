@@ -30,8 +30,10 @@ export class ForgotPasswordComponent {
   }
 
   submit(): void {
+    if (this.loading) return;
+    this.form.controls.email.setValue(this.form.controls.email.value?.trim() || '');
     this.form.markAllAsTouched();
-    if (this.form.invalid || this.loading) return;
+    if (this.form.invalid) return;
     this.loading = true;
     this.error = '';
     this.message = '';
@@ -43,7 +45,7 @@ export class ForgotPasswordComponent {
       }))
       .subscribe({
         next: (res: any) => {
-          this.message = res.message || 'Your reset request has been received.';
+          this.message = res.message || 'If the account exists, a reset link has been sent.';
           this.cdr.detectChanges();
         },
         error: err => {

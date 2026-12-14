@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
 import { JobCreateModalComponent } from './job-create-modal.component';
 import { JobListComponent } from './job-list.component';
 import { AuthService } from '../../core/services/auth.service';
@@ -33,7 +34,7 @@ test('job components cannot come from an old machine and the default start uses 
 });
 
 test('history is fetched only when visible and uses bounded server pages; cancel does not reload', () => {
-  TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(),
+  TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
     { provide: AuthService, useValue: {} }] })
     .overrideComponent(JobListComponent, { set: { template: '', imports: [] } });
   const fixture = TestBed.createComponent(JobListComponent); fixture.detectChanges();

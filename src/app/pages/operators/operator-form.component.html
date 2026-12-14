@@ -22,6 +22,33 @@
         <section class="ui-section" aria-labelledby="opSecWho">
           <h3 id="opSecWho" class="ui-section-title">Operator details</h3>
 
+          <!-- the operator's photo: chosen, framed in the circle and made small, uploaded at once, saved on the operator with Save -->
+          <div class="op-photo mt-4">
+            <span class="op-photo-frame" aria-hidden="true">
+              <img *ngIf="photo; else noPhoto" [appStoredImage]="photo" [imageFallback]="noPerson" alt="" />
+              <ng-template #noPhoto><span class="op-photo-initials">{{ initials }}</span></ng-template>
+              <span *ngIf="uploading" class="op-photo-busy"><span class="ui-spinner"></span></span>
+            </span>
+            <div class="op-photo-actions">
+              <span class="ui-label" id="opPhotoLabel">Photo <span class="text-gray-400 font-normal">(optional)</span></span>
+              <div class="flex flex-wrap gap-2">
+                <label class="ui-btn ui-btn-ghost ui-btn-xs op-photo-pick" [class.is-disabled]="uploading || saving">
+                  <input type="file" accept="image/jpeg,image/png,image/webp" (change)="onPhotoSelect($event)"
+                         [disabled]="uploading || saving" aria-labelledby="opPhotoLabel" aria-describedby="opPhotoHint" />
+                  <span class="material-icons" aria-hidden="true">photo_camera</span>
+                  {{ uploading ? 'Uploading…' : photo ? 'Replace photo' : 'Add photo' }}
+                </label>
+                <button *ngIf="photo && !uploading" type="button" class="ui-btn ui-btn-ghost ui-btn-xs" (click)="removePhoto()" [disabled]="saving">
+                  Remove
+                </button>
+              </div>
+              <p id="opPhotoHint" class="ui-hint">
+                {{ photoNote ? 'Ready: ' + photoNote + '. Save to keep it.' : 'JPG, PNG or WebP. You frame it next; it is saved small.' }}
+              </p>
+              <p *ngIf="photoError" class="ui-error" role="alert">{{ photoError }}</p>
+            </div>
+          </div>
+
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
             <div>
               <label class="ui-label" for="opCode">
@@ -52,6 +79,26 @@
             </div>
 
             <div>
+              <label class="ui-label" for="opPhone">Phone number <span class="text-gray-400 font-normal">(optional)</span></label>
+              <input id="opPhone" class="ui-input" type="tel" autocomplete="tel" maxlength="30"
+                     formControlName="phone_number" placeholder="e.g. +91 98765 43210"
+                     [class.is-invalid]="invalid('phone_number')"
+                     [attr.aria-invalid]="invalid('phone_number')"
+                     [attr.aria-describedby]="invalid('phone_number') ? 'opPhoneErr' : null" />
+              <p *ngIf="invalid('phone_number')" id="opPhoneErr" class="ui-error" role="alert">Enter a valid phone number, or leave it blank.</p>
+            </div>
+
+            <div>
+              <label class="ui-label" for="opDob">Date of birth <span class="text-gray-400 font-normal">(optional)</span></label>
+              <input id="opDob" class="ui-input" type="date" autocomplete="bday" [max]="today"
+                     formControlName="date_of_birth"
+                     [class.is-invalid]="invalid('date_of_birth')"
+                     [attr.aria-invalid]="invalid('date_of_birth')"
+                     [attr.aria-describedby]="invalid('date_of_birth') ? 'opDobErr' : null" />
+              <p *ngIf="invalid('date_of_birth')" id="opDobErr" class="ui-error" role="alert">Enter a valid birth date that is not in the future, or leave it blank.</p>
+            </div>
+
+            <div>
               <label class="ui-label" for="opSkill">Skill level</label>
               <input id="opSkill" class="ui-input" formControlName="skill_level"
                      placeholder="e.g. Senior" autocomplete="off" />
@@ -67,7 +114,7 @@
                       [attr.aria-describedby]="invalid('shift_id') ? 'opShiftErr' : null">
                 <option [ngValue]="null">Select a shift</option>
                 <option *ngFor="let s of shifts" [ngValue]="s.id">
-                  {{ s.shift_name }} ({{ s.start_time }} – {{ s.end_time }})
+                  {{ s.shift_name || s.shift_code }} ({{ s.start_time }} – {{ s.end_time }})
                 </option>
               </select>
               <p *ngIf="invalid('shift_id')" id="opShiftErr" class="ui-error" role="alert">
@@ -111,8 +158,11 @@
       <div class="ui-dialog-footer is-split">
         <p class="ui-hint !mt-0"><span class="ui-req" aria-hidden="true">*</span> Required fields</p>
         <div class="flex items-center gap-2">
-          <button type="button" class="ui-btn small ui-btn-ghost" (click)="close.emit()">Cancel</button>
-          <button type="button" class="ui-btn small ui-btn-primary" (click)="submit()" [disabled]="saving">
+          <button type="button" class="ui-btn small ui-btn-ghost" (click)="close.emit()">
+            <span class="ui-tab-icon material-icons" aria-hidden="true">close</span>
+            Cancel</button>
+          <button type="button" class="ui-btn small ui-btn-primary" (click)="submit()" [disabled]="saving || uploading">
+<span class="ui-tab-icon material-icons" aria-hidden="true">add</span>
             <span *ngIf="saving" class="ui-spinner" aria-hidden="true"></span>
             {{ saving ? 'Saving…' : (data ? 'Save changes' : 'Create operator') }}
           </button>

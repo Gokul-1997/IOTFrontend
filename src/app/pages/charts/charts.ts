@@ -10,11 +10,14 @@ import { FilterPanelDirective } from '../../shared/filter-panel.directive';
 import { AutoApplyDirective } from '../../shared/auto-apply.directive';
 import { Subscription } from 'rxjs';
 import { StateComponent } from '../../shared/state/state.component';
+import { SearchSelectDirective } from '../../shared/search-select.directive';
+import { ShiftTimelineComponent } from '../dashboard/live/shift-timeline.component';
 
 @Component({
   selector: 'app-charts',
   standalone: true,
-  imports: [FilterPanelDirective, ReportDateDirective, AutoApplyDirective, CommonModule, FormsModule, NgApexchartsModule, StateComponent],
+  imports: [FilterPanelDirective, ReportDateDirective, AutoApplyDirective, CommonModule, FormsModule, NgApexchartsModule, StateComponent,
+            SearchSelectDirective, ShiftTimelineComponent],
   templateUrl: './charts.html',
   styleUrl: './charts.scss'
 })
@@ -35,9 +38,9 @@ export class Charts implements OnInit, OnDestroy {
 
   /* The filters apply themselves, so a newer choice can come while the last
      one's charts are still loading: those requests are dropped. */
+  private metaSub?: Subscription;
   private hourlySub?: Subscription;
   private partSub?: Subscription;
-  private metaSub?: Subscription;
   private loadRevision = 0;
   private destroyed = false;
 
@@ -49,6 +52,9 @@ export class Charts implements OnInit, OnDestroy {
 
   partDataLoaded   = false;
   hourlyDataLoaded = false;
+
+  /** What the timeline card draws: the filters as last applied (it loads and refreshes itself). */
+  timelineFor: { machine: number | null; date: string; shift: number | null } | null = null;
 
   // ── Per-Part Timing (stacked bar) ─────────────────────────
   partSeries:   any[] = [];
@@ -175,6 +181,7 @@ export class Charts implements OnInit, OnDestroy {
   loadAll() {
     if (this.metaState !== 'ready' || !this.machines.length) return;
     const revision = ++this.loadRevision;
+    this.timelineFor = { machine: this.selectedMachine, date: this.selectedDate, shift: this.selectedShift };
     this.hourlySub?.unsubscribe();
     this.partSub?.unsubscribe();
     this.partDataLoaded = false; this.hourlyDataLoaded = false;
@@ -264,6 +271,7 @@ export class Charts implements OnInit, OnDestroy {
     if (this.selectedShift)   params.shift_id   = this.selectedShift;
 
     this.loadingHourly = true;
+    this.hourlyError = '';
     this.hourlySub = this.service.getChartData(params).subscribe({
       next: res => {
         const rows: any[] = Array.isArray(res?.data?.hourlyCount) ? res.data.hourlyCount : [];

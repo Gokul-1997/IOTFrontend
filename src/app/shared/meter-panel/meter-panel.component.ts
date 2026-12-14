@@ -1,10 +1,11 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, Input, OnChanges, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { NgApexchartsModule } from 'ng-apexcharts';
 import { BehaviorSubject, Subscription, catchError, filter, interval, map, of, startWith, switchMap } from 'rxjs';
 import { MeterService } from './meter.service';
 import { StateComponent } from '../state/state.component';
+import { SearchSelectDirective } from '../search-select.directive';
 
 /*
  * Everything a machine's energy meter reports, at the foot of the Energy
@@ -14,9 +15,9 @@ import { StateComponent } from '../state/state.component';
  *     each phase), current (each phase), power factor and frequency — each
  *     with its unit, coloured against plain guidance (415 V ±10 %, power
  *     factor 0.9, 49.5–50.5 Hz) and with when it was read;
- *   - the meter's own running totals (import / export / total kWh, kVArh,
+ *   - the meter's own running totals (import / export / total Units, kVArh,
  *     kVAh, hours, supply interruptions);
- *   - a trend over 1 hour to 7 days for the quantity chosen, and what the
+ *   - a trend over 1 hour to 5 days for the quantity chosen, and what the
  *     range adds up to — energy used, highs and lows.
  *
  * Values are shown as the meter sends them. When its readings say the
@@ -29,7 +30,7 @@ import { StateComponent } from '../state/state.component';
  * 6 Oct 2026.)
  */
 
-type RangeKey = '1h' | '4h' | '12h' | '24h' | '7d';
+type RangeKey = '1h' | '4h' | '12h' | '24h' | '5d';
 type Metric = 'kw' | 'i' | 'v' | 'pf' | 'kwh';
 type Band = { label: string; badge: string; icon: string } | null;
 
@@ -44,14 +45,25 @@ const RANGES: { key: RangeKey; label: string; long: string }[] = [
   { key: '4h', label: '4 hours', long: 'the last 4 hours' },
   { key: '12h', label: '12 hours', long: 'the last 12 hours' },
   { key: '24h', label: '24 hours', long: 'the last 24 hours' },
-  { key: '7d', label: '7 days', long: 'the last 7 days' }
+  { key: '5d', label: '5 days', long: 'the last 5 days' }
 ];
 const METRICS: { key: Metric; label: string; unit: string }[] = [
   { key: 'kw', label: 'Power', unit: 'kW' },
   { key: 'i', label: 'Current', unit: 'A' },
   { key: 'v', label: 'Voltage', unit: 'V' },
   { key: 'pf', label: 'Power factor', unit: '' },
-  { key: 'kwh', label: 'Energy used', unit: 'kWh' }
+  { key: 'kwh', label: 'Energy used', unit: 'Units' }
+];
+const THD_GROUPS = [
+  { label: 'Voltage · phase to neutral', phases: [
+    { label: 'R–N', key: 'thd_v1n' }, { label: 'Y–N', key: 'thd_v2n' }, { label: 'B–N', key: 'thd_v3n' }
+  ] },
+  { label: 'Voltage · phase to phase', phases: [
+    { label: 'R–Y', key: 'thd_v12' }, { label: 'Y–B', key: 'thd_v23' }, { label: 'B–R', key: 'thd_v31' }
+  ] },
+  { label: 'Current', phases: [
+    { label: 'R', key: 'thd_i1' }, { label: 'Y', key: 'thd_i2' }, { label: 'B', key: 'thd_i3' }
+  ] }
 ];
 
 const nf = [0, 1, 2, 3].map(d => new Intl.NumberFormat('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d }));
@@ -83,7 +95,7 @@ export function imbalancePct(values: (number | null | undefined)[]): number | nu
 
 /** Phase-to-phase voltage against the nominal supply and its tolerance. */
 export function voltageBand(v: number | null | undefined, l: MeterLimits): Band {
-  if (v === null || v === undefined) return null;
+  if (v === null || v === undefined || !Number.isFinite(v)) return null;
   const lo = l.v_ll_nominal * (1 - l.v_tolerance_pct / 100);
   const hi = l.v_ll_nominal * (1 + l.v_tolerance_pct / 100);
   if (v < lo) return { label: 'Low', badge: 'mexa-badge-warn', icon: 'south' };
@@ -93,7 +105,7 @@ export function voltageBand(v: number | null | undefined, l: MeterLimits): Band 
 
 /** Power factor by its size: a meter wired the wrong way round reports it negative. */
 export function pfBand(pf: number | null | undefined, l: MeterLimits): Band {
-  if (pf === null || pf === undefined) return null;
+  if (pf === null || pf === undefined || !Number.isFinite(pf)) return null;
   const a = Math.abs(pf);
   if (a >= l.pf_good) return { label: 'Good', badge: 'mexa-badge-good', icon: 'check_circle' };
   if (a >= l.pf_low) return { label: 'Fair', badge: 'mexa-badge-info', icon: 'info' };
@@ -101,7 +113,7 @@ export function pfBand(pf: number | null | undefined, l: MeterLimits): Band {
 }
 
 export function hzBand(hz: number | null | undefined, l: MeterLimits): Band {
-  if (hz === null || hz === undefined) return null;
+  if (hz === null || hz === undefined || !Number.isFinite(hz)) return null;
   return hz < l.hz_min || hz > l.hz_max
     ? { label: 'Out of range', badge: 'mexa-badge-warn', icon: 'warning_amber' }
     : { label: 'Normal', badge: 'mexa-badge-good', icon: 'check_circle' };
@@ -131,7 +143,7 @@ let uidSeq = 0;
 @Component({
   selector: 'app-meter-panel',
   standalone: true,
-  imports: [CommonModule, FormsModule, NgApexchartsModule, StateComponent],
+  imports: [CommonModule, FormsModule, NgApexchartsModule, StateComponent, SearchSelectDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     :host { display: block; }
@@ -164,6 +176,7 @@ let uidSeq = 0;
     .mp-total dt { margin: 0; font-size: var(--fs-small, .75rem); color: var(--mexa-ink-3); font-weight: 600; }
     .mp-total dd { margin: .1rem 0 0; font-size: 1.05rem; font-weight: 700; color: var(--mexa-ink); font-variant-numeric: tabular-nums; }
     .mp-total dd small { font-size: .75rem; font-weight: 600; color: var(--mexa-ink-2); margin-left: .2rem; }
+    .mp-total dd.mp-total-none { font-size: .82rem; font-weight: 600; color: var(--mexa-ink-3); }
     .mp-section { margin: .25rem 0 .4rem; font-size: var(--fs-label, .8125rem); font-weight: 700; color: var(--mexa-ink-2); }
     .mp-chartbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .25rem; }
     .mp-basis { margin: .5rem 0 0; font-size: var(--fs-small, .75rem); color: var(--mexa-ink-3); }
@@ -178,34 +191,35 @@ let uidSeq = 0;
         <div class="mp-titlewrap">
           <h2 class="mp-title" [id]="ids.title">Energy meter</h2>
           <!-- only machines that have sent meter readings are offered -->
-          <ng-container *ngIf="meters.length > 1; else oneMeter">
+          <ng-container *ngIf="!machineId && meters.length > 1; else oneMeter">
             <label class="sr-only" [for]="ids.machine">Machine</label>
-            <select class="mexa-select mp-select" [id]="ids.machine" [ngModel]="data?.machine?.id" (ngModelChange)="setMachine($event)">
+            <select appSearchSelect class="mexa-select mp-select" [id]="ids.machine" [ngModel]="selectedId" (ngModelChange)="setMachine($event)">
               <option *ngFor="let m of meters" [ngValue]="m.id">{{ m.serial }}</option>
             </select>
           </ng-container>
-          <ng-template #oneMeter><span class="mp-machine">{{ data?.machine?.serial }}</span></ng-template>
-          <span class="mp-at" *ngIf="data?.machine" [class.is-stale]="!latest || latest.stale" aria-live="polite">
+          <ng-template #oneMeter><span class="mp-machine">{{ machine?.serial }}</span></ng-template>
+          <span class="mp-at" *ngIf="machine" [class.is-stale]="!latest || latest.stale" aria-live="polite">
             <span class="material-icons" aria-hidden="true">{{ !latest || latest.stale ? 'history' : 'schedule' }}</span>{{ asOf }}
           </span>
         </div>
-        <div class="mexa-seg" role="group" aria-label="Time range" *ngIf="data?.machine">
+        <div class="mexa-seg" role="group" aria-label="Time range" *ngIf="machine">
           <button type="button" *ngFor="let r of ranges" [attr.aria-pressed]="range === r.key" (click)="setRange(r.key)">{{ r.label }}</button>
         </div>
       </div>
 
       <app-state *ngIf="state === 'error'" kind="error" title="Could not load the energy meter"
         text="Check the connection, then try again." action="Try again" (act)="reload()"></app-state>
+      <app-state *ngIf="state === 'loading'" kind="loading" title="Loading energy meter readings"></app-state>
 
-      <ng-container *ngIf="state !== 'error' && data?.machine">
+      <ng-container *ngIf="state === 'ready' && data?.machine">
         <p *ngIf="data.checks?.ct_reversed" class="mexa-note mexa-note-warn">
-          This meter reads the machine's power as negative and counts its energy as Export
-          ({{ fmt(latest?.kwh_export, 1) }} kWh) rather than Import ({{ fmt(latest?.kwh_import, 1) }} kWh). Its current
-          transformers are most likely fitted the wrong way round — ask the electrician to turn them, or to change the
-          meter's CT direction. Energy used is still right: it comes from the meter's total, which counts both ways.
+          This meter reports negative power and more cumulative Export ({{ fmt(latest?.kwh_export, 1) }} Units)
+          than Import ({{ fmt(latest?.kwh_import, 1) }} Units). This can indicate reversed current transformers.
+          Ask an electrician to check the wiring and CT configuration.
+          Energy used is calculated from accepted changes in the meter's total register.
         </p>
 
-        <app-state *ngIf="!latest" kind="empty" icon="sensors_off" title="No meter reading from this machine in the last 30 days"
+        <app-state *ngIf="!latest" kind="empty" icon="sensors_off" title="No meter reading from this machine in the last 5 days"
           text="Check that the machine and its meter are switched on and connected."></app-state>
 
         <ng-container *ngIf="latest">
@@ -404,6 +418,21 @@ let uidSeq = 0;
 
 </div>
 
+          <section *ngIf="thdGroups.length" [attr.aria-labelledby]="ids.thd">
+            <h3 class="mp-section" [id]="ids.thd">Total harmonic distortion (THD)</h3>
+            <p class="mp-sub">Meter readings in percent.</p>
+            <div class="mp-cards">
+              <article class="mp-card" *ngFor="let group of thdGroups" [attr.aria-label]="group.label + ' THD'">
+                <p class="mp-label">{{ group.label }}</p>
+                <div class="mp-phases" role="list" [attr.aria-label]="group.label + ' THD by phase'">
+                  <span class="mp-phase" *ngFor="let phase of group.phases; let i = index" role="listitem"
+                    [class.mp-phase-r]="i === 0" [class.mp-phase-y]="i === 1" [class.mp-phase-b]="i === 2">
+                    <b>{{ phase.label }}</b><span>{{ fmt(phase.value, 2) }}{{ phase.value === null ? '' : ' %' }}</span>
+                  </span>
+                </div>
+              </article>
+            </div>
+          </section>
 
 
           <!-- the meter's own running totals -->
@@ -413,9 +442,13 @@ let uidSeq = 0;
   <div class="mp-section-heading">
     <div>
       <h3 class="mp-section" id="meter-totals-title">Meter totals</h3>
-      <p class="mp-section-sub">Cumulative readings since installation</p>
+      <p class="mp-section-sub">Cumulative registers reported by the meter</p>
     </div>
-    <span class="material-icons mp-section-icon" aria-hidden="true">database</span>
+    <!-- when the meter last read these totals (5 Dec 2026: an empty box stood here — its icon,
+         "database", is not in the app's icon font) -->
+    <span *ngIf="latest" class="mp-totals-at" [class.is-stale]="latest.stale">
+      <span class="material-icons" aria-hidden="true">{{ latest.stale ? 'history' : 'schedule' }}</span>{{ totalsAt }}
+    </span>
   </div>
 
   <dl class="mp-totals">
@@ -426,7 +459,7 @@ let uidSeq = 0;
       </div>
       <div class="mp-total-content">
         <dt>Total energy</dt>
-        <dd>{{ fmt(latest.kwh_total, 1) }}<small>kWh</small></dd>
+        <dd *ngIf="reported(latest.kwh_total); else notReported">{{ fmt(latest.kwh_total, 1) }}<small>Units</small></dd>
       </div>
     </div>
 
@@ -436,7 +469,7 @@ let uidSeq = 0;
       </div>
       <div class="mp-total-content">
         <dt>Import energy</dt>
-        <dd>{{ fmt(latest.kwh_import, 1) }}<small>kWh</small></dd>
+        <dd *ngIf="reported(latest.kwh_import); else notReported">{{ fmt(latest.kwh_import, 1) }}<small>Units</small></dd>
       </div>
     </div>
 
@@ -446,7 +479,7 @@ let uidSeq = 0;
       </div>
       <div class="mp-total-content">
         <dt>Export energy</dt>
-        <dd>{{ fmt(latest.kwh_export, 1) }}<small>kWh</small></dd>
+        <dd *ngIf="reported(latest.kwh_export); else notReported">{{ fmt(latest.kwh_export, 1) }}<small>Units</small></dd>
       </div>
     </div>
 
@@ -456,7 +489,7 @@ let uidSeq = 0;
       </div>
       <div class="mp-total-content">
         <dt>Reactive energy</dt>
-        <dd>{{ fmt(latest.kvarh_total, 1) }}<small>kVArh</small></dd>
+        <dd *ngIf="reported(latest.kvarh_total); else notReported">{{ fmt(latest.kvarh_total, 1) }}<small>kVArh</small></dd>
       </div>
     </div>
 
@@ -466,7 +499,7 @@ let uidSeq = 0;
       </div>
       <div class="mp-total-content">
         <dt>Apparent energy</dt>
-        <dd>{{ fmt(latest.kvah_total, 1) }}<small>kVAh</small></dd>
+        <dd *ngIf="reported(latest.kvah_total); else notReported">{{ fmt(latest.kvah_total, 1) }}<small>kVAh</small></dd>
       </div>
     </div>
 
@@ -476,7 +509,7 @@ let uidSeq = 0;
       </div>
       <div class="mp-total-content">
         <dt>Meter run time</dt>
-        <dd>{{ fmt(latest.run_hours, 1) }}<small>h</small></dd>
+        <dd *ngIf="reported(latest.run_hours); else notReported">{{ fmt(latest.run_hours, 1) }}<small>h</small></dd>
       </div>
     </div>
 
@@ -486,11 +519,12 @@ let uidSeq = 0;
       </div>
       <div class="mp-total-content">
         <dt>Supply interruptions</dt>
-        <dd>{{ fmt(latest.aux_interrupts, 0) }}</dd>
+        <dd *ngIf="reported(latest.aux_interrupts); else notReported">{{ fmt(latest.aux_interrupts, 0) }}</dd>
       </div>
     </div>
 
   </dl>
+  <ng-template #notReported><dd class="mp-total-none">Not reported</dd></ng-template>
 </section>
 
 
@@ -498,6 +532,13 @@ let uidSeq = 0;
 
         <!-- ── over the range ── -->
         <ng-container *ngIf="data.summary?.readings">
+          <p *ngIf="data.summary.energy_rejected_intervals > 0" class="mexa-note mexa-note-warn mp-incomplete" role="status">
+            Some energy intervals were excluded because the meter reset or reported an implausible change.
+            Energy used includes accepted intervals only.
+          </p>
+          <p *ngIf="metric === 'kwh' && data.summary.kwh_used == null" class="mp-basis mp-unknown-energy" role="status">
+            Energy used is unavailable: no valid change between total-register readings could be measured.
+          </p>
           <div class="mp-chartbar">
             <div class="mexa-seg" role="group" aria-label="Show on the chart">
               <button type="button" *ngFor="let m of metrics" [attr.aria-pressed]="metric === m.key" (click)="setMetric(m.key)">{{ m.label }}</button>
@@ -519,20 +560,24 @@ let uidSeq = 0;
         </ng-container>
         <app-state *ngIf="latest && !data.summary?.readings" kind="empty" icon="sensors_off"
           [title]="'No meter reading in ' + rangeLong"
-          [text]="range === '7d' ? 'The latest reading above is older than this range.' : 'Look at a longer range.'"
-          [action]="range === '7d' ? '' : 'Show the last 7 days'" (act)="setRange('7d')"></app-state>
+          [text]="range === '5d' ? 'The latest reading above is older than this range.' : 'Look at a longer range.'"
+          [action]="range === '5d' ? '' : 'Show the last 5 days'" (act)="setRange('5d')"></app-state>
       </ng-container>
     </section>
   `
 })
-export class MeterPanelComponent implements OnInit, OnDestroy {
+export class MeterPanelComponent implements OnInit, OnChanges, OnDestroy {
+
+  /** A machine chosen in the dashboard header takes precedence over the
+   * panel's own selector. Null keeps the all-machines meter selector. */
+  @Input() machineId: number | null = null;
 
   readonly ranges = RANGES;
   readonly metrics = METRICS;
   readonly fmt = fmt;
   readonly fmtAuto = fmtAuto;
   readonly ids = (() => { const n = ++uidSeq; return { title: `mpTitle${n}`, machine: `mpMachine${n}`, power: `mpPower${n}`,
-    volt: `mpVolt${n}`, amp: `mpAmp${n}`, pf: `mpPf${n}` }; })();
+    volt: `mpVolt${n}`, amp: `mpAmp${n}`, pf: `mpPf${n}`, thd: `mpThd${n}` }; })();
 
   range: RangeKey = '24h';
   metric: Metric = 'kw';
@@ -540,23 +585,45 @@ export class MeterPanelComponent implements OnInit, OnDestroy {
   state: 'loading' | 'ready' | 'error' = 'loading';
 
   private selected: number | null = null;
+  private meterOptions: any[] = [];
+  private currentMachine: any = null;
   private query$ = new BehaviorSubject<{ id: number | null; range: RangeKey }>({ id: null, range: this.range });
   private sub?: Subscription;
   private chartCache: any = null;
 
   constructor(private api: MeterService, private cdr: ChangeDetectorRef) {}
 
+  ngOnChanges(): void {
+    this.selected = this.machineId;
+    this.currentMachine = null;
+    this.beginLoad();
+    this.query$.next({ id: this.selected, range: this.range });
+  }
+
   ngOnInit(): void {
     // a new machine or range loads at once; the same one refreshes every 30 s
     // while it is worth asking (see worthPolling)
     this.sub = this.query$.pipe(
       switchMap(q => interval(POLL_MS).pipe(startWith(0), filter((_, i) => i === 0 || this.worthPolling), map(() => q))),
-      switchMap(q => this.api.forEnergy(q.id, q.range).pipe(
-        map((res: any) => ({ ok: res?.status === 'success', data: res?.data })),
-        catchError(() => of({ ok: false, data: null })))))
+      switchMap(q => {
+        const id = q.id ?? this.selected;
+        return this.api.forEnergy(id, q.range).pipe(
+          map((res: any) => ({ ok: res?.status === 'success' && !!res?.data
+            && (id === null || Number(res.data.machine?.id) === id)
+            && (!res.data.range?.key || res.data.range.key === q.range), data: res?.data })),
+          catchError(() => of({ ok: false, data: null })));
+      }))
       .subscribe(({ ok, data }) => {
-        if (ok && data) { this.data = data; this.state = 'ready'; }
-        else this.state = 'error';
+        if (ok && data) {
+          this.data = data;
+          this.meterOptions = data.meters ?? [];
+          this.currentMachine = data.machine ?? null;
+          this.selected = data.machine?.id ?? null;
+          this.state = 'ready';
+        } else {
+          this.data = null;
+          this.state = 'error';
+        }
         this.chartCache = null;
         this.cdr.markForCheck();
       });
@@ -564,42 +631,80 @@ export class MeterPanelComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void { this.sub?.unsubscribe(); }
 
-  /** Shown once a machine with a meter is known: a company with none sees nothing. */
-  get visible(): boolean { return !!this.data?.machine; }
+  /** A confirmed absence stays quiet. Loading/errors remain visible so
+   * connection failures cannot be mistaken for a company without meters. */
+  get visible(): boolean { return this.state !== 'ready' || !!this.machine; }
 
   /** Not every 30 s for a company with no meter, nor for a tab in the background.
    *  A first load that failed is tried again: it is not yet known there is none. */
   private get worthPolling(): boolean {
-    return !document.hidden && (this.data === null || !!this.data?.machine);
+    return !document.hidden && (this.state !== 'ready' || !!this.machine);
   }
 
-  get meters(): any[] { return this.data?.meters ?? []; }
-  get latest(): any { return this.data?.latest ?? null; }
+  get meters(): any[] { return this.meterOptions; }
+  get machine(): any { return this.currentMachine; }
+  get selectedId(): number | null { return this.selected; }
+  get latest(): any {
+    const reading = this.data?.latest;
+    const now = Math.max(Date.now(), Number.isFinite(this.data?.range?.to) ? this.data.range.to : 0);
+    if (!reading || !Number.isFinite(reading.at) || reading.at > now) return null;
+    return { ...reading, stale: reading.stale || now - reading.at > 120_000 };
+  }
   get limits(): MeterLimits { return this.data?.limits; }
 
-  setMachine(id: number): void {
-    if (id === this.data?.machine?.id) return;
-    this.selected = id;
+  get thdGroups(): { label: string; phases: { label: string; value: number | null }[] }[] {
+    const latest = this.latest;
+    if (!latest) return [];
+    const groups = THD_GROUPS.map(group => ({ label: group.label, phases: group.phases.map(phase => ({
+      label: phase.label,
+      value: Number.isFinite(latest[phase.key]) ? latest[phase.key] as number : null
+    })) }));
+    return groups.some(group => group.phases.some(phase => phase.value !== null)) ? groups : [];
+  }
+
+  private beginLoad(): void {
+    this.data = null;
+    this.chartCache = null;
     this.state = 'loading';
+  }
+
+  setMachine(id: number): void {
+    if (this.machineId || !Number.isSafeInteger(id) || !this.meters.some(m => m.id === id) || id === this.selected) return;
+    this.selected = id;
+    this.currentMachine = this.meters.find(m => m.id === id) ?? null;
+    this.beginLoad();
     this.query$.next({ id, range: this.range });
   }
 
   setRange(r: RangeKey): void {
     if (r === this.range) return;
     this.range = r;
-    this.state = 'loading';
-    this.query$.next({ id: this.selected ?? this.data?.machine?.id ?? null, range: r });
+    this.beginLoad();
+    this.query$.next({ id: this.selected, range: r });
   }
 
   setMetric(m: Metric): void { this.metric = m; this.chartCache = null; }
 
-  reload(): void { this.state = 'loading'; this.query$.next({ id: this.selected, range: this.range }); }
+  reload(): void { this.beginLoad(); this.query$.next({ id: this.selected, range: this.range }); }
 
   get asOf(): string {
+    if (this.state === 'error') return 'Readings could not be updated';
     const l = this.latest;
-    if (!l) return this.state === 'loading' ? 'Waiting for the first reading…' : 'No reading in the last 30 days';
+    if (!l) return this.state === 'loading' ? 'Waiting for the first reading…' : 'No reading in the last 5 days';
+    const fields = Object.values(l.field_stale || {});
+    if (fields.includes(true) && fields.includes(false)) return 'Some readings are older';
     return l.stale ? `No reading since ${dayClock.format(l.at)}` : `As of ${clock.format(l.at)}`;
   }
+
+  /** "Read at 4:44:05 pm", or "Last read 1 Dec, 12:00 am" when the meter has gone quiet. */
+  get totalsAt(): string {
+    const l = this.latest;
+    if (!l) return '';
+    return l.stale ? `Last read ${dayClock.format(l.at)}` : `Read at ${clock.format(l.at)}`;
+  }
+
+  /** A total the meter sent; anything else says "Not reported" rather than "-- h". */
+  reported(value: unknown): boolean { return typeof value === 'number' && Number.isFinite(value); }
 
   get vBand(): Band { return this.limits ? voltageBand(this.latest?.v_ll_avg, this.limits) : null; }
   get pfBandNow(): Band { return this.limits ? pfBand(this.latest?.pf_avg, this.limits) : null; }
@@ -629,7 +734,7 @@ export class MeterPanelComponent implements OnInit, OnDestroy {
   get vMaxRecorded(): number | null {
     const l = this.latest;
     if (!l) return null;
-    const vs = [l.v12_max, l.v23_max, l.v31_max].filter((v: any) => v !== null && v !== undefined);
+    const vs = [l.v12_max, l.v23_max, l.v31_max].filter((v: any) => Number.isFinite(v));
     return vs.length ? Math.max(...vs) : null;
   }
 
@@ -659,9 +764,9 @@ export class MeterPanelComponent implements OnInit, OnDestroy {
         { label: 'Lowest', value: fmt(s.pf.min, 2), unit: '' },
         { label: 'Frequency', value: `${fmt(s.hz.min, 2)} – ${fmt(s.hz.max, 2)}`, unit: 'Hz' }];
       case 'kwh': return [
-        { label: 'Energy used', value: fmt(s.kwh_used, 2), unit: 'kWh' },
-        { label: 'Import', value: fmt(s.kwh_import, 2), unit: 'kWh' },
-        { label: 'Export', value: fmt(s.kwh_export, 2), unit: 'kWh' },
+        { label: 'Energy used', value: fmt(s.kwh_used, 2), unit: 'Units' },
+        { label: 'Import', value: fmt(s.kwh_import, 2), unit: 'Units' },
+        { label: 'Export', value: fmt(s.kwh_export, 2), unit: 'Units' },
         { label: 'Reactive', value: fmt(s.kvarh, 2), unit: 'kVArh' },
         { label: 'Apparent', value: fmt(s.kvah, 2), unit: 'kVAh' }];
     }
@@ -696,7 +801,10 @@ export class MeterPanelComponent implements OnInit, OnDestroy {
     const byT = new Map<number, any>(d.points.map((p: any) => [p.t, p]));
     const times: number[] = [];
     for (let t = Math.floor(d.range.from / step) * step; t <= d.range.to; t += step) times.push(t);
-    const line = (key: string) => times.map(t => [t, byT.get(t)?.[key] ?? null] as [number, number | null]);
+    const line = (key: string) => times.map(t => {
+      const value = byT.get(t)?.[key];
+      return [t, Number.isFinite(value) ? value : null] as [number, number | null];
+    });
 
     let series: any[];
     let colors: string[];

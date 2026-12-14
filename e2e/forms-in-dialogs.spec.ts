@@ -4,7 +4,7 @@ import { test, expect, seedAuth } from './fixtures/auth';
  * Every form opens in the same dialog the master pages (Machines, Plants,
  * Shifts…) already used: title and × at the top, the fields, Cancel and Save
  * at the foot (19 Oct 2026, "all page same … same flow"). Downtime,
- * Maintenance, Tariff & Rates, My Profile and Quality opened their forms in
+ * Maintenance, Energy Tariff, My Profile and Quality opened their forms in
  * the page instead; the browser's confirm() boxes are the app's own dialog
  * now too.
  */
@@ -92,14 +92,17 @@ test('Maintenance: tickets, schedules and logs are added in the dialog; removing
   await page.getByRole('button', { name: '+ Create ticket' }).click();
   const tk = dialog(page, 'Create maintenance ticket');
   await tk.getByRole('button', { name: 'Create ticket' }).click();
-  await expect(tk.getByText('Choose the machine.')).toBeVisible();
+  await expect(tk.getByText('Choose the machines.')).toBeVisible();
   await expect(tk.getByText('Enter a title.')).toBeVisible();
-  await tk.getByLabel('Machine').selectOption({ label: 'VMC-7' });
+  // one or more machines (3 Dec 2026): the same ticket on each — e2e/maintenance-many-machines.spec.ts
+  await tk.getByLabel('Machines').click();
+  await page.getByRole('dialog', { name: 'Choose machines' }).getByRole('checkbox', { name: 'VMC-7' }).check();
+  await page.keyboard.press('Escape');
   await tk.getByLabel('Title').fill('Coolant leak');
   await tk.getByLabel('Assign to').selectOption({ label: 'ravi' });
   await tk.getByRole('button', { name: 'Create ticket' }).click();
   await expect(tk).toHaveCount(0);
-  expect(sent['ticket']).toEqual([{ machine_id: 7, title: 'Coolant leak', description: '', issue_type: 'BREAKDOWN', priority: 'MEDIUM', assigned_to: 3 }]);
+  expect(sent['ticket']).toEqual([{ machine_ids: [7], title: 'Coolant leak', description: '', issue_type: 'BREAKDOWN', priority: 'MEDIUM', assigned_to: 3 }]);
 
   // schedule
   await page.getByRole('tab', { name: 'Schedules' }).click();
@@ -156,7 +159,7 @@ test('Maintenance: a view-only role sees the lists, with no add or remove button
   await expect(page.getByRole('button', { name: /Remove schedule/ })).toHaveCount(0);
 });
 
-test('Tariff & Rates: Add tariff and Edit open the dialog; the page holds no form', async ({ page }) => {
+test('Energy Tariff: Add tariff and Edit open the dialog; the page holds no form', async ({ page }) => {
   await seedAuth(page, { roles: ['COMPANY_ADMIN'] });
   await stubApi(page);
   await page.route('**/api/charts/meta*', json({ success: true, data: { machines: [{ id: 25, machine_serial_no: 'HMC - 7 - F' }], shifts: [] } }));
@@ -173,9 +176,9 @@ test('Tariff & Rates: Add tariff and Edit open the dialog; the page holds no for
   await page.getByRole('button', { name: 'Add tariff' }).click();
   const add = dialog(page, 'Add tariff');
   await add.getByRole('button', { name: 'Save tariff' }).click();
-  await expect(add.getByRole('alert')).toHaveText('Enter a cost per kWh, an overload limit, or both.');
+  await expect(add.getByRole('alert')).toHaveText('Enter a cost per Unit, an overload limit, or both.');
   await add.getByLabel('Applies to').selectOption({ label: 'HMC - 7 - F' });
-  await add.getByLabel('Cost per kWh').fill('12.5');
+  await add.getByLabel('Cost per Unit').fill('12.5');
   await add.getByRole('button', { name: 'Save tariff' }).click();
   await expect(add).toHaveCount(0);
   expect(saved[0]).toMatchObject({ machine_id: 25, cost_per_kwh: 12.5, currency: 'INR' });
@@ -183,7 +186,7 @@ test('Tariff & Rates: Add tariff and Edit open the dialog; the page holds no for
   await page.getByRole('button', { name: 'Edit tariff for company default' }).click();
   const edit = dialog(page, 'Edit tariff');
   await expect(edit.getByLabel('Applies to')).toBeDisabled();
-  await expect(edit.getByLabel('Cost per kWh')).toHaveValue('10.95');
+  await expect(edit.getByLabel('Cost per Unit')).toHaveValue('10.95');
   await edit.getByRole('button', { name: 'Cancel' }).click();
   await expect(edit).toHaveCount(0);
 });
@@ -200,12 +203,15 @@ test('My Profile: details are read-only and Change password opens the dialog', a
   });
   await page.route('**/api/auth/change-password', (r: any) => { password = r.request().postDataJSON(); return json({ success: true })(r); });
   await page.goto('/profile');
-  await expect(page.getByText('Acme Gears')).toBeVisible();
+  const details = page.getByRole('region', { name: 'Account details' });
+  await expect(details.getByText('Acme Gears', { exact: true })).toBeVisible();
   await expect(page.getByRole('tab')).toHaveCount(0);
   await expect(page.locator('#profEmail')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
-  await expect(page.getByText('To update your profile details, contact your Company Admin or Super Admin.')).toBeVisible();
-  await expect(page.getByText('test@example.com')).toBeVisible();
+  await expect(details.getByText('Read only')).toBeVisible();
+  // the test user is a company admin: S&T looks after that account's details
+  await expect(details.getByText('S&T manages company admin accounts. Ask S&T to change your username or email.')).toBeVisible();
+  await expect(details.getByText('test@example.com')).toBeVisible();
   expect(patched).toBeNull();
 
   await page.getByRole('button', { name: 'Change password' }).click();
@@ -214,7 +220,9 @@ test('My Profile: details are read-only and Change password opens the dialog', a
   await pw.getByLabel(/^New password/).fill('new-pass-12');
   await pw.getByLabel('Confirm new password').fill('new-pass-13');
   await pw.getByRole('button', { name: 'Change password' }).click();
-  await expect(pw.getByRole('alert')).toHaveText('New password and confirmation do not match.');
+  await expect(pw.getByRole('alert')).toHaveText('The two new passwords do not match.');
+  await expect(pw.getByLabel('Confirm new password')).toBeFocused();
+  expect(password).toBeNull();
   await pw.getByLabel('Confirm new password').fill('new-pass-12');
   await pw.getByRole('button', { name: 'Change password' }).click();
   await expect(pw).toHaveCount(0);
@@ -237,18 +245,28 @@ test('Quality: rejected and rework parts are edited in the dialog, not in the ti
   await page.goto('/quality');
 
   await page.getByRole('button', { name: 'Edit rejected quantity' }).click();
-  const d = dialog(page, 'Edit quality counts');
+  // Rejected and Rework each have a dialog of their own (8 Dec 2026)
+  const d = dialog(page, 'Rejected parts');
   await expect(d).toContainText('VMC-1-F · Morning');
-  await expect(d.getByLabel('Rejected parts')).toHaveValue('2');
-  await expect(d.getByLabel('Rework parts')).toHaveValue('1');
-  await d.getByLabel('Rejected parts').fill('-1');
+  // each reason is a line of its own (8 Dec 2026); an API before then sends the totals alone, one line each
+  await expect(d.getByLabel('Rejected parts, line 1', { exact: true })).toHaveValue('2');
+  await expect(d.getByLabel('Rework parts, line 1', { exact: true })).toHaveCount(0);
+  await d.getByLabel('Rejected parts, line 1', { exact: true }).fill('-1');
   await d.getByRole('button', { name: 'Save counts' }).click();
-  await expect(d.getByText('Enter a whole number, 0 or more.')).toBeVisible();
+  await expect(d.getByText('Enter how many parts: a whole number, 1 or more.')).toBeVisible();
   expect(entry).toBeNull();
-  await d.getByLabel('Rejected parts').fill('4');
+  await d.getByLabel('Rejected parts, line 1', { exact: true }).fill('4');
+  // every line says why its parts were rejected (10 Dec 2026)
+  await d.getByRole('button', { name: 'Save counts' }).click();
+  await expect(d.getByText('Enter the reason for these parts.')).toBeVisible();
+  await expect(d.getByLabel('Rejection reason, line 1', { exact: true })).toBeFocused();
+  expect(entry).toBeNull();
+  await d.getByLabel('Rejection reason, line 1', { exact: true }).fill('Hole oversize');
   await d.getByRole('button', { name: 'Save counts' }).click();
   await expect(d).toHaveCount(0);
-  expect(entry).toMatchObject({ machine_id: 1, shift_id: 5, reject_qty: 4, rework_qty: 1 });
+  // the rework goes as it was saved: the API changes only the rejects
+  expect(entry).toMatchObject({ machine_id: 1, shift_id: 5, kind: 'REJECT', reject_qty: 4, rework_qty: 1,
+    lines: [{ kind: 'REJECT', qty: 4, reason: 'Hole oversize' }, { kind: 'REWORK', qty: 1, reason: null }] });
 });
 
 test('the old /machines/create address opens the Machines list, not a dialog with nothing behind it', async ({ authedPage: page }) => {
@@ -256,4 +274,73 @@ test('the old /machines/create address opens the Machines list, not a dialog wit
   await page.goto('/machines/create');
   await expect(page).toHaveURL(/\/machines$/);
   await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+/* 30 Nov 2026, the user: "Schedule Dashboard — Create Ticket: all pages use a
+   modal, but this one shows in the page — why?" It is the same dialog now. */
+test('Schedule Dashboard: Create Ticket opens the dialog, checks what is missing, says why a save failed, saves, and shows where it went', async ({ authedPage: page }) => {
+  await stubApi(page);
+  const posted: any[] = [];
+  await page.route('**/api/charts/meta*', json({ status: 'success', data: { machines: [{ id: 7, machine_serial_no: 'VMC - 7' }], shifts: [] } }));
+  await page.route(/\/api\/dashboard\/periodic(\?|$)/, json({ status: 'success', data: {
+    updated_at: new Date().toISOString(),
+    kpis: { scheduled: 0, due_today: 0, due_this_week: 0, overdue: 0, completed: 0, compliance_pct: null, compliance_basis: { on_time: 0, judged: 0 }, plans: 0 },
+    technician_workload: [], compliance_trend: [], by_frequency: [], upcoming: [],
+    tickets: { data: [], total: 0, page: 1, limit: 10, totalPages: 1 } } }));
+  await page.route(/\/api\/dashboard\/periodic\/schedules/, (r: any) => {
+    if (r.request().method() !== 'POST') return json({ status: 'success', data: [] })(r);
+    posted.push(r.request().postDataJSON());
+    return posted.length === 1                                  // the first save is refused, the second goes through
+      ? json({ status: 'error', message: 'Machine not found' }, 404)(r)
+      : json({ status: 'success', data: { id: 11, ...posted[1], raised: 1 } })(r);
+  });
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.goto('/periodic-maintenance');
+  await expect(page.getByRole('tab', { name: 'Charts' })).toHaveAttribute('aria-selected', 'true');
+
+  // the title bar's button opens the dialog, over the page — not a form in the page
+  await page.getByRole('button', { name: 'Create Ticket' }).click();
+  const ct = dialog(page, 'Create Ticket');
+  await expect(ct).toBeVisible();
+  await expect(page.locator('#pePlan form')).toHaveCount(0);
+
+  // what is missing, said under each field; nothing sent
+  await ct.getByLabel('Next due').fill('');
+  await ct.getByRole('button', { name: 'Save schedule' }).click();
+  await expect(ct.getByText('Choose the machines.')).toBeVisible();
+  await expect(ct.getByText('Enter a title.')).toBeVisible();
+  await expect(ct.getByText('Choose the first due date.')).toBeVisible();
+  expect(posted).toHaveLength(0);
+
+  // a new schedule takes one or more machines (3 Dec 2026): one schedule each
+  await ct.getByLabel('Machines').click();
+  await page.getByRole('dialog', { name: 'Choose machines' }).getByRole('checkbox', { name: 'VMC - 7' }).check();
+  await page.keyboard.press('Escape');
+  await ct.getByLabel('Maintenance title').fill('  Way lube refill ');
+  await ct.getByLabel('Frequency').selectOption('WEEKLY');
+  await ct.getByLabel('Next due').fill('2026-12-01');
+  await ct.getByLabel('Grace days').fill('400');
+  await ct.getByRole('button', { name: 'Save schedule' }).click();
+  await expect(ct.getByText('A whole number of days, 0 to 365.')).toBeVisible();
+  expect(posted).toHaveLength(0);
+
+  // a refusal from the server stays in the dialog, in its words
+  await ct.getByLabel('Grace days').fill('2');
+  await ct.getByRole('button', { name: 'Save schedule' }).click();
+  await expect(ct.getByRole('alert').filter({ hasText: 'Machine not found' })).toBeVisible();
+  await expect(ct).toBeVisible();
+
+  // saved: the dialog closes, the toast says what was raised, and the page shows Maintenance Details
+  await ct.getByRole('button', { name: 'Save schedule' }).click();
+  await expect(ct).toHaveCount(0);
+  await expect(page.getByText('Schedule saved · 1 ticket raised')).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Maintenance Details' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('heading', { name: 'Maintenance Plan' })).toBeVisible();
+  expect(posted[1]).toMatchObject({ machine_ids: [7], title: 'Way lube refill', frequency: 'WEEKLY', next_due_at: '2026-12-01', grace_days: 2 });
+
+  // Escape closes the dialog, as everywhere
+  await page.getByRole('button', { name: 'Create Ticket' }).click();
+  await expect(dialog(page, 'Create Ticket')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog(page, 'Create Ticket')).toHaveCount(0);
 });

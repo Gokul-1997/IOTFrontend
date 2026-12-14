@@ -24,7 +24,7 @@
 
     <span class="mexa-filter-set">
       <label class="mexa-filter-label" for="fMachine">Machine</label>
-      <select id="fMachine" class="mexa-select" [(ngModel)]="selectedMachine" name="machine">
+      <select appSearchSelect id="fMachine" class="mexa-select" [(ngModel)]="selectedMachine" name="machine">
         <option [ngValue]="null">All</option>
         <option *ngFor="let m of machines" [ngValue]="m.id">{{ m.machine_serial_no }}</option>
       </select>
@@ -82,7 +82,7 @@
   <div class="mexa-kpis">
     <!-- Each tile's number opens the page with the records behind it, on this
          day, shift and machine (only pages this person may open). -->
-    <div class="mexa-kpi green" [class.mexa-kpi-drill]="can('live')">
+    <div class="mexa-kpi kpi1" [class.mexa-kpi-drill]="can('live')">
       <div class="mexa-kpi-head">
         <span class="mexa-kpi-label">Machines<br>Running <app-metric-help topic="machine_status"></app-metric-help></span>
         <span class="mexa-kpi-icon green" aria-hidden="true">
@@ -95,7 +95,7 @@
       <p class="mexa-kpi-sub">of {{ data.machines.total }} machines</p>
     </div>
 
-    <div class="mexa-kpi yellow" [class.mexa-kpi-drill]="can('live')">
+    <div class="mexa-kpi kpi1" [class.mexa-kpi-drill]="can('live')">
       <div class="mexa-kpi-head">
         <span class="mexa-kpi-label">Machines<br>Idle</span>
         <span class="mexa-kpi-icon yellow" style="background:#f5a623" aria-hidden="true">
@@ -108,7 +108,7 @@
       </p>
     </div>
 
-    <div class="mexa-kpi navy" [class.mexa-kpi-drill]="can('oee')">
+    <div class="mexa-kpi kpi2" [class.mexa-kpi-drill]="can('oee')">
       <div class="mexa-kpi-head">
         <span class="mexa-kpi-label">Overall<br>OEE <app-metric-help topic="oee"></app-metric-help></span>
         <span class="mexa-kpi-icon navy" style="background:#2b3a8f" aria-hidden="true">
@@ -127,18 +127,18 @@
       </p>
     </div>
 
-    <div class="mexa-kpi sky" [class.mexa-kpi-drill]="can('downtime')">
+    <div class="mexa-kpi kpi2" [class.mexa-kpi-drill]="can('downtime')">
       <div class="mexa-kpi-head">
-        <span class="mexa-kpi-label">Overall<br>Utilisation <app-metric-help topic="running_share"></app-metric-help></span>
+        <span class="mexa-kpi-label">Downtime<br>Cost <app-metric-help topic="downtime_cost"></app-metric-help></span>
         <span class="mexa-kpi-icon sky" style="background:#3b9ae1" aria-hidden="true">
-          <mat-icon>trending_up</mat-icon>
+          <mat-icon>currency_rupee</mat-icon>
         </span>
       </div>
-      <!-- a dash, not 0%, when nothing was reported -->
-      <p class="mexa-kpi-value"><button *ngIf="can('downtime'); else utilPlain" type="button" class="mexa-kpi-open" (click)="open('downtime')" aria-labelledby="fk4-name fk4-value fk4-act"><span id="fk4-value">{{ utilisation === null ? '--' : utilisation + '%' }}</span></button><ng-template #utilPlain>{{ utilisation === null ? '--' : utilisation + '%' }}</ng-template></p><span hidden id="fk4-name">Overall utilisation:</span><span hidden id="fk4-act">see run and idle time in Downtime Analysis</span>
+      <p class="mexa-kpi-value"><button *ngIf="can('downtime'); else costPlain" type="button" class="mexa-kpi-open" (click)="open('downtime', {view: 'details'})" aria-labelledby="fk4-name fk4-value fk4-act"><span id="fk4-value">{{ downtimeCostText }}</span></button><ng-template #costPlain>{{ downtimeCostText }}</ng-template></p><span hidden id="fk4-name">Downtime cost:</span><span hidden id="fk4-act">see the recorded stops in Downtime Analysis</span>
+      <p class="mexa-kpi-sub" *ngIf="downtimeCostCoverage">{{ downtimeCostCoverage }}</p>
     </div>
 
-    <div class="mexa-kpi purple" [class.mexa-kpi-drill]="can('production')">
+    <div class="mexa-kpi kpi3" [class.mexa-kpi-drill]="can('production')">
       <div class="mexa-kpi-head">
         <span class="mexa-kpi-label">Overall<br>Production <app-metric-help topic="production_vs_target"></app-metric-help></span>
         <span class="mexa-kpi-icon purple" style="background:#9b7ec8" aria-hidden="true">
@@ -147,11 +147,11 @@
       </div>
       <!-- share of target when any machine has a job target; the count otherwise -->
       <p class="mexa-kpi-value"><button *ngIf="can('production'); else prodPlain" type="button" class="mexa-kpi-open" (click)="open('production')" aria-labelledby="fk5-name fk5-value fk5-act"><span id="fk5-value">{{ productionValue }}</span></button><ng-template #prodPlain>{{ productionValue }}</ng-template></p><span hidden id="fk5-name">Overall production:</span><span hidden id="fk5-act">open the Production report for this day</span>
-      <p class="mexa-kpi-sub" *ngIf="hasProductionTarget; else rawCount">{{ data.production.actual }} of {{ data.production.target }} target · {{ data.production.produced }} pieces</p>
+      <p class="mexa-kpi-sub" *ngIf="hasProductionTarget; else rawCount"><span class="block">{{ data.production.produced | number }} total pieces</span>{{ data.production.actual | number }} of {{ data.production.target | number }} target</p>
       <ng-template #rawCount><p class="mexa-kpi-sub">pieces · no job target set</p></ng-template>
     </div>
 
-    <div class="mexa-kpi blue" [class.mexa-kpi-drill]="can('energy')">
+    <div class="mexa-kpi kpi3" [class.mexa-kpi-drill]="can('energy')">
       <div class="mexa-kpi-head">
         <span class="mexa-kpi-label">Power<br>Consumption</span>
         <span class="mexa-kpi-icon blue" style="background:#3b63b0" aria-hidden="true">
@@ -159,11 +159,12 @@
         </span>
       </div>
       <p class="mexa-kpi-value"><button *ngIf="can('energy'); else powerPlain" type="button" class="mexa-kpi-open" (click)="open('energy')" aria-labelledby="fk6-name fk6-value fk6-act"><span id="fk6-value">{{ qty(data.energy.kwh, 2) }}<small *ngIf="data.energy.kwh !== null">kWh</small></span></button><ng-template #powerPlain>{{ qty(data.energy.kwh, 2) }}<small *ngIf="data.energy.kwh !== null">kWh</small></ng-template></p><span hidden id="fk6-name">Power consumption:</span><span hidden id="fk6-act">open the Energy Dashboard for this day</span>
+      <p class="mexa-kpi-sub" *ngIf="data.energy.energy_complete === false">{{ data.energy.kwh == null ? 'No measured consumption' : 'Partial readings' }}</p>
     </div>
   </div>
 
   <!-- ══════════ ROW 2 ══════════ -->
-  <div class="mexa-grid grid-cols-2 xl:grid-cols-4 lg:grid-cols-2">
+  <div class="mexa-grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 lg:grid-cols-2">
 
     <section class="mexa-card">
       <div class="flex flex-col justify-center">
@@ -257,8 +258,8 @@
       <p class="fx-more" *ngIf="can('downtime')"><a [routerLink]="targets.downtime.path" [queryParams]="linkParams('downtime')">Downtime Analysis<mat-icon aria-hidden="true">chevron_right</mat-icon></a></p>
     </section>
 
-    <section class="mexa-card">
-      <h2 class="mexa-card-title">Shift wise Production</h2>
+    <section class="mexa-card" aria-labelledby="fxShiftTitle">
+      <h2 id="fxShiftTitle" class="mexa-card-title">Shift wise Production <app-metric-help topic="shift_production"></app-metric-help></h2>
       <div class="-m-4">
       <apx-chart *ngIf="shiftSeries.length"
         [series]="shiftSeries" [chart]="shiftChart.chart" [plotOptions]="shiftChart.plotOptions"
@@ -270,18 +271,22 @@
 
       <!-- Actual vs Target: each shift's output on machines with a job
            target, against the sum of those targets -->
-      <div *ngIf="data.production.target" class="border-t border-[--mexa-rule] p-2 mt-1">
-        <h3 class="mexa-card-title mexa-card-title-left !mb-2">Actual vs Target</h3>
+      <div *ngIf="data.shiftwise?.length" class="border-t border-[--mexa-rule] p-2 mt-1">
+        <h3 class="mexa-card-title mexa-card-title-left !mb-2">{{ data.production.target ? 'Actual vs Target' : 'Produced' }}</h3>
         <div class="grid grid-cols-2 gap-4">
-          <div *ngFor="let s of data.shiftwise; let i = index">
-            <p class="text-sm font-semibold text-[--mexa-ink]">{{ s.shift_code }}</p>
-            <div class="h-2.5 rounded-full bg-[--mexa-row-alt] overflow-hidden my-1.5" role="progressbar"
+          <div *ngFor="let s of data.shiftwise; let i = index" class="fx-shift-row">
+            <p class="text-sm font-semibold text-[--mexa-ink]">{{ s.shift_name || s.shift_code }}</p>
+            <p *ngIf="shiftStatus(s)" class="fx-shift-status">{{ shiftStatus(s) }}</p>
+            <ng-container *ngIf="s.target">
+            <div class="h-2.5 rounded-full bg-[#323174] overflow-hidden my-1.5" role="progressbar"
                  [attr.aria-valuenow]="s.actual" aria-valuemin="0" [attr.aria-valuemax]="s.target"
-                 [attr.aria-label]="s.shift_code + ' actual against target'">
+                 [attr.aria-label]="(s.shift_name || s.shift_code) + ' targeted machines actual against target'">
               <div class="h-full rounded-full" [style.width.%]="targetBar(s.actual, s.target)"
                    [style.background]="i % 2 ? '#9b7ec8' : '#2f2d8f'"></div>
             </div>
             <p class="text-sm text-[--mexa-ink-2] tabular-nums">{{ s.actual | number }} / {{ s.target | number }} Units</p>
+            </ng-container>
+            <p *ngIf="!s.target" class="text-sm text-[--mexa-ink-2] tabular-nums">{{ s.produced | number }} Units</p>
           </div>
         </div>
       </div>
@@ -290,6 +295,7 @@
 
     <section class="mexa-card">
       <h2 class="mexa-card-title">Energy Cost Analysis</h2>
+      <p class="mexa-card-hint" *ngIf="data.energy.energy_complete === false || data.energy.month_energy_complete === false">Some readings are missing. Costs appear when coverage is complete.</p>
 
       <div class="grid grid-cols-2 gap-2 mb-3">
         <div class="rounded-xl p-2 text-white" style="background:#204181">
@@ -510,7 +516,7 @@
           <p class="empty-text">Machines are not reporting alarm states yet.</p>
         </div>
       </div>
-      <p class="fx-more" *ngIf="can('alarms')"><a [routerLink]="targets.alarms.path" [queryParams]="linkParams('alarms')">Alarm Report<mat-icon aria-hidden="true">chevron_right</mat-icon></a></p>
+      <p class="fx-more" *ngIf="can('alarms')"><a [routerLink]="targets.alarms.path" [queryParams]="linkParams('alarms')">Alarms<mat-icon aria-hidden="true">chevron_right</mat-icon></a></p>
     </section>
   </div>
 </ng-container>

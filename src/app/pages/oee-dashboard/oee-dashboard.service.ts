@@ -19,7 +19,7 @@ export class OeeDashboardService {
   private toQuery(f: any): any {
     const q: any = {};
     for (const k of ['from', 'to', 'machine_id', 'shift_id', 'search',
-                     'threshold_good', 'threshold_fair', 'page', 'limit']) {
+                     'threshold_good', 'threshold_fair', 'page', 'limit', 'all_machines']) {
       if (f[k] !== null && f[k] !== undefined && f[k] !== '') q[k] = f[k];
     }
     return q;
@@ -29,7 +29,7 @@ export class OeeDashboardService {
     return this.http.get<any>(`${this.api}/dashboard/oee`, { params: this.toQuery(filters) });
   }
 
-  exportAs(format: 'xlsx' | 'csv', filters: any): Observable<Blob> {
+  exportAs(format: 'xlsx' | 'csv' | 'pdf', filters: any): Observable<Blob> {
     const { page, limit, ...rest } = this.toQuery(filters);
     return this.http.get(`${this.api}/dashboard/oee/export/${format}`,
       { params: rest, responseType: 'blob' });

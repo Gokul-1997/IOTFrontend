@@ -34,6 +34,18 @@ export class AuthService implements OnDestroy {
    *  previous person's socket and its machine updates. */
   readonly sessionChanged$ = new Subject<'signed-in' | 'signed-out'>();
 
+  /** Fires when what the header shows of the account changes without a new
+   *  session — the company's picture, set on My Profile or brought by a refresh. */
+  readonly accountChanged$ = new Subject<void>();
+
+  /** Change shown account details (the company's picture) in the stored user. */
+  patchUser(fields: Record<string, unknown>): void {
+    const user = this.getUser();
+    if (!user || !Object.keys(user).length) return;
+    localStorage.setItem('user', JSON.stringify({ ...user, ...fields }));
+    this.accountChanged$.next();
+  }
+
   /** Whose session this tab is showing; see the storage listener below. */
   private shownUserId: number | null = this.getUser()?.id ?? null;
   private shownContext = this.contextKey(this.getUser());
@@ -144,10 +156,12 @@ export class AuthService implements OnDestroy {
     for (const field of ['permissions', 'company_permissions', 'roles']) {
       if (Array.isArray(res?.[field])) user[field] = res[field];
     }
-    for (const field of ['company_id', 'plant_id', 'user_type', 'is_snt_super', 'auth_revision', 'company_name', 'plan']) {
+    for (const field of ['company_id', 'plant_id', 'user_type', 'is_snt_super', 'auth_revision', 'company_name', 'company_logo_url', 'plan']) {
       if (Object.prototype.hasOwnProperty.call(res ?? {}, field)) user[field] = res[field];
     }
+    const pictureBefore = this.getUser()?.company_logo_url ?? null;
     localStorage.setItem('user', JSON.stringify(user));
+    if ((user.company_logo_url ?? null) !== pictureBefore) this.accountChanged$.next();
     const contextChanged = contextBefore !== this.contextKey(user);
     this.shownContext = this.contextKey(user);
     this.shownGrants = this.grantsKey(user);
@@ -296,6 +310,14 @@ export class AuthService implements OnDestroy {
     return this.isLoggedIn() && !this.isSntSuper() && !!this.getUser()?.company_id && this.hasPermission('page:assistant');
   }
 
+  /** Does this person's company use a feature at all, whatever their own
+   *  role holds? e.g. companyHas('page:hour-rates'): S&T gave the company
+   *  Machine Hour Rates, so the Downtime and OEE screens price lost time
+   *  (8 Dec 2026). The same reading as the menu: no grants = unrestricted. */
+  companyHas(permission: string): boolean {
+    return this.isSntSuper() || this.companyAllows(permission);
+  }
+
   /** Has the company been granted this page? A company with no grants at all
    *  is fresh and unrestricted — the reading everything else here takes —
    *  except for an opt-in page. */
@@ -345,8 +367,8 @@ export class AuthService implements OnDestroy {
     { permission: 'page:analytics-factory',     path: '/factory' },
     { permission: 'page:analytics-oee',         path: '/oee-dashboard' },
     { permission: 'page:analytics-maintenance', path: '/maintenance-dashboard' },
-    { permission: 'page:analytics-preventive',  path: '/preventive-maintenance' },
-    { permission: 'page:analytics-periodic',    path: '/periodic-maintenance' },
+    { permission: 'page:analytics-preventive:view', path: '/periodic-maintenance' },
+    { permission: 'page:analytics-periodic:view',   path: '/periodic-maintenance' },
     { permission: 'page:analytics-downtime',    path: '/downtime-analysis' },
     { permission: 'page:analytics-alarms',      path: '/alarm-report' },
     { permission: 'page:analytics-operators',   path: '/operator-performance' },
@@ -361,15 +383,19 @@ export class AuthService implements OnDestroy {
     { permission: 'page:dashboard',          path: '/dashboard' },
     ...AuthService.ANALYTICS_LANDINGS,
     { permission: 'page:maintenance-report', path: '/maintenance-report' },
-    { permission: 'page:oee-reports',        path: '/reports' },
-    { permission: 'page:reports',            path: '/reports' },
+    { permission: 'page:oee-reports:view',   path: '/reports' },
+    { permission: 'page:reports:view',       path: '/reports' },
+    { permission: 'page:oee-hourly-report:view', path: '/reports' },
+    { permission: 'page:shift-oee-report:view',   path: '/reports' },
     { permission: 'page:charts',             path: '/charts' },
-    { permission: 'page:quality',            path: '/quality' },
+    { permission: 'page:quality:view',       path: '/quality' },
+    { permission: 'page:quality-report:view', path: '/reports' },
     { permission: 'page:programs',           path: '/programs' },
     { permission: 'page:maintenance',        path: '/maintenance' },
     { permission: 'page:alarms',             path: '/alarms' },
     { permission: 'page:downtime',           path: '/downtime' },
     { permission: 'page:machines',           path: '/machines' },
+    { permission: 'page:hour-rates:view',    path: '/hour-rates' },
     { permission: 'page:component',          path: '/component' },
     { permission: 'page:job',                path: '/job' },
     { permission: 'page:shifts',             path: '/shifts' },

@@ -33,9 +33,18 @@
           </div>
 
           <div>
-            <label class="ui-label" for="shiftName">Shift name</label>
-            <input id="shiftName" class="ui-input" formControlName="shift_name"
-                   placeholder="e.g. Morning Shift" autocomplete="off" />
+            <label class="ui-label" for="shiftName">
+              Shift name<span class="ui-req" aria-hidden="true">*</span>
+            </label>
+            <input id="shiftName" class="ui-input" formControlName="shift_name" maxlength="50"
+                   placeholder="e.g. Morning Shift" autocomplete="off" aria-required="true"
+                   [class.is-invalid]="invalid('shift_name')"
+                   [attr.aria-invalid]="invalid('shift_name')"
+                   [attr.aria-describedby]="invalid('shift_name') ? 'shiftNameErr' : 'shiftNameHint'" />
+            <p *ngIf="!invalid('shift_name')" id="shiftNameHint" class="ui-hint">Shown on every page and report.</p>
+            <p *ngIf="invalid('shift_name')" id="shiftNameErr" class="ui-error" role="alert">
+              {{ form.get('shift_name')?.hasError('maxlength') ? 'Use at most 50 characters.' : 'Shift name is required.' }}
+            </p>
           </div>
         </div>
 
@@ -166,8 +175,11 @@
       <div class="ui-dialog-footer is-split">
         <p class="ui-hint !mt-0"><span class="ui-req" aria-hidden="true">*</span> Required fields</p>
         <div class="flex items-center gap-2">
-          <button type="button" class="ui-btn small ui-btn-ghost" (click)="close.emit()">Cancel</button>
+          <button type="button" class="ui-btn small ui-btn-ghost" (click)="close.emit()">
+            <span class="ui-tab-icon material-icons" aria-hidden="true">close</span>
+            Cancel</button>
           <button type="button" class="ui-btn small ui-btn-primary" (click)="submit()" [disabled]="saving">
+<span class="ui-tab-icon material-icons" aria-hidden="true">add</span>
             <span *ngIf="saving" class="ui-spinner" aria-hidden="true"></span>
             {{ saving ? 'Saving…' : (data ? 'Save changes' : 'Create shift') }}
           </button>

@@ -20,7 +20,7 @@
           <mat-icon>close</mat-icon>
         </button>
       </div>
-      <button class="btn-primary" (click)="openCreate()" *ngIf="auth.hasAction('shifts', 'create')">
+      <button class="mexa-submit" (click)="openCreate()" *ngIf="auth.hasAction('shifts', 'create')">
         <mat-icon>add</mat-icon>
         New Shift
       </button>
@@ -37,7 +37,7 @@
     </div>
 
     <div class="table-wrapper" tabindex="0" role="region" aria-label="Shifts table">
-      <table mat-table [dataSource]="pagedRows" matSort class="ent-table">
+      <table mat-table [dataSource]="pagedRows" class="ent-table" [mexaTable]="shiftTable">
 
         <!-- # -->
         <ng-container matColumnDef="index">
@@ -47,19 +47,19 @@
 
         <!-- Code -->
         <ng-container matColumnDef="shift_code">
-          <th mat-header-cell *matHeaderCellDef mat-sort-header>Code</th>
+          <th mat-header-cell *matHeaderCellDef mexaCol="shift_code">Code</th>
           <td mat-cell *matCellDef="let r"><span class="serial-no code">{{ r.shift_code }}</span></td>
         </ng-container>
 
         <!-- Name -->
         <ng-container matColumnDef="shift_name">
-          <th mat-header-cell *matHeaderCellDef mat-sort-header>Name</th>
+          <th mat-header-cell *matHeaderCellDef mexaCol="shift_name">Name</th>
           <td mat-cell *matCellDef="let r" class="strong">{{ r.shift_name }}</td>
         </ng-container>
 
         <!-- Time -->
         <ng-container matColumnDef="time">
-          <th mat-header-cell *matHeaderCellDef>Time</th>
+          <th mat-header-cell *matHeaderCellDef mexaCol="time">Time</th>
           <td mat-cell *matCellDef="let r">
             <span class="num">{{ formatTime(r.start_time) }} – {{ formatTime(r.end_time) }}</span>
           </td>
@@ -67,13 +67,13 @@
 
         <!-- Break -->
         <ng-container matColumnDef="break_minutes">
-          <th mat-header-cell *matHeaderCellDef mat-sort-header class="qty">Break (min)</th>
+          <th mat-header-cell *matHeaderCellDef mexaCol="break_minutes" class="qty">Break (min)</th>
           <td mat-cell *matCellDef="let r" class="qty">{{ r.break_minutes }}</td>
         </ng-container>
 
         <!-- Status -->
         <ng-container matColumnDef="is_active">
-          <th mat-header-cell *matHeaderCellDef>Status</th>
+          <th mat-header-cell *matHeaderCellDef mexaCol="is_active">Status</th>
           <td mat-cell *matCellDef="let r">
             <mat-slide-toggle [aria-label]="(r.shift_name || r.shift_code) + ' – ' + (r.is_active ? 'Active' : 'Inactive')" color="primary" [checked]="r.is_active" (change)="toggle(r)"
               [matTooltip]="r.is_active ? 'Active' : 'Inactive'">{{ r.is_active ? 'Active' : 'Inactive' }}</mat-slide-toggle>
@@ -108,7 +108,7 @@
 
     <!-- Paginator -->
     <mat-paginator
-      [length]="filteredRows.length"
+      [length]="shownCount"
       [pageSize]="limit"
       [pageSizeOptions]="[5, 10, 20]"
       showFirstLastButtons
@@ -129,7 +129,7 @@
           <div>
             <h2 id="delTitle" class="ui-dialog-title">Delete Shift</h2>
             <p id="delBody" class="ui-dialog-subtitle">
-              Delete <strong>{{ deleteTarget.shift_code }}</strong>? This cannot be undone.
+              Delete <strong>{{ deleteTarget.shift_name || deleteTarget.shift_code }}</strong>? This cannot be undone.
             </p>
           </div>
         </div>

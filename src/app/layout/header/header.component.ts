@@ -4,6 +4,7 @@ import { NavigationEnd, Router, RouterModule } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { NAV_MENUS, NavItem, pathMatches } from '../nav-menu';
 import { AuthService } from '../../core/services/auth.service';
+import { ThemeService } from '../../core/services/theme.service';
 import { NotificationBellComponent } from '../../shared/notification-bell/notification-bell.component';
 import { MatIconModule } from '@angular/material/icon';
 import { SocketService } from '../../core/services/socket.service';
@@ -11,6 +12,8 @@ import { BRAND } from '../../brand';
 import { pageKey } from '../page-identity';
 import { SidebarComponent } from './sidebar.component';
 import { PageDestination, PagePaletteComponent } from './page-palette.component';
+import { NO_PERSON, StoredImageDirective } from '../../shared/stored-image.directive';
+import { roleLabel } from '../../shared/account-role';
 
 /** One destination in the "Go to a page" palette. */
 type PaletteItem = PageDestination;
@@ -18,7 +21,7 @@ type PaletteItem = PageDestination;
 @Component({
   standalone: true,
   selector: 'app-header',
-  imports: [CommonModule, RouterModule, NotificationBellComponent, MatIconModule, SidebarComponent, PagePaletteComponent],
+  imports: [CommonModule, RouterModule, NotificationBellComponent, MatIconModule, SidebarComponent, PagePaletteComponent, StoredImageDirective],
   templateUrl: './header.component.html',
   styleUrl: './header.component.scss',
 })
@@ -38,6 +41,10 @@ export class HeaderComponent implements OnInit, OnDestroy {
   userRole = '';
   companyName = '';
   planName = '';
+  /** The company's picture in the account button (3 Dec 2026, the user: "profile picture of the customer company"). */
+  companyLogo = '';
+  readonly noPerson = NO_PERSON;
+  private accountSub?: Subscription;
 
   isSntSuper = false;
 
@@ -50,7 +57,9 @@ export class HeaderComponent implements OnInit, OnDestroy {
     private router: Router,
     private auth: AuthService,
     public  socket: SocketService,
-    private cdr: ChangeDetectorRef
+    private cdr: ChangeDetectorRef,
+    /** light/dark: the bar's button and Settings → Appearance are the one choice */
+    public  theme: ThemeService
   ) {}
 
   /*
@@ -73,11 +82,16 @@ export class HeaderComponent implements OnInit, OnDestroy {
     this.userName    = user.username || user.company_name || 'Admin';
     this.userEmail   = user.email || '';
     this.isSntSuper  = this.auth.isSntSuper();
-    this.userRole    = this.isSntSuper ? 'Platform Admin'
-                     : user.roles?.includes('COMPANY_ADMIN') ? 'Company Admin'
-                     : user.roles?.[0] || 'User';
+    // as My Profile names it: "Operator", not "OPERATOR"
+    this.userRole    = this.isSntSuper ? 'Platform Admin' : roleLabel(user.roles || [], user.user_type);
     this.planName    = user.plan?.plan_name || '';
     this.companyName = user.company_name || '';
+    this.companyLogo = user.company_logo_url || '';
+    // set on My Profile, or brought by a refresh: the button follows at once
+    this.accountSub = this.auth.accountChanged$.subscribe(() => {
+      this.companyLogo = this.auth.getUser()?.company_logo_url || '';
+      this.touch();
+    });
 
     // SNT_SUPER: show Companies as the admin landing
     if (this.isSntSuper) {
@@ -109,6 +123,7 @@ export class HeaderComponent implements OnInit, OnDestroy {
   ngOnDestroy() {
     this.routeSubscription?.unsubscribe();
     this.grantsSub?.unsubscribe();
+    this.accountSub?.unsubscribe();
     if (this.isMobileMenuOpen) document.body.style.overflow = this.bodyOverflow;
   }
 

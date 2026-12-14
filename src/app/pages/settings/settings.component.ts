@@ -8,29 +8,18 @@ import { AlarmNotificationSettingsComponent } from './alarm-notification-setting
 /**
  * Personal display and alarm preferences, plus company administration. How
  * much Mexa AI may be used is not here: S&T alone sets it (23 Oct 2026).
+ *
+ * 10 Dec 2026, the user: "Settings page also look better, very professional
+ * feel". Each section is a card with a head (its title, and its reach as a
+ * chip), and every setting is one row: an icon tile, what it is and does, and
+ * its switch or link. My Profile, its neighbour in the account menu, uses the
+ * same shapes. The look is in styles/_settings.scss, keyed to the page.
  */
 @Component({
   selector: 'app-settings',
   standalone: true,
   imports: [CommonModule, RouterLink, AlarmNotificationSettingsComponent],
-  templateUrl: './settings.component.html',
-  styles: [`
-    .set-grid { display: grid; gap: 1rem; width: 100%; max-width: 48rem; margin: 0 auto; }
-    .set-grid .mexa-card + .mexa-card { margin-top: 0; }
-    .set-content { display: flex; align-items: center; gap: .75rem; min-width: 0; }
-    .set-text { min-width: 0; }
-    .mexa-switch { flex: none; }
-    .set-icon { flex: none; width: 2.25rem; height: 2.25rem; border-radius: 10px; display: grid; place-items: center;
-                background: var(--mexa-row-alt); color: #3a4ab8; font-size: 1.25rem; }
-    :host-context(.dark) .set-icon { color: #b9b6ff; }
-    .set-link { color: inherit; text-decoration: none; border-radius: 10px; margin: 0 -.5rem; padding: .75rem .5rem;
-                transition: background-color .2s ease; }
-    .set-link:hover { background: var(--mexa-row-alt); }
-    .set-link:focus-visible { outline: 2px solid #3a4ab8; outline-offset: 2px; }
-    .set-link .set-text { flex: 1; }
-    .set-chevron { flex: none; color: var(--mexa-ink-3); }
-    @media (prefers-reduced-motion: reduce) { .set-link { transition: none; } }
-  `]
+  templateUrl: './settings.component.html'
 })
 export class SettingsComponent {
   readonly companyAdmin: boolean;

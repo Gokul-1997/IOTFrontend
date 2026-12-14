@@ -20,7 +20,7 @@
           <mat-icon>close</mat-icon>
         </button>
       </div>
-      <button class="btn-primary" (click)="openCreate()" *ngIf="auth.hasAction('operators', 'create')">
+      <button class="mexa-submit" (click)="openCreate()" *ngIf="auth.hasAction('operators', 'create')">
         <mat-icon>person_add</mat-icon>
         Add Operator
       </button>
@@ -35,7 +35,7 @@
     </div>
 
     <div class="table-wrapper" tabindex="0" role="region" aria-label="Operators table">
-      <table mat-table [dataSource]="rows" class="machines-table">
+      <table mat-table [dataSource]="rows" class="machines-table" [mexaTable]="operatorTable">
 
         <!-- # -->
         <ng-container matColumnDef="index">
@@ -45,19 +45,29 @@
 
         <!-- Code -->
         <ng-container matColumnDef="operator_code">
-          <th mat-header-cell *matHeaderCellDef class="thead-custm">Employee Id</th>
+          <th mat-header-cell *matHeaderCellDef mexaCol="code" class="thead-custm">Employee Id</th>
           <td mat-cell *matCellDef="let r"><span class="serial-no code">{{ r.operator_code }}</span></td>
         </ng-container>
 
         <!-- Name -->
         <ng-container matColumnDef="operator_name">
-          <th mat-header-cell *matHeaderCellDef class="thead-custm">Name</th>
-          <td mat-cell *matCellDef="let r" class="strong">{{ r.operator_name }}</td>
+          <th mat-header-cell *matHeaderCellDef mexaCol="name" class="thead-custm">Name</th>
+          <td mat-cell *matCellDef="let r" class="strong">
+            <!-- the operator's photo, or their initials (3 Dec 2026); a click on the photo shows it in full -->
+            <span class="op-person">
+              <button *ngIf="r.photo_url; else initialsOf" type="button" class="photo-open is-round" (click)="viewPhoto(r)"
+                      [attr.aria-label]="'View the photo of ' + r.operator_name" title="View photo">
+                <img [appStoredImage]="r.photo_url" [imageFallback]="noPerson" alt="" class="op-avatar" />
+              </button>
+              <ng-template #initialsOf><span class="op-avatar op-initials" aria-hidden="true">{{ initials(r.operator_name) }}</span></ng-template>
+              <span>{{ r.operator_name }}</span>
+            </span>
+          </td>
         </ng-container>
 
         <!-- Shift -->
         <ng-container matColumnDef="shift">
-          <th mat-header-cell *matHeaderCellDef class="thead-custm col-md">Shift</th>
+          <th mat-header-cell *matHeaderCellDef mexaCol="shift" class="thead-custm col-md">Shift</th>
           <td mat-cell *matCellDef="let r" class="col-md">
             <div class="flex gap-2 items-center">
               <span>{{ r.shift_name || '—' }}</span>
@@ -68,9 +78,24 @@
           </td>
         </ng-container>
 
+        <!-- Current machine: the machine(s) the operator is on now; one starting on a later day says from when -->
+        <ng-container matColumnDef="current_machine">
+          <th mat-header-cell *matHeaderCellDef mexaCol="machine" class="thead-custm col-md">Current machine</th>
+          <td mat-cell *matCellDef="let r" class="col-md">
+            <ul *ngIf="r.current_machines?.length; else notAssigned" class="op-machines"
+                [attr.aria-label]="'Machines of ' + r.operator_name">
+              <li *ngFor="let m of r.current_machines">
+                <span class="serial-no strong">{{ m.name }}</span>
+                <span *ngIf="m.upcoming" class="sub-text"> from {{ fromDay(m.from) }}</span>
+              </li>
+            </ul>
+            <ng-template #notAssigned><span class="sub-text">Not assigned</span></ng-template>
+          </td>
+        </ng-container>
+
         <!-- Machines -->
         <ng-container matColumnDef="machines">
-          <th mat-header-cell *matHeaderCellDef class="thead-custm qty col-md">Machines</th>
+          <th mat-header-cell *matHeaderCellDef mexaCol="machines" class="thead-custm qty col-md">Machines</th>
           <td mat-cell *matCellDef="let r" class="qty col-md">
             {{ r.machine_count || r.machines?.length || 0 }}
           </td>

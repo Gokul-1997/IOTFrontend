@@ -82,7 +82,7 @@
        opens the machine-wise table behind it (Reports → Machine OEE, same
        dates and shift, ranked by that figure) for anyone who may open it. -->
   <div class="mexa-kpis">
-    <div class="mexa-kpi navy" [class.mexa-kpi-drill]="canOpenMachineOee">
+    <div class="mexa-kpi kpi1" [class.mexa-kpi-drill]="canOpenMachineOee">
       <div class="mexa-kpi-head">
         <span class="mexa-kpi-label">Average<br>OEE <app-metric-help topic="oee"></app-metric-help></span>
         <span class="mexa-kpi-icon navy" aria-hidden="true">
@@ -106,7 +106,7 @@
       </p>
     </div>
 
-    <div class="mexa-kpi green" [class.mexa-kpi-drill]="canOpenMachineOee">
+    <div class="mexa-kpi kpi1" [class.mexa-kpi-drill]="canOpenMachineOee">
       <div class="mexa-kpi-head">
         <span class="mexa-kpi-label">Average<br>Availability <app-metric-help topic="availability"></app-metric-help></span>
         <span class="mexa-kpi-icon green" aria-hidden="true">
@@ -120,7 +120,7 @@
       </p>
     </div>
 
-    <div class="mexa-kpi sky" [class.mexa-kpi-drill]="canOpenMachineOee">
+    <div class="mexa-kpi kpi2" [class.mexa-kpi-drill]="canOpenMachineOee">
       <div class="mexa-kpi-head">
         <span class="mexa-kpi-label">Average<br>Performance <app-metric-help topic="performance"></app-metric-help></span>
         <span class="mexa-kpi-icon sky" aria-hidden="true">
@@ -134,7 +134,7 @@
       </p>
     </div>
 
-    <div class="mexa-kpi purple" [class.mexa-kpi-drill]="canOpenMachineOee">
+    <div class="mexa-kpi kpi2" [class.mexa-kpi-drill]="canOpenMachineOee">
       <div class="mexa-kpi-head">
         <span class="mexa-kpi-label">Average<br>Quality <app-metric-help topic="quality"></app-metric-help></span>
         <span class="mexa-kpi-icon purple" aria-hidden="true">
@@ -148,7 +148,7 @@
       </p>
     </div>
 
-    <div class="mexa-kpi blue" [class.mexa-kpi-drill]="canOpenMachineOee">
+    <div class="mexa-kpi kpi3" [class.mexa-kpi-drill]="canOpenMachineOee">
       <div class="mexa-kpi-head">
         <span class="mexa-kpi-label">Total<br>Production <app-metric-help topic="produced"></app-metric-help></span>
         <span class="mexa-kpi-icon blue " aria-hidden="true">
@@ -159,7 +159,7 @@
       <p class="mexa-kpi-sub">{{ data.kpis.good | number }} good · {{ data.kpis.rejected | number }} rejected</p>
     </div>
 
-    <div class="mexa-kpi yellow" [class.mexa-kpi-drill]="canOpenMachineOee">
+    <div class="mexa-kpi kpi3" [class.mexa-kpi-drill]="canOpenMachineOee">
       <div class="mexa-kpi-head">
         <span class="mexa-kpi-label">Total<br>Downtime <app-metric-help topic="idle_time"></app-metric-help></span>
         <span class="mexa-kpi-icon yellow" aria-hidden="true">
@@ -248,7 +248,7 @@
   </span></div> -->
   <div class="flex flex-col text-center">
           <span class="text-center">{{ gradeWord(grade(m)) }}</span>
-          <small>{{ m.produced | number }} pcs<ng-container *ngIf="m.idle_cost != null"> · <span [title]="costHint">{{ rupees(m.idle_cost) }} idle</span></ng-container></small>
+          <small>{{ m.produced | number }} pcs<ng-container *ngIf="pricesTime && m.idle_cost != null"> · <span [title]="costHint">{{ rupees(m.idle_cost) }} idle</span></ng-container></small>
         </div></div></div>
       </article>
       <p *ngIf="!pageCards.length" class="mexa-empty">
@@ -264,11 +264,12 @@
         <span><i style="--dot:#d68903"></i>60% &lt; 75% (Avg)</span>
         <span><i style="--dot:#c32b3f"></i>&lt; 60% (Needs Improvement)</span>
       </span>
-      <nav *ngIf="machineView === 'all' && cardTotalPages > 1" class="inline-flex items-center gap-1" aria-label="Machine pages">
-        <button type="button" class="mexa-pagebtn" (click)="cardGo(cardPage - 1)" [disabled]="cardPage <= 1">‹ Previous</button>
+      <!-- many pages wrap inside the card; beside the navigation rail one row ran past it -->
+      <nav *ngIf="machineView === 'all' && cardTotalPages > 1" class="inline-flex flex-wrap items-center gap-1 max-w-full" aria-label="Machine pages">
+        <button type="button" class="mexa-pagebtn whitespace-nowrap" (click)="cardGo(cardPage - 1)" [disabled]="cardPage <= 1">‹ Previous</button>
         <button *ngFor="let p of [].constructor(cardTotalPages); let i = index" type="button" class="mexa-pagebtn"
                 (click)="cardGo(i + 1)" [attr.aria-current]="cardPage === i + 1 ? 'page' : null">{{ i + 1 }}</button>
-        <button type="button" class="mexa-pagebtn" (click)="cardGo(cardPage + 1)" [disabled]="cardPage >= cardTotalPages">Next ›</button>
+        <button type="button" class="mexa-pagebtn whitespace-nowrap" (click)="cardGo(cardPage + 1)" [disabled]="cardPage >= cardTotalPages">Next ›</button>
       </nav>
     </div>
   </section>

@@ -75,6 +75,7 @@ test('chart text stays legible on the dark surface', async ({ authedPage: page }
   await page.goto('/oee-dashboard');
   await page.getByRole('tab', { name: 'Charts', exact: true }).click();
   await expect(page.locator('.mexa-kpi').first()).toBeVisible();
+  await page.getByRole('tab', { name: 'Charts', exact: true }).click();
   await page.waitForTimeout(1500);
 
   /* The theme service puts `dark` on <html>; do the same,

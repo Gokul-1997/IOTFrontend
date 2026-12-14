@@ -1,31 +1,60 @@
-<section class="mexa-card" aria-labelledby="set-alarm-notifications">
-  <h2 id="set-alarm-notifications" class="mexa-card-title mexa-card-title-left">Alarm notifications</h2>
-  <div class="alarm-row">
-    <div><p id="set-receive-alarms" class="mexa-setting-label">Receive alarm notifications</p>
-      <p id="set-receive-alarms-hint" class="mexa-setting-hint">Critical alarm alerts in your web and mobile inbox.</p></div>
+<section class="mexa-card set-card" aria-labelledby="set-alarm-notifications">
+  <div class="set-head">
+    <h2 id="set-alarm-notifications">Alarm notifications</h2>
+    <span class="set-chip is-critical"><span class="material-icons" aria-hidden="true">error</span>Critical alarms only</span>
+  </div>
+
+  <!-- the person's own inbox -->
+  <div class="set-row">
+    <span class="set-tile" aria-hidden="true"><span class="material-icons">notifications_active</span></span>
+    <div class="set-text">
+      <p id="set-receive-alarms" class="set-label">Receive alarm notifications</p>
+      <p id="set-receive-alarms-hint" class="set-hint">Critical alarm alerts in your web and mobile inbox.</p>
+    </div>
     <button type="button" role="switch" class="mexa-switch" aria-labelledby="set-receive-alarms"
       aria-describedby="set-receive-alarms-hint" [attr.aria-checked]="receive"
       [disabled]="preferenceLoading || preferenceSaving || !!preferenceError" (click)="toggleReceive()"></button>
   </div>
-  <p *ngIf="preferenceLoading || preferenceSaving || preferenceStatus" class="alarm-status" role="status">
+  <p *ngIf="preferenceLoading || preferenceSaving || preferenceStatus" class="set-status"
+     [class.is-ok]="!preferenceLoading && !preferenceSaving" role="status">
+    <span *ngIf="preferenceLoading || preferenceSaving; else savedMark" class="ui-spinner" aria-hidden="true"></span>
     {{ preferenceLoading ? 'Loading your preference…' : preferenceSaving ? 'Saving…' : preferenceStatus }}</p>
-  <div *ngIf="preferenceError" class="alarm-error" role="alert">{{ preferenceError }}
-    <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="loadPreference()">Retry preference</button></div>
+  <div *ngIf="preferenceError" class="set-alert" role="alert">
+    <span class="material-icons" aria-hidden="true">error_outline</span>
+    <span class="set-alert-text">{{ preferenceError }}</span>
+    <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="loadPreference()">Retry preference</button>
+  </div>
 
-  <div *ngIf="companyAdmin" class="alarm-company" role="group" aria-labelledby="company-critical-label">
-    <div class="alarm-scope"><span class="material-icons" aria-hidden="true">error</span>Critical only · All company machines</div>
-    <div class="alarm-row">
-      <div><p id="company-critical-label" class="mexa-setting-label">Company critical alarm alerts</p>
-        <p id="company-critical-hint" class="mexa-setting-hint">Notify immediately, with no waiting period.</p></div>
+  <!-- the company's switch, for its admin: every machine, critical alarms only -->
+  <div *ngIf="companyAdmin" class="set-group" role="group" aria-labelledby="set-company-title">
+    <p id="set-company-title" class="set-overline">For the whole company</p>
+    <div class="set-row">
+      <span class="set-tile is-critical" aria-hidden="true"><span class="material-icons">campaign</span></span>
+      <div class="set-text">
+        <p id="company-critical-label" class="set-label">Company critical alarm alerts</p>
+        <p id="company-critical-hint" class="set-hint">All company machines. Notifies at once, with no waiting period.</p>
+      </div>
       <button type="button" role="switch" class="mexa-switch" aria-labelledby="company-critical-label" aria-describedby="company-critical-hint"
         [attr.aria-checked]="companyEnabled" [disabled]="companyLoading || companySaving || companyConflict || !policy" (click)="toggleCompany()"></button>
     </div>
-    <p *ngIf="showInboxHint" class="alarm-hint">Your inbox is off. Turn on Receive alarm notifications to receive these alerts.</p>
-    <p *ngIf="companyLoading" class="alarm-status" role="status">Loading company setting…</p>
-    <div *ngIf="companyError" class="alarm-error" role="alert">{{ companyError }}
-      <button *ngIf="companyConflict || !policy" type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="loadCompany()">Reload company setting</button></div>
-    <div *ngIf="policy && (companyChanged || companySaving)" class="alarm-actions"><p class="alarm-status">Change not saved</p>
-      <button type="button" class="ui-btn ui-btn-primary ui-btn-sm" [disabled]="companySaving || companyConflict" (click)="saveCompany()">{{ companySaving ? 'Saving…' : 'Save company setting' }}</button></div>
-    <p *ngIf="companyStatus" class="alarm-status" role="status">{{ companyStatus }}</p>
+    <p *ngIf="showInboxHint" class="set-note is-info">
+      <span class="material-icons" aria-hidden="true">info</span>
+      <span>Your inbox is off. Turn on Receive alarm notifications to receive these alerts.</span></p>
+    <p *ngIf="companyLoading" class="set-status" role="status">
+      <span class="ui-spinner" aria-hidden="true"></span>Loading company setting…</p>
+    <div *ngIf="companyError" class="set-alert" role="alert">
+      <span class="material-icons" aria-hidden="true">error_outline</span>
+      <span class="set-alert-text">{{ companyError }}</span>
+      <button *ngIf="companyConflict || !policy" type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="loadCompany()">Reload company setting</button>
+    </div>
+    <div *ngIf="policy && (companyChanged || companySaving)" class="set-pending">
+      <p><span class="material-icons" aria-hidden="true">edit_note</span>Change not saved</p>
+      <button type="button" class="ui-btn ui-btn-primary ui-btn-sm" [disabled]="companySaving || companyConflict" (click)="saveCompany()">
+        <span *ngIf="companySaving" class="ui-spinner" aria-hidden="true"></span>{{ companySaving ? 'Saving…' : 'Save company setting' }}</button>
+    </div>
+    <p *ngIf="companyStatus" class="set-status is-ok" role="status">
+      <span class="material-icons" aria-hidden="true">check_circle</span>{{ companyStatus }}</p>
   </div>
 </section>
+
+<ng-template #savedMark><span class="material-icons" aria-hidden="true">check_circle</span></ng-template>

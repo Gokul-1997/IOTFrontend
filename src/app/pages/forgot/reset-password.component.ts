@@ -21,6 +21,7 @@ function passwordMatchValidator(group: AbstractControl): ValidationErrors | null
 export class ResetPasswordComponent implements OnDestroy {
 
   token!: string;
+  isSetup = false;
   message = '';
   success = false;
   loading = false;
@@ -40,6 +41,7 @@ export class ResetPasswordComponent implements OnDestroy {
     private cdr: ChangeDetectorRef
   ) {
     this.token = this.route.snapshot.params['token'];
+    this.isSetup = this.route.snapshot.queryParamMap.get('mode') === 'setup';
   }
 
   submit() {
@@ -55,7 +57,10 @@ export class ResetPasswordComponent implements OnDestroy {
       }))
       .subscribe({
         next: () => {
-          this.message = 'Password reset successful. Redirecting to login...';
+          this.loading = false;
+          this.message = this.isSetup
+            ? 'Your password is set. Redirecting to sign in...'
+            : 'Your password has been reset. Redirecting to sign in...';
           this.success = true;
           /* Zoneless: without this the confirmation never appears and the
              user is redirected from a page that still looks like a form. */
@@ -63,7 +68,8 @@ export class ResetPasswordComponent implements OnDestroy {
           this.redirectTimer = setTimeout(() => this.router.navigate(['/login']), 2000);
         },
         error: (err) => {
-          this.message = err.error?.message || 'Reset failed';
+          this.loading = false;
+          this.message = err.error?.message || 'Unable to save your password. Please try again.';
           this.cdr.markForCheck();
         }
       });

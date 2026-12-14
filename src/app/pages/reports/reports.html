@@ -88,6 +88,10 @@
         <img src="../images/icons/FileXls.svg" alt="Excel" class="w-5 h-5"/>
         Excel
       </button>
+      <button *ngIf="canExportTab" type="button" (click)="toolbarPdf()"
+        [attr.aria-label]="'Export PDF: ' + tabLabel" [disabled]="exportDisabled" class="ui-btn ui-btn-ghost">
+        <span class="material-icons" aria-hidden="true">picture_as_pdf</span> PDF
+      </button>
 
     </div>
     </div>
@@ -152,7 +156,7 @@
       <!-- Machine -->
       <div class="flex flex-col gap-1">
         <label class="label_custom">Machine</label>
-        <select [(ngModel)]="filters.machine_id" (change)="onMachineChange()"
+        <select appSearchSelect [(ngModel)]="filters.machine_id" (change)="onMachineChange()"
           class="filter-select" aria-label="Machine" >
           <option value="">All Machines</option>
           <option *ngFor="let m of machines" [value]="m.id">{{ m.name }}</option>
@@ -162,7 +166,7 @@
       <!-- Operator -->
       <div class="flex flex-col gap-1">
         <label class="label_custom">Operator</label>
-        <select [(ngModel)]="filters.operator_id"
+        <select appSearchSelect [(ngModel)]="filters.operator_id"
           class="filter-select" aria-label="Operator" >
           <option value="">All Operators</option>
           <option *ngFor="let o of operators" [value]="o.id">{{ o.name }}</option>
@@ -182,7 +186,7 @@
       <!-- Reset: today, every machine, operator and shift -->
       <div class="flex gap-2">
         <button type="button" (click)="resetFilters()"
-          class="btn-clear flex-1 min-w-0 inline-flex items-center justify-center gap-1">
+          class="ui-btn ui-btn-ghost flex-1 min-w-0 inline-flex items-center justify-center gap-1">
           <span class="material-icons text-[18px]" aria-hidden="true">restart_alt</span> Reset
         </button>
       </div>
@@ -197,9 +201,10 @@
     ══════════════════════════════════════════════ -->
     <p *ngIf="rangeTooLong" class="mexa-note mexa-note-warn mt-3" role="status">
       This range covers {{ rangeDays }} days — more than the {{ maxDirectDays }} shown on screen.
-      Press Excel or Export CSV and the report will be emailed to you.
+      Choose Excel, CSV or PDF and the report will be emailed to you.
     </p>
-    <p *ngIf="loadErr" class="mexa-note mexa-note-bad mt-3" role="alert">{{ loadErr }}</p>
+    <p *ngIf="filterListsError" class="mexa-note mexa-note-bad mt-3" role="alert">{{ filterListsError }} <button type="button" class="underline" (click)="loadFilterLists()">Retry filters</button></p>
+    <p *ngIf="loadErr" class="mexa-note mexa-note-bad mt-3" role="alert">{{ loadErr }} <button *ngIf="reportFailed" type="button" class="underline" (click)="loadReport()">Retry report</button></p>
 
     <!-- Active filter chips -->
     <div *ngIf="filters.machine_id || filters.operator_id || filters.shift_id || filters.date_to !== filters.date_from"
@@ -235,7 +240,10 @@
        KPI CARDS
   ══════════════════════════════════════════════ -->
   <!-- KPI CARDS — controlled by widget:kpi -->
-  <div *ngIf="auth.hasWidget('reports', 'kpi')" class="reports-kpis mexa-kpis rep-kpis">
+  <p *ngIf="!loading && summary.energy_coverage?.energy_complete === false" class="text-sm mb-3" role="status">Energy readings are incomplete. Totals include measured consumption only.</p>
+  <p *ngIf="activeTab === 'production'" class="ui-hint mb-3">Part names and operations are from jobs recorded in each hour. Rejections and reworks are shift totals, shown once per machine and shift.</p>
+  <p *ngIf="activeTab === 'quality'" class="ui-hint mb-3">Assigned Operator is based on the machine and shift assignments for that date. Recorded By identifies who entered the quantities.</p>
+  <div *ngIf="canViewSummary" class="reports-kpis mexa-kpis rep-kpis">
     <div *ngFor="let kpi of kpis" class="mexa-kpi repcard flex items-center">
       <div class="bg-white/20 rounded-lg p-2 mr-2 grid place-items-center" aria-hidden="true"><span class="material-icons text-[22px]">{{ kpi.icon }}</span></div>
       <div>
@@ -275,20 +283,14 @@
       text="Nothing was recorded for this date range, machine, operator or shift. Choose other filters."></app-state>
 
     <!-- Data table -->
-    <div *ngIf="!loading && rows.length > 0 && selectedCount > 0" class="mexa-tablewrap is-scroll" tabindex="0" role="region" aria-label="Report table — scroll to see every row and column">
+    <div *ngIf="!loading && rows.length > 0 && selectedCount > 0" class="is-scroll" tabindex="0" role="region" aria-label="Report table — scroll to see every row and column">
      <div class="table-wrap">
-      <table class="mexa-table is-dense is-striped">
+      <table class="mexa-table is-dense is-striped" [mexaTable]="tbl">
         <thead>
           <tr>
             <th scope="col" class="col-index">#</th>
-            <!-- a quantity column lines up on the right; the header is the sort button -->
-            <th scope="col" *ngFor="let col of activeColumns" [class.qty]="col.align && col.align !== 'left'"
-                [attr.aria-sort]="sortCol === col.key ? (sortDir === 'asc' ? 'ascending' : 'descending') : null">
-              <button type="button" class="mexa-sort" (click)="sort(col.key)" [attr.aria-current]="sortCol === col.key">
-                {{ col.label }}
-                <span class="mexa-sort-arrow" aria-hidden="true">{{ sortCol === col.key ? (sortDir === 'asc' ? '▲' : '▼') : '⇅' }}</span>
-              </button>
-            </th>
+            <!-- a quantity column lines up on the right; the header sorts it (shared/table) -->
+            <th scope="col" *ngFor="let col of activeColumns" [class.qty]="col.align && col.align !== 'left'" [mexaCol]="col.key">{{ col.label }}</th>
           </tr>
         </thead>
         <tbody>

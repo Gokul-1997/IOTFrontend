@@ -5,7 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { Router, RouterLink } from '@angular/router';
 import { NgApexchartsModule } from 'ng-apexcharts';
-import { Subject, takeUntil, catchError, of } from 'rxjs';
+import { Subject, takeUntil, catchError, of, timeout, TimeoutError } from 'rxjs';
 import { FactoryService } from './factory.service';
 import { ChartMemo } from '../../shared/chart-memo';
 import { SkeletonComponent } from '../../shared/skeleton/skeleton';
@@ -18,6 +18,7 @@ import { compactQty, qty } from '../../shared/format-number';
 import { BAR_HOVER, barFigures, columnFigures } from '../../shared/bar-figures';
 import { SEVERITY } from '../../shared/severity';
 import { AuthService } from '../../core/services/auth.service';
+import { SearchSelectDirective } from '../../shared/search-select.directive';
 
 /* ─────────────────────────────────────────────────────────────
    Phase 2 · Screen 1 — Factory Overall Dashboard
@@ -29,6 +30,8 @@ import { AuthService } from '../../core/services/auth.service';
 ───────────────────────────────────────────────────────────── */
 
 const POLL_MS = 60_000;
+/** Longer than the server's own proxy limit (65 s), so its 504 usually answers first. */
+const SLOW_MS = 70_000;
 
 /*
  * Where each tile and card leads — the page with the records behind the
@@ -42,7 +45,7 @@ const TARGETS = {
   oee:        { path: '/oee-dashboard',     permission: 'page:analytics-oee',      name: 'OEE Dashboard',     day: true,  shift: true,  machine: true },
   downtime:   { path: '/downtime-analysis', permission: 'page:analytics-downtime', name: 'Downtime Analysis', day: true,  shift: true,  machine: true },
   energy:     { path: '/energy-dashboard',  permission: 'page:analytics-energy',   name: 'Energy Dashboard',  day: true,  shift: false, machine: true },
-  alarms:     { path: '/alarm-report',      permission: 'page:analytics-alarms',   name: 'Alarm Report',      day: true,  shift: false, machine: true },
+  alarms:     { path: '/alarm-report',      permission: 'page:analytics-alarms',   name: 'Alarms',            day: true,  shift: false, machine: true },
   production: { path: '/reports',           permission: 'page:reports',            name: 'Production report', day: true, shift: true,  machine: true }
 } as const;
 export type FactoryTarget = keyof typeof TARGETS;
@@ -50,7 +53,7 @@ export type FactoryTarget = keyof typeof TARGETS;
 @Component({
   selector: 'app-factory',
   standalone: true,
-  imports: [MetricHelpComponent, AutoApplyDirective, FilterPanelDirective, ReportDateDirective, CommonModule, FormsModule, MatIconModule, RouterLink, NgApexchartsModule, SkeletonComponent],
+  imports: [MetricHelpComponent, AutoApplyDirective, FilterPanelDirective, ReportDateDirective, CommonModule, FormsModule, MatIconModule, RouterLink, NgApexchartsModule, SkeletonComponent, SearchSelectDirective],
   templateUrl: './factory.component.html',
   styles: [`
     /* a card's way to the page with its records */
@@ -63,6 +66,7 @@ export type FactoryTarget = keyof typeof TARGETS;
     .fx-more a:hover, .fx-rank-link:hover { text-decoration: underline; }
     .fx-more a:focus-visible, .fx-rank-link:focus-visible { outline: 2px solid var(--mexa-submit); outline-offset: 2px; }
     .fx-more mat-icon { width: 1rem; height: 1rem; font-size: 1rem; }
+    .fx-shift-status { font-size: .72rem; color: var(--mexa-ink-3); }
   `]
 })
 export class FactoryComponent implements OnInit, OnDestroy {
@@ -101,6 +105,7 @@ export class FactoryComponent implements OnInit, OnDestroy {
   private destroy$ = new Subject<void>();
   /** A filter change: fetch now, and start the minute's polling again from here. */
   private refresh$ = new Subject<void>();
+  private requestedFilters = '';
 
   constructor(
     private svc: FactoryService,
@@ -167,19 +172,36 @@ export class FactoryComponent implements OnInit, OnDestroy {
   }
 
   private fetch$() {
+    const filters = {
+      date: this.selectedDate, shift_id: this.selectedShift, machine_id: this.selectedMachine
+    };
+    const key = JSON.stringify(filters);
+    if (key !== this.requestedFilters) {
+      this.data = null;
+      this.updatedAt = '';
+      this.errorMsg = '';
+      this.shiftSeries = this.trendSeries = this.energySeries = [];
+      this.requestedFilters = key;
+    }
+    // a failed refresh keeps its message until an answer replaces it
     this.loading = true;
-    this.errorMsg = '';
     this.cdr.markForCheck();
-    return this.svc.getFactory({
-      date:       this.selectedDate,
-      shift_id:   this.selectedShift,
-      machine_id: this.selectedMachine
-    }).pipe(
+    return this.svc.getFactory(filters).pipe(
+      timeout({ first: SLOW_MS }),
       catchError(err => {
-        this.errorMsg = err?.error?.message || 'Unable to load factory dashboard.';
+        this.errorMsg = this.failure(err);
         return of(null);
       })
     );
+  }
+
+  /** What went wrong, in words: too slow, no connection, or the server's own sentence. */
+  private failure(err: any): string {
+    if (err instanceof TimeoutError || err?.status === 504) {
+      return 'The factory dashboard is taking too long to load. It tries again every minute.';
+    }
+    if (err?.status === 0) return 'Cannot reach the server. Check the connection — the dashboard tries again every minute.';
+    return err?.error?.message || 'Unable to load factory dashboard.';
   }
 
   private apply(res: any): void {
@@ -193,15 +215,14 @@ export class FactoryComponent implements OnInit, OnDestroy {
     }
 
     const d = res.data;
+    this.errorMsg = '';
     this.data = d;
     this.updatedAt = updatedLabel(d.updated_at);
 
-    /* shift-wise production, each shift labelled with its hours as the mock does */
-    this.shiftCategories = (d.shiftwise || []).map((s: any) =>
-      s.start_time ? [s.shift_code, `(${this.hhmm(s.start_time)} - ${this.hhmm(s.end_time)})`] as any : s.shift_code);
+    this.shiftCategories = (d.shiftwise || []).map((s: any) => s.shift_name || s.shift_code);
     this.shiftSeries = [{
       name: 'Produced',
-      data: (d.shiftwise || []).map((s: any) => s.produced)
+      data: (d.shiftwise || []).map((s: any) => s.target ? s.actual : s.produced)
     }];
 
     /* Production Trend: actual against target, hour by hour (the mock's two
@@ -212,11 +233,11 @@ export class FactoryComponent implements OnInit, OnDestroy {
     );
     const hasTarget = trend.some((t: any) => t.target != null);
     this.trendSeries = trend.length ? [
-      { name: 'Actual', data: trend.map((t: any) => t.produced) },
+      { name: 'Actual', data: trend.map((t: any) => this.hasProductionTarget ? (t.actual ?? null) : t.produced) },
       ...(hasTarget ? [{ name: 'Target', data: trend.map((t: any) => t.target) }] : [])
     ] : [];
-    this.energySeries = trend.some((t: any) => t.kwh > 0)
-      ? [{ name: 'Energy (kWh)', data: trend.map((t: any) => t.kwh) }] : [];
+    this.energySeries = trend.some((t: any) => t.kwh != null && Number.isFinite(Number(t.kwh)))
+      ? [{ name: 'Energy (kWh)', data: trend.map((t: any) => t.kwh == null ? null : Number(t.kwh)) }] : [];
 
     /* downtime split by reason */
     const reasons = d.downtime?.by_reason || [];
@@ -263,13 +284,21 @@ export class FactoryComponent implements OnInit, OnDestroy {
     return Number.isFinite(n) ? Math.round(n * 10) / 10 : 0;
   }
 
-  /** Running share of manned time — the "Overall Utilization" tile. */
-  get utilisation(): number | null {
-    const run = Number(this.data?.time?.run_seconds || 0);
-    const idle = Number(this.data?.time?.idle_seconds || 0);
-    // null rather than 0 when nothing was recorded: "0% utilised" and
-    // "nothing reported" are different claims.
-    return (run + idle) > 0 ? Math.round((run / (run + idle)) * 100) : null;
+  get downtimeCostText(): string {
+    const downtime = this.data?.downtime;
+    if (downtime?.downtime_cost === undefined) return '—';
+    if (!downtime.downtime_cost_machines?.of) return '₹0';
+    if (downtime.downtime_cost === null) return 'Not set';
+    return `₹${qty(downtime.downtime_cost, 0)}`;
+  }
+
+  get downtimeCostCoverage(): string {
+    const coverage = this.data?.downtime?.downtime_cost_machines;
+    if (!coverage) return '';
+    if (!coverage.of) return 'No recorded stops';
+    if (!coverage.priced) return 'No hour rates for these machines';
+    if (coverage.priced < coverage.of) return `${coverage.priced} of ${coverage.of} machines priced`;
+    return 'Recorded machine stops';
   }
 
   /** Seconds → "8h 12m", the format the shop floor reads fastest. */
@@ -296,9 +325,11 @@ export class FactoryComponent implements OnInit, OnDestroy {
   }
 
   private todayStr(): string {
-    return new Date(
-      new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' })
-    ).toISOString().split('T')[0];
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit'
+    }).formatToParts(new Date());
+    const part = (name: string) => parts.find(p => p.type === name)?.value;
+    return `${part('year')}-${part('month')}-${part('day')}`;
   }
 
   /* ── chart option blocks (kept out of the template) ── */
@@ -309,11 +340,12 @@ export class FactoryComponent implements OnInit, OnDestroy {
       chart:  { type: 'bar', height: 240, toolbar: { show: false }, fontFamily: 'inherit' },
       plotOptions: { bar: { borderRadius: 6, columnWidth: '45%', distributed: true } },
       // a column too short or narrow for its figure shows it on hover
+       
       dataLabels: columnFigures(v => `${v}`),
       colors: ['#2F2D8F', '#9365B0'],
       xaxis:  { categories: this.shiftCategories },
-      yaxis:  { title: { text: 'Qty' } },
-      grid:   { borderColor: 'rgba(148,163,184,.25)' },
+      yaxis:  { min: 0, title: { text: 'Qty' } },
+      grid:   { borderColor: 'rgba(60,79,122,.25)' },
       tooltip:{ theme: 'light', ...BAR_HOVER }
     };
   });
@@ -361,8 +393,9 @@ export class FactoryComponent implements OnInit, OnDestroy {
 
   readonly qty = qty;
 
-  /** "08:00:00" → "08:00". */
-  hhmm(t: string | null | undefined): string { return t ? String(t).slice(0, 5) : ''; }
+  shiftStatus(s: any): string {
+    return ({ upcoming: 'Not started', in_progress: 'In progress', completed: 'Completed' } as Record<string, string>)[s.status] || '';
+  }
 
   /** Share of target for the Actual vs Target bars, capped for drawing only. */
   targetBar(actual: number, target: number | null): number {
@@ -407,14 +440,22 @@ export class FactoryComponent implements OnInit, OnDestroy {
 
   /** The three OEE components as concentric arcs, OEE itself in the middle. */
   get oeeRadial(): any {
-    return this.charts.memo('oeeRadial', () => {
+    const isDark = document.documentElement.classList.contains('dark');
+    return this.charts.memo(`oeeRadial-${isDark ? 'dark' : 'light'}`, () => {
     return {
       chart: { type: 'radialBar', height: 280, fontFamily: 'inherit' },
+      // theme: {
+      //   mode: isDark ? 'dark' : 'light'
+      // },
+
       plotOptions: {
         radialBar: {
           startAngle: -168, endAngle: 168,
           hollow: { size: '50%' },
-          track: { background: '#eceaf5', strokeWidth: '100%' },
+          track: {
+            background: isDark ? '#ffffff' : '#ffffff',
+            strokeWidth: '100%',
+          },
           dataLabels: {
             name: { fontSize: '1.1rem', offsetY: -6, color: '#1f2430' },
             value: { fontSize: '1.9rem', fontWeight: 700, offsetY: 4, color: '#1f2430',

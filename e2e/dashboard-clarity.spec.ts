@@ -141,7 +141,8 @@ test.describe('Operator Performance: one ranking card', () => {
 
 /* ── Energy ── */
 
-const energy = (over: any = {}) => ok({
+const energy = (over: any = {}) => {
+const data: any = {
   updated_at: '2026-06-18T10:30:00.000Z',
   currency: 'INR',
   rate_per_kwh: 10.95,
@@ -158,7 +159,13 @@ const energy = (over: any = {}) => ok({
                        kwh_per_part: 0.209, cost: 5755, peak_kw: 15.2, overload_kw: null, is_overloaded: false }],
               total: 1, page: 1, limit: 20, totalPages: 1 },
   ...over
-});
+};
+// Fixtures mirror API-priced points; the browser never prices consumption.
+for (const key of ['trend', 'by_month']) data[key] = data[key].map((r: any) => ({ ...r,
+  cost: data.rate_per_kwh == null || r.kwh == null ? null : r.kwh * data.rate_per_kwh,
+  cost_complete: data.rate_per_kwh != null && r.kwh != null }));
+return ok(data);
+};
 
 async function openEnergy(page: any, body: any, asked: string[] = []) {
   await stubAll(page);
@@ -175,7 +182,7 @@ test.describe('Energy: read at a glance', () => {
     await openEnergy(page, energy());
     const tile = (name: RegExp) => page.locator('.mexa-kpi').filter({ hasText: name });
     await expect(tile(/Total Energy\s*Cost/).locator('.mexa-kpi-value')).toHaveText('₹13,672');
-    await expect(tile(/Total Energy\s*Cost/)).toContainText('₹10.95 per kWh');
+    await expect(tile(/Total Energy\s*Cost/)).toContainText('₹10.95 per Unit');
     await expect(tile(/Energy\s*per Part/)).toContainText('12,560 parts');
     await expect(tile(/Average\s*Voltage/)).toContainText('Not reported');
     await expect(tile(/Overload/)).toContainText('No limit set');
@@ -210,8 +217,8 @@ test.describe('Energy: read at a glance', () => {
     const cost = page.locator('.mexa-kpi').filter({ hasText: /Total Energy\s*Cost/ });
     await expect(cost.locator('.mexa-kpi-value')).toHaveText('--');
     await expect(cost.getByRole('link', { name: 'Set tariff' })).toHaveAttribute('href', '/energy-tariff');
-    await expect(page.getByRole('heading', { name: 'Energy Trend (kWh)' })).toBeVisible();
-    await expect(page.locator('.mexa-note')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Energy Trend (Units)' })).toBeVisible();
+    await expect(page.locator('.mexa-note').filter({hasText:/tariff/i})).toHaveCount(0);
   });
 
   test('no tariff, for someone who cannot set it: said, with no link', async ({ page }) => {

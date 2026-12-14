@@ -18,6 +18,7 @@ const meta = { success: true, data: {
 const hour = (h: number) => new Date(Date.UTC(2026, 9, 6, h - 6, 30)).toISOString();   // IST hours
 
 const row = (o: any = {}) => ({
+  controller_type: 'FANUC', battery_supported: true,
   machine_id: 25, machine_serial_no: 'HMC - 7 - F', image_url: null, component_id: '74', part_name: 'FEED BOX',
   target_qty: 40, operator_name: 'MANICKAM', machine_status: 'RUNNING', alarm: false,
   spindle_load: 0, feed_rate: 1200, received_at: new Date().toISOString(), run_seconds: 36900,
@@ -61,11 +62,12 @@ async function serve(page: any, body: any) {
   return api;
 }
 
-/** A refresh with `body`, as a filter change makes one; resolves once it is shown. */
-async function refresh(page: any, api: { body: any; n: number }, body: any, shift: number) {
+/** Refresh the current selection. Filter changes deliberately clear old figures and have separate coverage. */
+async function refresh(page: any, api: { body: any; n: number }, body: any, _shift: number) {
   api.body = body;
   const before = api.n;
-  await page.locator('#mtShift').selectOption({ index: shift });
+  // GokulDemo's Foundry title bar is the form (form.workspace-heading; Gokul's: form.mexa-titlebar)
+  await page.locator('form.workspace-heading').dispatchEvent('submit');
   await expect.poll(() => api.n).toBeGreaterThan(before);
   await page.waitForTimeout(400);
 }
@@ -80,7 +82,7 @@ test('the machine card says what needs a look, worst first — or that nothing d
   await expect(attention(page)).toContainText('Servo load Z 121% · Critical');
   await expect(attention(page)).toContainText('+1 more');
   // the full list for a screen reader and the tooltip
-  await expect(attention(page)).toHaveAttribute('title', /Servo load Z 121% \(critical\), Spindle temp 64 °C \(stable\)/);
+  await expect(attention(page)).toHaveAttribute('title', /Servo load Z 121% \(critical\), Spindle temp 64 °C \(normal\)/);
 });
 
 test('all readings within limits: one calm line, no list', async ({ authedPage: page }) => {
@@ -142,7 +144,7 @@ test('a refresh with the same data draws no chart again; new data redraws withou
   const api = await serve(page, payload(row()));
   await page.setViewportSize({ width: 1512, height: 1000 });
   await page.goto('/maintenance-dashboard');
-  await expect(page.locator('apx-chart svg.apexcharts-svg')).toHaveCount(5);
+  await expect(page.locator('apx-chart svg.apexcharts-svg')).toHaveCount(4);
   await page.waitForTimeout(500);
 
   const svgs = () => page.evaluate(() => Array.from(document.querySelectorAll('apx-chart svg.apexcharts-svg'))
@@ -178,13 +180,13 @@ test('dark mode: the readings above the bars take the card\'s ink, switched with
   expect(fill).toBe(ink);
 });
 
-test('tablet: cycle time and alarms side by side, the trend across both under them', async ({ authedPage: page }) => {
+test('tablet: health score and alarms side by side, the trend across both under them', async ({ authedPage: page }) => {
   await serve(page, payload(row()));
   await page.setViewportSize({ width: 1024, height: 1366 });
   await page.goto('/maintenance-dashboard');
   const box = (sel: string) => page.locator(sel).boundingBox();
   await expect(page.locator('.mt-trend')).toBeVisible();
-  const [cycle, alarms, trend] = [await box('.mt-cycle'), await box('.mt-alarms'), await box('.mt-trend')];
+  const [cycle, alarms, trend] = [await box('section[aria-labelledby="mtHealth"]'), await box('.mt-alarms'), await box('.mt-trend')];
   expect(Math.abs(cycle!.y - alarms!.y)).toBeLessThan(2);
   expect(trend!.y).toBeGreaterThan(cycle!.y + cycle!.height - 1);
   expect(trend!.width).toBeGreaterThan(cycle!.width * 1.8);

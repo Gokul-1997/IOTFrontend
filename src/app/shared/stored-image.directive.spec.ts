@@ -1,7 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { BehaviorSubject } from 'rxjs';
-import { StoredImageDirective } from './stored-image.directive';
+import { NO_PERSON, NO_PHOTO, PHOTO_LOADING, PHOTO_UNAVAILABLE, StoredImageDirective } from './stored-image.directive';
 import { StoredImageService } from '../core/services/stored-image.service';
 
 @Component({ standalone: true, imports: [StoredImageDirective], template: '<img [appStoredImage]="image()" />' })
@@ -46,8 +46,58 @@ test('legacy HTTPS images use direct src and visibility changes do not assign it
 
 test('a foreign local-file-looking URL and unsafe URL use the fallback', () => {
   fixture.componentInstance.image.set('https://foreign.example/api/files/companies/4/images/machines/file.png'); fixture.detectChanges();
-  expect(fixture.nativeElement.querySelector('img').getAttribute('src')).toBe('/images/product/machine_login_02.png');
+  expect(fixture.nativeElement.querySelector('img').getAttribute('src')).toBe(PHOTO_UNAVAILABLE);
   fixture.componentInstance.image.set('javascript:alert(1)'); fixture.detectChanges();
-  expect(fixture.nativeElement.querySelector('img').getAttribute('src')).toBe('/images/product/machine_login_02.png');
+  expect(fixture.nativeElement.querySelector('img').getAttribute('src')).toBe(PHOTO_UNAVAILABLE);
   expect(service.acquire).not.toHaveBeenCalled();
+});
+
+/* 8 Dec 2026, the user: on reload the Live Dashboard showed the stock machine picture on every card */
+test('a photo not yet on screen, or on its way, is a faint empty frame — never a picture of a machine', () => {
+  const img = () => fixture.nativeElement.querySelector('img') as HTMLImageElement;
+  expect(img().getAttribute('src')).toBe(PHOTO_LOADING);                // off screen
+  expect(img().classList).toContain('is-photo-loading');
+  const source = new BehaviorSubject<string | null>(null);
+  service.acquire.mockReturnValue({ source$: source, release });
+  visible(true);
+  expect(img().getAttribute('src')).toBe(PHOTO_LOADING);                // on its way
+  source.next('blob:the-photo');
+  expect(img().getAttribute('src')).toBe('blob:the-photo');
+  expect(img().classList).not.toContain('is-photo-loading');
+  for (const mark of [PHOTO_LOADING, PHOTO_UNAVAILABLE, NO_PHOTO]) expect(decodeURIComponent(mark)).not.toMatch(/\.png|machine_login/);
+});
+
+test('a photo that cannot be loaded says so', () => {
+  const source = new BehaviorSubject<string | null>(null);
+  service.acquire.mockReturnValue({ source$: source, release });
+  visible(true);
+  source.next(null);                                                    // the download failed
+  const img = fixture.nativeElement.querySelector('img') as HTMLImageElement;
+  expect(img.getAttribute('src')).toBe(PHOTO_UNAVAILABLE);
+  expect(decodeURIComponent(PHOTO_UNAVAILABLE)).toContain('Photo unavailable');
+});
+
+@Component({ standalone: true, imports: [StoredImageDirective], template: '<img [appStoredImage]="image" [imageFallback]="fallback" />' })
+class PersonHost { image = '/api/files/companies/4/images/operators/80e8bcb4-c6f7-4f2e-a3aa-3d0a4f4a4cc1.png'; fallback = NO_PERSON; }
+
+test('a person\'s picture on its way is their silhouette', () => {
+  const person = TestBed.createComponent(PersonHost); person.detectChanges();
+  expect(person.nativeElement.querySelector('img').getAttribute('src')).toBe(NO_PERSON);
+  person.destroy();
+});
+
+/* 28 Oct 2026, the user: only a machine with no photo added says "No photo" */
+test('no photo added: the "No photo" mark; a photo that will not load says it is unavailable', () => {
+  const img = () => fixture.nativeElement.querySelector('img') as HTMLImageElement;
+  for (const none of ['', null, undefined]) {
+    fixture.componentInstance.image.set(none as any); fixture.detectChanges();
+    expect(img().getAttribute('src')).toBe(NO_PHOTO);
+    expect(img().classList).toContain('is-no-photo');
+  }
+  expect(decodeURIComponent(NO_PHOTO)).toContain('No photo');
+  fixture.componentInstance.image.set('https://old-bucket.example/image.png'); fixture.detectChanges();
+  expect(img().classList).not.toContain('is-no-photo');
+  img().dispatchEvent(new Event('error'));
+  expect(img().getAttribute('src')).toBe(PHOTO_UNAVAILABLE);
+  expect(img().classList).not.toContain('is-no-photo');
 });

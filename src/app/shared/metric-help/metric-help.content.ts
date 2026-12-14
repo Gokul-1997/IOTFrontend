@@ -116,8 +116,8 @@ export function metricHelp(topic: string, basis: HelpBasis = 'period'): MetricHe
     case 'target':
       return {
         title: 'Target',
-        what: 'The number of parts planned for the job running on the machine. It is set when the job is started on the Job page.',
-        example: 'Target 250 and 198 made: 52 parts still to make.',
+        what: 'The saved shift goal for the job. On Live, a missing goal can be estimated from the cycle time and the full shift minus scheduled breaks.',
+        example: 'An 8-hour shift with a 30-minute break leaves 450 minutes. At 10 minutes per part, the estimated target is 45 parts.',
         why: 'Comparing parts made with the target shows whether the job will finish on time.'
       };
     case 'accepted':
@@ -162,13 +162,20 @@ export function metricHelp(topic: string, basis: HelpBasis = 'period'): MetricHe
         example: 'Run 8h 15m and idle 2h 45m: 495 ÷ (495 + 165) minutes = 75 %.',
         why: 'The rest of the switched-on time was idle: waiting, setting up or stopped by an alarm. It shows "--" when no machine sent data.'
       };
+    case 'shift_production':
+      return {
+        title: 'Shift-wise production',
+        what: 'Each bar uses the same actual output as Actual vs Target: machines with a configured job target. Without any job targets, it shows all recorded output instead. Shifts use their starting date in plant local time (IST). A shift that has not begun says "Not started".',
+        example: 'The 27 October night shift runs from 8:00 PM on 27 October to 8:00 AM on 28 October. Output before 8:00 AM on 27 October belongs to the night shift that started on 26 October.',
+        why: 'The bar, target comparison and production trend use the same scope. Total pieces and the Production report also include machines without targets. Output after midnight stays with the date that shift started; a future shift stays at zero.'
+      };
     case 'production_vs_target':
       return {
         title: 'Production against target',
         what: 'Parts made by machines that have a job target, as a share of those targets added together.',
         formula: ['Production % = Parts made ÷ Total target'],
         example: 'Targets 1,000 and 726 (1,726 in all), 548 made: 548 ÷ 1,726 = 31.7 %.',
-        why: 'Shows how far the planned jobs have got. When no machine has a job target, the plain count of parts is shown instead.'
+        why: 'Shows how far the planned jobs have got. Total pieces also include machines without a job target; they are excluded from this percentage and are never lost from production totals. When no machine has a job target, the plain count of parts is shown instead.'
       };
     case 'machine_status':
       return {
@@ -191,6 +198,14 @@ export function metricHelp(topic: string, basis: HelpBasis = 'period'): MetricHe
         what: 'Stop time that people recorded on the Downtime page, with a reason. Stops still open count up to now.',
         example: 'Three stops of 20, 25 and 15 minutes recorded: 1 hour of downtime.',
         why: 'Compare it with Idle time. Idle time the machine measured but nobody recorded is shown as "unaccounted" — the stops whose cause is unknown.'
+      };
+    case 'downtime_cost':
+      return {
+        title: 'Downtime cost',
+        what: 'What the recorded downtime cost: each stop\'s hours at its own machine\'s rate per hour, set on Master → Machine Hour Rates.',
+        formula: ['Cost = Downtime hours × the machine\'s ₹ per hour', 'Total = the sum over every stop, reason and machine'],
+        example: 'Loading for 2 hours on a machine whose rate is ₹200 an hour: 2 × ₹200 = ₹400.',
+        why: 'Shows which reasons and machines lose the most money, so fixing starts with the costliest. A machine with no rate set is left out and named, never counted as ₹0.'
       };
     case 'unaccounted':
       return {
@@ -226,33 +241,33 @@ export function metricHelp(topic: string, basis: HelpBasis = 'period'): MetricHe
     case 'energy_total':
       return {
         title: 'Total energy',
-        what: 'The energy figures of every row in the table added together, in kilowatt-hours (kWh).',
+        what: 'The energy figures of every row in the table added together, in Units (1 Unit = 1 kWh).',
         formula: ['Total energy = sum of each hour\'s energy'],
-        example: 'Three hours at 4.2, 3.9 and 4.5 kWh: 12.6 kWh.',
+        example: 'Three hours at 4.2, 3.9 and 4.5 Units: 12.6 Units.',
         why: 'Compare it with parts made to see the energy each part costs. It stays at 0 when the machines send no energy readings.'
       };
     case 'energy_consumed':
       return {
         title: 'Energy consumed',
-        what: 'Electricity the machines used in the period, in kilowatt-hours (kWh), from each machine\'s own energy counter.',
-        formula: ['Energy used = last counter reading − first, day by day, added up'],
-        example: 'A counter at 1,200.0 kWh in the morning and 1,262.5 kWh at night: 62.5 kWh used that day.',
+        what: 'Electricity the machines used in the period, in Units (1 Unit = 1 kWh), from each machine\'s own energy counter.',
+        formula: ['Energy used = sum of accepted changes between consecutive counter readings'],
+        example: 'A counter at 1,200.0 Units in the morning and 1,262.5 Units at night: 62.5 Units used that day.',
         why: 'A machine whose device sends no energy counter shows "not reporting", never 0 — it is left out of the total, not counted as using nothing.'
       };
     case 'energy_cost':
       return {
         title: 'Total energy cost',
-        what: 'What the energy used in the period cost, at the tariff set on Master → Tariff & Rates (₹ per unit, kWh).',
-        formula: ['Energy cost = kWh used × ₹ per kWh'],
-        example: '1,248.6 kWh at ₹10.95 per kWh: ₹13,672.',
-        why: 'A machine with a rate of its own is priced at that rate; every other machine at the company default. With no tariff set, cost shows "--".'
+        what: 'Estimated energy cost at the tariffs currently set on Master → Energy Tariff. Historical bills may use different rates.',
+        formula: ['Energy cost = Units used × ₹ per Unit'],
+        example: '1,248.6 Units at ₹10.95 per Unit: ₹13,672.',
+        why: 'Each machine uses its own tariff or the company default. Missing readings, rejected intervals, missing tariffs or different currencies leave the full selection cost unavailable.'
       };
     case 'energy_per_part':
       return {
         title: 'Energy per part',
         what: 'How much energy each part took, on average, over the period.',
-        formula: ['Energy per part = kWh used ÷ parts made'],
-        example: '1,248.6 kWh for 12,560 parts: 0.099 kWh per part.',
+        formula: ['Energy per part = Units used ÷ parts made'],
+        example: '1,248.6 Units for 12,560 parts: 0.099 Units per part.',
         why: 'Lower is better. A rise means the machines used more energy for the same output — idle running, heavier cuts or a fault.'
       };
     case 'avg_voltage':
@@ -281,16 +296,16 @@ export function metricHelp(topic: string, basis: HelpBasis = 'period'): MetricHe
       return {
         title: 'Overload alerts',
         what: 'Machines whose power went above their overload limit (kW) in the period. The tile names the one furthest over.',
-        formula: ['Overload = peak kW above the limit set on Master → Tariff & Rates'],
+        formula: ['Overload = peak kW above the limit set on Master → Energy Tariff'],
         example: 'A limit of 12 kW and a peak of 15.2 kW: 3.2 kW over.',
         why: 'Repeated overloads strain the motor and the supply. No limit set means no alert.'
       };
     case 'energy_cost_trend':
       return {
         title: 'Energy cost trend',
-        what: 'Energy used each day, week or month, priced at the company tariff. With no tariff set, the bars show kWh instead.',
-        formula: ['Cost of a bar = kWh in it × ₹ per kWh'],
-        why: 'Weeks are the days of each week added together; switching Day, Week or Month does not reload the page.'
+        what: 'Energy used each day, week or month, estimated at each machine\'s configured tariff. Incomplete pricing shows Units instead.',
+        formula: ['Cost of a bar = sum of each machine\'s measured Units × its configured tariff'],
+        why: 'Missing days stay gaps. A week containing a missing day is unavailable. Switching Day, Week or Month regroups the loaded data.'
       };
     case 'oee_loss':
       return {
@@ -377,6 +392,19 @@ export function metricHelp(topic: string, basis: HelpBasis = 'period'): MetricHe
         what: 'How fast the machine\'s axes move, in millimetres per minute (mm/min), as the controller reports it. It includes rapid moves between cuts, so the highest figure is usually a rapid move.',
         example: 'A cut at 1,200 mm/min moves the tool 1.2 metres in a minute.',
         why: 'The controller does not send the programmed feed or the feed override %, so the screen cannot say whether the operator slowed the feed down.'
+      };
+    /* Keep in step with Backend/src/dashboard/condition-health.js */
+    case 'machine_health':
+      return {
+        title: 'Machine Health Score',
+        what: 'One number for the machine\'s condition at its latest reading, from the checks its controller reports: spindle and servo loads and temperatures, encoder temperatures, insulation resistance, fans and batteries. It describes the condition now; it does not predict a breakdown.',
+        formula: [
+          'Each check: Healthy 100 · Normal 50 · Critical 0',
+          'Score = the average of the checks reported',
+          'Any Critical check keeps the score below 70; an active machine alarm makes it 0'
+        ],
+        example: '14 checks Healthy and 1 Normal: (14 × 100 + 50) ÷ 15 = 97 %.',
+        why: 'Good is 70–100 %, Bad is below 70 %. A check the machine does not report is left out, never counted as healthy. "View all checks" shows which ones pull the score down.'
       };
     default:
       return { title: topic, what: '' };

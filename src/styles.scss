@@ -26,4 +26,19 @@ body { margin: 0; min-height: 100vh; }
 /* Keep the existing structural table and control contracts below utilities.
    The final product layer provides one theme for every module. */
 @include meta.load-css('./styles/system');
+
+/* Page and component layers from the Gokul branch, keyed to their own
+   classes (the maintenance page, search-select, the alarms page, the shift
+   timeline, the table header filters, multi-select, the ticket dialog,
+   My Profile and Settings). The theme still loads last and owns colour. */
+@include meta.load-css('./styles/maintenance');
+@include meta.load-css('./styles/search-select');
+@include meta.load-css('./styles/alarms');
+@include meta.load-css('./styles/timeline');
+@include meta.load-css('./styles/table');
+@include meta.load-css('./styles/multi-select');
+@include meta.load-css('./styles/ticket');
+@include meta.load-css('./styles/profile');
+@include meta.load-css('./styles/settings');
+
 @include meta.load-css('./styles/theme');

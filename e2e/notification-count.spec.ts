@@ -39,7 +39,8 @@ test('moving between pages, opening the bell and re-rendering ask for the count 
   await expect(bell(page)).toHaveAttribute('aria-label', 'Notifications, 2 unread');
 
   for (const link of ['Settings', 'Notifications', 'My Profile']) {
-    await page.getByRole('button', { name: /^Account menu/ }).click();
+    // named "<user> <role> Account menu" since the Gokul merge (label in name)
+    await page.getByRole('button', { name: /Account menu$/ }).click();
     await page.getByRole('link', { name: link }).click();
     await expect(bell(page)).toHaveAttribute('aria-label', 'Notifications, 2 unread');
   }

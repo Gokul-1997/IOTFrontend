@@ -9,7 +9,7 @@ import { AlarmDashboardService } from './alarm-dashboard.service';
 import { ToastService } from '../../core/services/toast.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ChartMemo } from '../../shared/chart-memo';
-import { BAR_HOVER, columnFigures } from '../../shared/bar-figures';
+import { BAR_HOVER, barAxisMax, barFigures, columnFigures } from '../../shared/bar-figures';
 import { SkeletonComponent } from '../../shared/skeleton/skeleton';
 import { MexaPagerComponent } from '../../shared/mexa-pager/mexa-pager';
 import { ReportDateDirective } from '../../shared/report-date.directive';
@@ -19,6 +19,9 @@ import { updatedLabel } from '../../shared/updated-label';
 import { ALARM_STATE, SEVERITY, severityOf } from '../../shared/severity';
 import { DashPart, DashTab, DashViewHooks, DashViews, revealWhenShown, viewInUrl } from '../../shared/dash-view/dash-view';
 import { DashViewTabsComponent } from '../../shared/dash-view/dash-view-tabs.component';
+import { SearchSelectDirective } from '../../shared/search-select.directive';
+import { MEXA_TABLE } from '../../shared/table/mexa-table';
+import { TableState } from '../../shared/table/table-state';
 
 /** Charts | Alarms Details, under the cards both share. */
 const TABS: DashTab[] = [
@@ -38,7 +41,7 @@ const TABS: DashTab[] = [
 @Component({
   selector: 'app-alarm-dashboard',
   standalone: true,
-  imports: [DashViewTabsComponent, AutoApplyDirective, FilterPanelDirective, ReportDateDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent, MexaPagerComponent],
+  imports: [DashViewTabsComponent, AutoApplyDirective, FilterPanelDirective, ReportDateDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent, MexaPagerComponent, SearchSelectDirective, ...MEXA_TABLE],
   templateUrl: './alarm-dashboard.component.html'
 })
 export class AlarmDashboardComponent implements OnInit, OnDestroy, DashViewHooks {
@@ -54,6 +57,17 @@ export class AlarmDashboardComponent implements OnInit, OnDestroy, DashViewHooks
   limit = 10;
   sort = '';
   dir: 'asc' | 'desc' = 'desc';
+
+  /** The table's header (shared/table, 29 Oct 2026): the API sorts and filters
+   *  the alarms; Severity, Status and Shift can be filtered. */
+  readonly tbl = new TableState<any>([
+    { key: 'machine_serial_no' }, { key: 'shift_name', filter: 'list', options: () => [
+      ...this.shifts.map((s: any) => ({ value: s.shift_name || s.shift_code, label: s.shift_name || s.shift_code })), { value: 'Unassigned', label: 'Unassigned' }] },
+    { key: 'alarm_code' }, { key: 'message' },
+    { key: 'severity', filter: 'list', options: [{ value: 'CRITICAL', label: 'Critical' }, { value: 'NORMAL', label: 'Non-critical' }] },
+    { key: 'status', filter: 'list', options: [{ value: 'open', label: 'Open' }, { value: 'closed', label: 'Closed' }] },
+    { key: 'duration_seconds' }, { key: 'started_at' }, { key: 'ended_at' }
+  ], { mode: 'server', onChange: () => this.tableChanged() });
 
   /** Table columns, in the design's order; `key` is what the server sorts by. */
   readonly columns = [
@@ -92,6 +106,7 @@ export class AlarmDashboardComponent implements OnInit, OnDestroy, DashViewHooks
     const next = kind === 'all' || kind === this.drillKind ? '' : kind;   // same card again: back to all
     if (next === 'longest') { this.sort = 'duration_seconds'; this.dir = 'desc'; }
     else if (this.drillKind === 'longest') { this.sort = ''; this.dir = 'desc'; }
+    this.tbl.setSort(this.sort ? { key: this.sort, dir: this.dir } : null, false);   // the header shows it, quietly
     this.drillKind = next;
     this.page = 1;
     this.scrollToTable = true;
@@ -107,16 +122,21 @@ export class AlarmDashboardComponent implements OnInit, OnDestroy, DashViewHooks
     return this.drillKind === 'longest' ? '' : this.drillKind;
   }
 
-  /** Click a header to sort by it; again to flip the direction. */
-  sortBy(key: string): void {
-    if (this.sort === key) this.dir = this.dir === 'desc' ? 'asc' : 'desc';
-    else { this.sort = key; this.dir = ['machine_serial_no', 'shift_name', 'alarm_code', 'message'].includes(key) ? 'asc' : 'desc'; }
+  /** The header's filters as the API reads them (f_<column>=a,b); the sort goes as sort/dir. */
+  private tableFilters(): Record<string, string> {
+    const { sort, dir, ...filters } = this.tbl.params();
+    return filters;
+  }
+
+  /** The header's sort or a filter changed: the table asks again, from its first page. */
+  private tableChanged(): void {
+    this.sort = this.tbl.sort?.key || '';
+    this.dir = this.tbl.sort?.dir || 'desc';
     // a header sort replaces the Max Duration card's ordering
     if (this.drillKind === 'longest') this.drillKind = '';
     this.page = 1;
     this.load();
   }
-  ariaSort(key: string): string { return this.sort !== key ? 'none' : this.dir === 'asc' ? 'ascending' : 'descending'; }
   goTo(p: number): void { this.page = p; this.load(); }
   setLimit(n: number): void { this.limit = n || 10; this.page = 1; this.load(); }
 
@@ -135,11 +155,15 @@ export class AlarmDashboardComponent implements OnInit, OnDestroy, DashViewHooks
   machineSeries: any[] = [];
   machineCategories: string[] = [];
   shiftDonutSeries: number[] = [];
+  /** Alarms by Shift as columns, as the Energy Dashboard draws its trend (28 Oct 2026). */
+  shiftSeries: any[] = [];
   /* The donut's own total. Not kpis.total: an alarm outside every shift
      window is counted there but not here, so using it as the key's
      denominator makes the key disagree with the slice it labels. */
   shiftTotal = 0;
   severitySeries: number[] = [];
+  paretoSeries: any[] = [];
+  paretoCategories: string[] = [];
 
   private destroy$ = new Subject<void>();
   private search$ = new RxSubject<string>();
@@ -250,12 +274,12 @@ export class AlarmDashboardComponent implements OnInit, OnDestroy, DashViewHooks
      search narrows them too); the list on those and its narrowing, order and page. */
   partKeys(): Record<DashPart, string> {
     const shared = JSON.stringify(this.f);
-    return { kpis: shared, charts: shared, table: JSON.stringify([shared, this.show, this.sort, this.dir, this.page, this.limit]) };
+    return { kpis: shared, charts: shared, table: JSON.stringify([shared, this.show, this.sort, this.dir, this.tbl.filters, this.page, this.limit]) };
   }
 
   fetchParts(parts: DashPart[]) {
     const table = parts.includes('table')
-      ? { show: this.show, sort: this.sort || null, dir: this.dir, page: this.page, limit: this.limit } : {};
+      ? { ...this.tableFilters(), show: this.show, sort: this.sort || null, dir: this.dir, page: this.page, limit: this.limit } : {};
     return this.svc.getAlarms({ ...this.f, ...table, part: parts.join(',') }).pipe(takeUntil(this.destroy$));
   }
 
@@ -301,7 +325,14 @@ export class AlarmDashboardComponent implements OnInit, OnDestroy, DashViewHooks
        renders an empty chart with no error. */
     this.shiftDonutSeries = (d.by_shift || []).map((s: any) => Number(s.total) || 0);
     this.shiftTotal = this.shiftDonutSeries.reduce((a, b) => a + b, 0);
+    this.shiftSeries = [{ name: 'Alarms', data: this.shiftDonutSeries }];
     this.severitySeries = [Number(d.by_severity.critical) || 0, Number(d.by_severity.normal) || 0];
+    this.paretoCategories = (d.pareto || []).map((r: any) => r.is_other ? 'Other alarms' :
+      [r.alarm_type, r.alarm_code || r.message || 'Without code'].filter(Boolean).join(' · '));
+    this.paretoSeries = [
+      { name: 'Occurrences', type: 'column', data: (d.pareto || []).map((r: any) => Number(r.total) || 0) },
+      { name: 'Cumulative %', type: 'line', data: (d.pareto || []).map((r: any) => Number(r.cumulative_pct) || 0) }
+    ];
   }
 
   /** After a card click: bring the table into view and move focus to its
@@ -321,6 +352,7 @@ export class AlarmDashboardComponent implements OnInit, OnDestroy, DashViewHooks
   private normalise(d: any): any {
     return {
       by_machine:  d?.by_machine  ?? [],
+      pareto:      d?.pareto      ?? [],
       by_shift:    d?.by_shift    ?? [],
       by_severity: { critical: 0, normal: 0, ...(d?.by_severity ?? {}) },
       trend:       d?.trend       ?? [],
@@ -328,12 +360,12 @@ export class AlarmDashboardComponent implements OnInit, OnDestroy, DashViewHooks
     };
   }
 
-  export(format: 'xlsx' | 'csv'): void {
+  export(format: 'xlsx' | 'csv' | 'pdf'): void {
     this.exporting = format;
     this.cdr.markForCheck();
 
     // the file is what the table shows: same card narrowing, same order
-    this.svc.exportAs(format, { ...this.f, show: this.show, sort: this.sort || null, dir: this.dir })
+    this.svc.exportAs(format, { ...this.f, ...this.tableFilters(), show: this.show, sort: this.sort || null, dir: this.dir })
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: blob => {
@@ -413,21 +445,25 @@ export class AlarmDashboardComponent implements OnInit, OnDestroy, DashViewHooks
     return `${Math.round((n / total) * 1000) / 10}%`;
   }
 
+  /* The Energy Dashboard's look (28 Oct 2026, the user: the Alarm Report
+     "very simple"): the trend as shaded areas, wide; the machines as bars
+     with their counts inside; the shifts as columns; severity a donut with
+     the total in its middle. */
   get trendChart(): any {
     return this.charts.memo('trendChart', () => {
     return {
-      chart:  { type: 'line', height: 180, toolbar: { show: false }, fontFamily: 'inherit' },
-      plotOptions: {},
-      stroke: { width: 3, curve: 'smooth' },
-      markers: { size: 4 },
+      chart:  { type: 'area', height: 260, toolbar: { show: false }, fontFamily: 'inherit', zoom: { enabled: false } },
+      stroke: { width: 2.5, curve: 'smooth' },
+      fill:   { type: 'gradient', gradient: { shadeIntensity: 0.3, opacityFrom: 0.32, opacityTo: 0.04 } },
+      markers: { size: 3, strokeWidth: 0, hover: { size: 5 } },
       colors: [SEVERITY.critical.color, SEVERITY.noncritical.color],
       dataLabels: { enabled: false },
       // two lines in two colours: the key says which is which
       legend: { show: true, position: 'top', horizontalAlign: 'right', fontSize: '12px', markers: { size: 5 } },
-      xaxis:  { categories: this.trendCategories },
-      yaxis:  { title: { text: 'No. of Alarms' }, labels: { formatter: (v: number) => v?.toFixed(0) } },
+      xaxis:  { categories: this.trendCategories, tickAmount: Math.min(12, this.trendCategories.length), labels: { hideOverlappingLabels: true } },
+      yaxis:  { min: 0, forceNiceScale: true, title: { text: 'No. of Alarms' }, labels: { formatter: (v: number) => v == null ? '' : String(Math.round(v)) } },
       grid:   { borderColor: 'rgba(148,163,184,.25)' },
-      tooltip:{ theme: 'light' },
+      tooltip:{ theme: 'light', shared: true, intersect: false, y: { formatter: (v: number) => `${v} alarm${v === 1 ? '' : 's'}` } },
       noData: { text: 'No alarms in this period' }
     };
   });
@@ -435,35 +471,38 @@ export class AlarmDashboardComponent implements OnInit, OnDestroy, DashViewHooks
 
   get machineChart(): any {
     return this.charts.memo('machineChart', () => {
+    const fig = barFigures(this.machineSeries[0]?.data || [], v => `${v}`,
+                           { bar: { borderRadius: 3, barHeight: '60%', distributed: true }, whole: true });
     return {
-      chart:  { type: 'bar', height:200, toolbar: { show: false }, fontFamily: 'inherit' },
-      plotOptions: { bar: { borderRadius: 4, columnWidth: '55%', distributed: true } },
+      chart:  { type: 'bar', height: 300, toolbar: { show: false }, fontFamily: 'inherit', events: fig.events },
+      plotOptions: fig.plotOptions,
       colors: this.palette,
-      // a column too short or narrow for its count shows it on hover
-      dataLabels: columnFigures(v => `${v}`),
+      dataLabels: fig.dataLabels,
       // distributed repeats every machine in the legend; the axis names them
       legend: { show: false },
-      xaxis:  { categories: this.machineCategories },
-      yaxis:  { title: { text: 'No. of Alarms' }, 
-      labels: { formatter: (v: number) => v?.toFixed(0) } },
+      xaxis:  { categories: this.machineCategories, title: { text: 'No. of Alarms' }, ...fig.xaxis },
       grid:   { borderColor: 'rgba(148,163,184,.25)' },
-      tooltip:{ theme: 'light', ...BAR_HOVER },
+      tooltip:{ theme: 'light', ...fig.tooltip, y: { formatter: (v: number) => `${v} alarm${v === 1 ? '' : 's'}`, title: { formatter: () => 'Alarms:' } } },
       noData: { text: 'No alarms in this period' }
     };
   });
   }
 
-  get shiftDonut(): any {
-    return this.charts.memo('shiftDonut', () => {
+  /** Alarms by shift as columns, the count in the middle of each, as the Energy trend. */
+  get shiftChart(): any {
+    return this.charts.memo('shiftChart', () => {
+    const axis = barAxisMax(Math.max(1, ...this.shiftDonutSeries) * 1.1, true, 5);
     return {
-      chart: { type: 'donut', height: 180, fontFamily: 'inherit' },
-      labels: (this.data?.by_shift || []).map((s: any) => s.shift_name),
+      chart:  { type: 'bar', height: 300, toolbar: { show: false }, fontFamily: 'inherit' },
+      plotOptions: { bar: { borderRadius: 4, borderRadiusApplication: 'end', columnWidth: '38%', distributed: true } },
       colors: this.palette,
-      plotOptions: { pie: { donut: { size: '62%' } } },
-      dataLabels: { enabled: true, formatter: (v: number) => `${Math.round(v)}%` },
-      // the key list beside the donut already names every shift
+      dataLabels: columnFigures(v => `${v}`),
       legend: { show: false },
-      tooltip: { y: { formatter: (v: number) => `${v} alarms` } },
+      xaxis:  { categories: (this.data?.by_shift || []).map((s: any) => s.shift_name) },
+      yaxis:  { min: 0, max: axis.max, tickAmount: axis.ticks, title: { text: 'No. of Alarms' },
+                labels: { formatter: (v: number) => String(Math.round(v)) } },
+      grid:   { borderColor: 'rgba(148,163,184,.25)' },
+      tooltip:{ theme: 'light', ...BAR_HOVER, y: { formatter: (v: number) => `${v} alarm${v === 1 ? '' : 's'} (${this.sharePct(v, this.shiftTotal)})` } },
       noData: { text: 'No alarms in this period' }
     };
   });
@@ -472,15 +511,38 @@ export class AlarmDashboardComponent implements OnInit, OnDestroy, DashViewHooks
   get severityDonut(): any {
     return this.charts.memo('severityDonut', () => {
     return {
-      chart: { type: 'donut', height: 180, fontFamily: 'inherit' },
+      chart: { type: 'donut', height: 220, fontFamily: 'inherit' },
       labels: [SEVERITY.critical.label, SEVERITY.noncritical.label],
       colors: [SEVERITY.critical.color, SEVERITY.noncritical.color],
-      plotOptions: { pie: { donut: { size: '62%' } } },
-      dataLabels: { enabled: true, formatter: (v: number) => `${Math.round(v)}%` },
+      plotOptions: { pie: { donut: { size: '66%', labels: { show: true,
+        total: { show: true, label: 'Alarms', fontSize: '.8rem', formatter: () => String(this.data?.kpis?.total ?? 0) } } } } },
+      dataLabels: { enabled: false },
       legend: { show: false },
       tooltip: { y: { formatter: (v: number) => `${v} alarms` } },
       noData: { text: 'No alarms in this period' }
     };
   });
+  }
+
+  get paretoChart(): any {
+    return this.charts.memo('paretoChart', () => ({
+      chart: { type: 'line', height: 360, toolbar: { show: false }, fontFamily: 'inherit', animations: { enabled: false } },
+      colors: ['#073B9D', '#B2580C'],
+      stroke: { width: [0, 3], curve: 'straight' },
+      plotOptions: { bar: { columnWidth: '55%', borderRadius: 3 } },
+      dataLabels: { enabled: false },
+      xaxis: { categories: this.paretoCategories, labels: { rotate: -40, trim: true, maxHeight: 100 } },
+      yaxis: [
+        { seriesName: 'Occurrences', min: 0, forceNiceScale: true, decimalsInFloat: 0, title: { text: 'Alarm occurrences' } },
+        { seriesName: 'Cumulative %', opposite: true, min: 0, max: 100, tickAmount: 5, title: { text: 'Cumulative %' }, labels: { formatter: (v: number) => `${Math.round(v)}%` } }
+      ],
+      grid: { borderColor: 'rgba(148,163,184,.25)' },
+      legend: { position: 'top' },
+      tooltip: { shared: true, intersect: false, y: [
+        { formatter: (v: number) => `${v} occurrence${v === 1 ? '' : 's'}` },
+        { formatter: (v: number) => `${v}%` }
+      ] },
+      noData: { text: 'No alarms in this period' }
+    }));
   }
 }

@@ -1,0 +1,147 @@
+/* Maintenance Dashboard — its page rules that live outside the component:
+   the fan and battery tiles (the component's own stylesheet is at Angular's
+   8 kB budget), and what other stylesheets used to hold for this page: the
+   bars' panel (styles.scss), the photo heights and zoom (_responsive.scss),
+   and a phone rule keyed to a build hash, which stops matching whenever the
+   component changes. All of it under app-maintenance-dashboard, so no other
+   page picks any of it up.
+
+   Nothing here gives content a height it can outgrow: a hint under the bars,
+   a long part name or six fans make a card taller, never cut off (27 Oct
+   2026, the user: "this page keeps getting design problems — fix it for
+   good"). e2e/maintenance-layout.spec.ts measures the page at nine screen
+   sizes with the data that broke it before. */
+
+app-maintenance-dashboard {
+  /* the X / Y / Z bars: their panel takes what is left of the card, so no
+     strip of empty card sits under it, and a hint under the bars is never cut */
+  .bar-cht {
+    flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center;
+    min-height: 16.25rem; border-radius: 15px; background-color: rgb(245, 245, 255);
+  }
+  .bar-cht > .mexa-empty { flex: 1 1 auto; }
+  .bar-cht > .mexa-card-hint { margin: -.4rem .75rem .6rem; }
+
+  /* ── fans and batteries ── */
+  .mt-cooling { display: flex; flex-direction: column; gap: .5rem; min-width: 0; }
+  .mt-fans-card { display: flex; flex-direction: column; gap: .35rem; }
+  .mt-fans-head { display: flex; align-items: center; justify-content: center; gap: .4rem; margin: 0;
+                  font-size: .78rem; font-weight: 600; color: var(--mexa-ink-2); }
+  .mt-count {
+    display: inline-flex; align-items: center; justify-content: center; min-width: 1.35rem; height: 1.35rem;
+    padding: 0 .35rem; border-radius: 999px; background: var(--mexa-row-alt); color: var(--mexa-ink);
+    font-size: .72rem; font-weight: 700; font-variant-numeric: tabular-nums;
+  }
+  /* one row of fans (a controller with two) sits in the middle of the card, not along its top */
+  .mt-fans.is-one-row { align-content: center; }
+  .mt-fan { text-align: center; padding: .15rem .35rem; min-width: 0; display: flex; align-items: center;
+            justify-content: center; gap: .75rem; }
+  .mt-fan:not(:nth-child(3n + 1)) { border-top: 1px solid var(--mexa-rule); padding-top: 6px; }
+  .mt-fan-icon { width: 1.65rem; height: 1.65rem; color: #fff; display: block; margin: 0; transition: color .3s ease; }
+  .mt-fan.is-still .mt-fan-icon { color: var(--mexa-ink-3); }
+  .mt-fan.is-fault .mt-fan-icon { color: #e03131; }
+  /* each fan sits on a disc tinted by its state: turning, still, or faulted */
+  .mt-fan-hub {
+    display: grid; place-items: center; flex: none; width: 2.75rem; height: 2.75rem; margin: 0;
+    border-radius: 999px; background: rgb(4 120 87); transition: background-color .3s ease;
+  }
+  .mt-fan.is-fault .mt-fan-hub { background: rgba(224, 49, 49, .13); }
+  .mt-fans.is-one-row .mt-fan-hub { margin-bottom: .55rem; }
+  .mt-fans.is-one-row .mt-fan-icon { width: 2.2rem; height: 2.2rem; }
+  .mt-fans.is-one-row .mt-fan-name { font-size: .85rem; }
+  .mt-fans.is-one-row .mt-fan-reading { font-size: 1rem; margin-top: 0; }
+  /* four to six fans: two by two, each its disc over its words */
+  .mt-fans.is-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem .3rem; }
+  .mt-fans.is-grid .mt-fan { flex-direction: column; gap: .15rem; border-top: 0; padding: .15rem; }
+  .mt-fans.is-grid .mt-fan-hub { width: 2.25rem; height: 2.25rem; }
+  .mt-fans.is-grid .mt-fan-icon { width: 1.4rem; height: 1.4rem; }
+  .mt-fans.is-grid .mt-fan-reading { font-size: .8rem; }
+
+  /* A turning fan, and only a turning one. The whole <svg> turns — one
+     transform the browser runs off the main thread, no repaint per frame —
+     at a steady pace that says "running", not its rpm. Paused while the cards
+     are off-screen or the tab is hidden (appPauseOffscreen), still for anyone
+     who asked for less motion. */
+  .mt-fan-icon.is-spinning { animation: mt-fan-spin var(--mt-spin, 1.2s) linear infinite; }
+  .is-paused .mt-fan-icon.is-spinning { animation-play-state: paused; }
+  .mt-fan-place { margin: .1rem 0 0; font-size: .7rem; color: var(--mexa-ink-2); line-height: 1.25; }
+  /* "10,350 rpm" on one line, however narrow the column */
+  .mt-fan-reading { margin: .1rem 0 0; font-size: .88rem; font-weight: 800; color: var(--mexa-ink);
+                    font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  .mt-tiles { display: grid; gap: .6rem; height: 100%; align-items: center; }
+  .mt-tile { text-align: center; padding: .55rem .6rem !important; display: flex; gap: .6rem; justify-content: center;
+             height: 100%; align-items: center; }
+  .mt-tile-name, .mt-fan-name { margin: 0; font-size: .78rem; color: var(--mexa-ink-2); }
+  .mt-tiles .mt-tile-name { font-size: .72rem; }
+  .mt-tile-value { display: flex; align-items: center; justify-content: center; gap: .3rem; margin: 0;
+                   font-size: 1.05rem; font-weight: 800; color: var(--mexa-ink); font-variant-numeric: tabular-nums; }
+  .mt-battery-holder {
+    display: flex; align-items: center; justify-content: center; flex: none; width: 2.75rem; height: 2.75rem;
+    border-radius: 999px; background: rgba(34, 197, 94, .13);
+  }
+  .mt-battery { width: 1.15rem; height: auto; color: var(--mexa-ink); flex: none; }
+  /* filled to its band (full / half / low / empty when not reported); a change of band slides */
+  .mt-battery-fill { transform-box: fill-box; transform-origin: 50% 100%;
+                     transition: transform .4s cubic-bezier(.2, .8, .25, 1), fill .3s ease; }
+  /* the CNC battery: a warning flag, not a charge — its disc and mark say which (28 Oct 2026) */
+  .mt-cnc .mt-battery-holder { background: rgba(148, 163, 184, .14); color: #94a3b8; }
+  .mt-cnc.is-ok .mt-battery-holder { background: rgba(4, 120, 87, .12); color: #047857; }
+  .mt-cnc.is-warn .mt-battery-holder { background: rgba(245, 166, 35, .18); color: #b45309; }
+  .mt-cnc .mt-battery { width: 1.25rem; color: inherit; }
+  .mt-cnc.is-ok .mt-word { color: #047857; }
+  /* the APC battery tile with one battery per axis (app-axis-batteries) */
+  .mt-tile.mt-apc { flex-direction: column; gap: .35rem; align-items: stretch; }
+  .mt-apc-head { display: flex; align-items: center; justify-content: space-between; gap: .1rem .4rem; flex-wrap: wrap; }
+  .mt-apc-head > * { margin: 0; display: inline-flex; align-items: center; gap: .35rem; }
+  .mt-apc-head .mt-count { min-width: 1.15rem; height: 1.15rem; padding: 0 .3rem; font-size: .65rem; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mt-fan-icon.is-spinning { animation: none; }
+    .mt-fan-icon, .mt-fan-hub, .mt-battery-fill { transition: none; }
+  }
+}
+@keyframes mt-fan-spin { to { transform: rotate(360deg); } }
+
+.dark app-maintenance-dashboard {
+  .mt-cnc .mt-battery-holder { color: #64748b; }
+  .mt-cnc.is-ok .mt-battery-holder { background: rgba(110, 231, 183, .12); color: #6ee7b7; }
+  .mt-cnc.is-warn .mt-battery-holder { background: rgba(252, 211, 77, .14); color: #fcd34d; }
+  .mt-cnc.is-ok .mt-word { color: #6ee7b7; }
+  .bar-cht, .mt-facts-inner { background-color: rgb(34 33 86) !important }
+  .mt-facts-inner dt { color: #cbd5e1 !important; }
+}
+
+/* the machine photo's height, and the facts a size up, on the wide screens */
+@media (min-width: 1280px) and (max-width: 1599px) {
+  app-maintenance-dashboard .mt-machine-img { height: 172px; }
+}
+@media (min-width: 1600px) {
+  app-maintenance-dashboard {
+    .mt-machine-img { height: 180px; }
+    .mt-facts { zoom: 1.1; }
+  }
+}
+
+/* on a phone the fans stand side by side, three to a row at most (six in one
+   row ran into each other), each its icon over its words, no rule between them */
+@media (max-width: 767px) {
+  app-maintenance-dashboard {
+    .mt-facts-top { zoom: 1.1; }
+    .mt-fans, .mt-fans.is-grid { display: grid; grid-template-columns: repeat(var(--mt-fan-cols, 3), minmax(0, 1fr)); gap: .6rem .25rem; }
+    .mt-fan { flex-direction: column; gap: .15rem; }
+    .mt-fan:not(:nth-child(3n + 1)) { border-top: 0; padding-top: .15rem; }
+    .mt-fan-hub { margin-bottom: .1rem; }
+    .mt-fan-reading { font-size: .85rem; }
+  }
+}
+
+/* The Machine Health Score's breakdown dialog (machine-health-card, 5 Dec 2026). It is drawn on
+   <body>, outside the page, so its rules are here; tokens only, so dark mode follows. */
+.mhb-filter { margin-bottom: .6rem; max-width: 100%; overflow-x: auto; }
+.mhb-none { margin: .75rem 0; color: var(--mexa-ink-3); font-size: .85rem; }
+.mhb-basis { margin-top: .9rem; padding: .7rem .8rem; border-radius: .7rem; background: var(--mexa-row-alt); font-size: .76rem; line-height: 1.55; color: var(--mexa-ink-2); }
+.mhb-basis h3 { margin: 0 0 .25rem; font-size: .78rem; font-weight: 700; color: var(--mexa-ink); }
+.mhb-basis p { margin: 0; }
+.mhb-basis p + p { margin-top: .3rem; }
+

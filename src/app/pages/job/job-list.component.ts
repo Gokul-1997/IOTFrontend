@@ -2,13 +2,15 @@ import { ChangeDetectorRef, Component, DestroyRef, OnInit, ViewChild, inject } f
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription } from 'rxjs';
 import { CommonModule } from '@angular/common';
+import { ActivatedRoute, Router } from '@angular/router';
 
 import { MatTableDataSource } from '@angular/material/table';
 import { MatPaginator, PageEvent } from '@angular/material/paginator';
 
 import { MatTableModule } from '@angular/material/table';
 import { MatPaginatorModule } from '@angular/material/paginator';
-import { MatSortModule } from '@angular/material/sort';
+import { MEXA_TABLE } from '../../shared/table/mexa-table';
+import { TableState } from '../../shared/table/table-state';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { JobService } from './job.service';
@@ -21,7 +23,7 @@ import { StateComponent } from '../../shared/state/state.component';
   selector: 'app-job-list',
   imports: [
     CommonModule,
-    MatTableModule, MatPaginatorModule, MatSortModule,
+    MatTableModule, MatPaginatorModule, ...MEXA_TABLE,
     MatButtonModule, MatIconModule,
     JobCreateModalComponent, StateComponent
   ],
@@ -35,6 +37,21 @@ export class JobListComponent implements OnInit {
 
   activeSource  = new MatTableDataSource<any>();
   historySource = new MatTableDataSource<any>();
+
+  /* The tables' headers (shared/table, 29 Oct 2026). Running jobs are all
+     here, so they sort and filter here; the history is paged by the API. */
+  private activeRows: any[] = [];
+  readonly activeTable = new TableState<any>([
+    { key: 'machine', value: r => r.machine_serial_no, filter: 'list' },
+    { key: 'part', value: r => r.part_name },
+    { key: 'target', value: r => r.target_qty, type: 'number' },
+    { key: 'started_at', type: 'date' }
+  ], { onChange: () => { this.activeSource.data = this.activeTable.view(this.activeRows); this.cdr.markForCheck(); } });
+  readonly historyTable = new TableState<any>([
+    { key: 'machine' }, { key: 'part' }, { key: 'target' },
+    { key: 'started_at' }, { key: 'ended_at' },
+    { key: 'status', filter: 'list', options: [{ value: 'true', label: 'Running' }, { value: 'false', label: 'Completed' }] }
+  ], { mode: 'server', onChange: () => { this.historyPage = 1; this.loadHistory(); } });
 
   /* A failed request is not an empty list: "No jobs running" after a network
      error told the floor every machine was free. */
@@ -51,6 +68,10 @@ export class JobListComponent implements OnInit {
   private destroyRef = inject(DestroyRef);
 
   showModal     = false;
+  /** Start New Job opened for this machine — back from adding its first component (?start=). */
+  startMachine: number | null = null;
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   tab: 'active' | 'history' = 'active';
 
   // Stop confirmation
@@ -83,6 +104,16 @@ export class JobListComponent implements OnInit {
 
   ngOnInit() {
     this.loadActive();
+    // back from Components with the machine's first component: Start New Job, on that machine
+    const query = this.route.snapshot.queryParamMap;
+    const start = Number(query.get('start'));
+    if (Number.isInteger(start) && start > 0 && this.auth.hasAction('job', 'create')) {
+      this.startMachine = start;
+      this.showModal = true;
+    }
+    if (query.has('start')) {
+      this.router.navigate([], { relativeTo: this.route, queryParams: { start: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    }
   }
 
   /** Switch which list is on screen. */
@@ -104,8 +135,12 @@ export class JobListComponent implements OnInit {
     this.activeRequest?.unsubscribe();
     this.activeState = 'loading'; this.cdr.markForCheck();
     this.activeRequest = this.service.getJobs().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (res: any) => { this.activeSource.data = res.data || []; this.activeState = 'ready'; this.cdr.markForCheck(); },
-      error: () => { this.activeSource.data = []; this.activeState = 'error'; this.cdr.markForCheck(); }
+      next: (res: any) => {
+        this.activeRows = res.data || [];
+        this.activeSource.data = this.activeTable.view(this.activeRows);
+        this.activeState = 'ready'; this.cdr.markForCheck();
+      },
+      error: () => { this.activeRows = []; this.activeSource.data = []; this.activeState = 'error'; this.cdr.markForCheck(); }
     });
   }
 
@@ -114,7 +149,7 @@ export class JobListComponent implements OnInit {
     this.historyRequest?.unsubscribe();
     this.historyDirty = true;
     this.historyState = 'loading'; this.cdr.markForCheck();
-    this.historyRequest = this.service.getJobHistory(this.historyPage, this.historyLimit).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.historyRequest = this.service.getJobHistory(this.historyPage, this.historyLimit, this.historyTable.params()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res: any) => {
         this.historySource.data = res.data || []; this.historyTotal = res.total ?? this.historySource.data.length;
         this.historyPage = res.page ?? this.historyPage;
@@ -129,7 +164,7 @@ export class JobListComponent implements OnInit {
     this.historyPage = event.pageIndex + 1; this.historyLimit = event.pageSize; this.loadHistory();
   }
 
-  openCreate() { this.showModal = true; }
+  openCreate() { this.startMachine = null; this.showModal = true; }
 
   closeModal(created = false) {
     this.showModal = false;

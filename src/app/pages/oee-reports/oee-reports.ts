@@ -12,6 +12,9 @@ import { MexaPagerComponent } from '../../shared/mexa-pager/mexa-pager';
 import { dayText, pctText, pctTone } from '../../shared/report-value';
 import { downloadError, saveOrMessage } from '../../shared/report-file';
 import { AssistantService } from '../../core/services/assistant.service';
+import { SearchSelectDirective } from '../../shared/search-select.directive';
+import { MEXA_TABLE } from '../../shared/table/mexa-table';
+import { TableState } from '../../shared/table/table-state';
 
 interface RecordColumn {
   key: string;
@@ -26,7 +29,8 @@ interface RecordColumn {
 const COLUMNS: RecordColumn[] = [
   { key: 'shift_date',        label: 'Date',             sort: 'shift_date' },
   { key: 'machine_serial_no', label: 'Machine',          sort: 'machine_serial_no', cls: 'strong' },
-  { key: 'shift_code',        label: 'Shift',            sort: 'shift_code', cls: 'col-md' },
+  // the shift's name, never its code (7 Dec 2026); the API sends shift_label
+  { key: 'shift_label',       label: 'Shift',            sort: 'shift_label', cls: 'col-md' },
   { key: 'operator_name',     label: 'Operator',         cls: 'col-lg' },
   { key: 'oee',               label: 'OEE (%)',          sort: 'oee',          cls: 'qty',        widget: 'oee',          pct: true },
   { key: 'availability',      label: 'Availability (%)', sort: 'availability', cls: 'qty col-md', widget: 'availability', pct: true },
@@ -48,7 +52,7 @@ const COLUMNS: RecordColumn[] = [
 @Component({
   standalone: true,
   selector: 'app-oee-reports',
-  imports: [ReportDateDirective, AutoApplyDirective, SkeletonRowsComponent, MexaPagerComponent, CommonModule, FormsModule],
+  imports: [ReportDateDirective, AutoApplyDirective, SkeletonRowsComponent, MexaPagerComponent, CommonModule, FormsModule, SearchSelectDirective, ...MEXA_TABLE],
   templateUrl: './oee-reports.html',
   styleUrl: './oee-reports.scss'
 })
@@ -79,9 +83,20 @@ export class OeeReportsComponent implements OnInit, OnDestroy {
   sortBy = 'shift_date';
   sortOrder: 'ASC' | 'DESC' = 'DESC';
 
+  /** The table's header (shared/table, 29 Oct 2026): the API sorts the records (newest date first until a column is chosen). */
+  readonly tbl = new TableState<any>(COLUMNS.map(c => ({ key: c.key, sort: !!c.sort })), {
+    mode: 'server', sort: { key: 'shift_date', dir: 'desc' },
+    onChange: () => {
+      this.sortBy = this.tbl.sort?.key || 'shift_date';
+      this.sortOrder = this.tbl.sort ? (this.tbl.sort.dir === 'asc' ? 'ASC' : 'DESC') : 'DESC';
+      this.page = 1;
+      this.loadReports();
+    }
+  });
+
   loading = false;
   loadingMeta = false;
-  exporting: '' | 'csv' | 'xlsx' = '';
+  exporting: '' | 'csv' | 'xlsx' | 'pdf' = '';
   error = '';
 
   constructor(private service: OeeReportsService, private cdr: ChangeDetectorRef,
@@ -130,7 +145,7 @@ export class OeeReportsComponent implements OnInit, OnDestroy {
     this.assistant.setContext({
       report: 'oee-records', title: 'OEE Records', from: this.fromDate, to: this.toDate,
       machine: this.machines.find(m => m.id === this.selectedMachine)?.machine_serial_no ?? null,
-      shift: this.shifts.find(s => s.id === this.selectedShift)?.shift_code ?? null
+      shift: this.shiftName(this.shifts.find(s => s.id === this.selectedShift)) || null
     });
     this.loading = true;
     this.cdr.markForCheck();
@@ -174,34 +189,22 @@ export class OeeReportsComponent implements OnInit, OnDestroy {
   changePage(p: number): void { this.page = p; this.loadReports(); }
   changeLimit(n: number): void { this.limit = n; this.page = 1; this.loadReports(); }
 
-  changeSort(column: string): void {
-    if (this.sortBy === column) this.sortOrder = this.sortOrder === 'ASC' ? 'DESC' : 'ASC';
-    else { this.sortBy = column; this.sortOrder = 'ASC'; }
-    this.page = 1;
-    this.loadReports();
-  }
-
-  ariaSort(column: string): 'ascending' | 'descending' | 'none' {
-    if (this.sortBy !== column) return 'none';
-    return this.sortOrder === 'ASC' ? 'ascending' : 'descending';
-  }
-
-  sortIcon(column: string): string {
-    if (this.sortBy !== column) return '⇅';
-    return this.sortOrder === 'ASC' ? '▲' : '▼';
-  }
 
   /** A cell as the Reports tables write it: 21-Oct-2026, 82.35%, "--" for nothing. */
   cell(c: RecordColumn, row: any): string {
-    const v = row[c.key];
+    // an API from before 7 Dec 2026 sends the name and the code, not the label
+    const v = c.key === 'shift_label' ? row.shift_label ?? this.shiftName(row) : row[c.key];
     if (c.key === 'shift_date') return dayText(v);
     if (c.pct) return pctText(v);
     return v === null || v === undefined || v === '' ? '--' : String(v);
   }
 
+  /** A shift as every screen names it: its name, else its code. */
+  shiftName(s: any): string { return String(s?.shift_name || '').trim() || String(s?.shift_code || '').trim(); }
+
   /** A figure's colour (the dashboards' bands); nothing known is muted. */
   tone(c: RecordColumn, row: any): string {
-    const v = row[c.key];
+    const v = c.key === 'shift_label' ? row.shift_label ?? this.shiftName(row) : row[c.key];
     if (c.pct) return pctTone(v);
     return v === null || v === undefined || v === '' ? 'muted' : '';
   }
@@ -211,7 +214,7 @@ export class OeeReportsComponent implements OnInit, OnDestroy {
    * table's columns and order. A large export is not downloaded — it is
    * emailed, and the message saying so is all that is shown.
    */
-  export(format: 'csv' | 'xlsx'): void {
+  export(format: 'csv' | 'xlsx' | 'pdf'): void {
     if (this.exporting) return;
     this.exporting = format;
     this.cdr.markForCheck();

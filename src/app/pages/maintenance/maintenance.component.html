@@ -3,14 +3,16 @@
     <p class="workspace-eyebrow">Asset reliability</p>
     <h1 class="workspace-title">Maintenance</h1>
     <p class="workspace-description">Coordinate breakdown tickets, scheduled care, and maintenance records.</p>
-
   </div>
   <div class="workspace-toolbar"><ng-container *ngIf="auth.hasAction('maintenance', 'create')">
-    <button *ngIf="activeTab === 'tickets'" type="button" class="ui-btn ui-btn-primary" (click)="openTicketForm()">+ Create ticket</button>
-    <button *ngIf="activeTab === 'schedules'" type="button" class="ui-btn ui-btn-primary" (click)="openScheduleForm()">+ New schedule</button>
-    <button *ngIf="activeTab === 'logs'" type="button" class="ui-btn ui-btn-primary" (click)="openLogForm()">+ Log maintenance</button>
+    <button *ngIf="activeTab === 'tickets'" type="button" class="ui-btn ui-btn-primary" (click)="openTicketForm()" [disabled]="!!machinesError">+ Create ticket</button>
+    <button *ngIf="activeTab === 'schedules' && auth.hasAction('maintenance', 'create')" type="button" class="ui-btn ui-btn-primary" (click)="openScheduleForm()" [disabled]="!!machinesError">+ New schedule</button>
+    <button *ngIf="activeTab === 'logs'" type="button" class="ui-btn ui-btn-primary" (click)="openLogForm()" [disabled]="!!machinesError">+ Log maintenance</button>
   </ng-container></div>
 </header>
+
+<p *ngIf="machinesError || assigneesError" class="mexa-note mexa-note-bad" role="alert">{{ machinesError }} {{ assigneesError }} <button type="button" class="underline" (click)="loadReferences()">Retry choices</button></p>
+<p *ngIf="upcomingError" class="mexa-note mexa-note-bad" role="alert">{{ upcomingError }} <button type="button" class="underline" (click)="loadUpcoming()">Retry upcoming</button></p>
 
 <!-- Upcoming (next 7 days) -->
 <div *ngIf="upcoming.length > 0" class="mexa-note mexa-note-warn mt-upcoming" role="status">
@@ -73,41 +75,42 @@
 
 </div>
 
-<div *ngIf="loading || listError" class="mexa-card" aria-live="polite">
-  <app-state *ngIf="loading" kind="loading" title="Loading maintenance records…"></app-state>
-  <app-state *ngIf="!loading && listError" kind="error" title="Maintenance records unavailable"
-             [text]="listError" action="Try again" (act)="reloadView()"></app-state>
+<!-- A failed list is told apart from an empty one; a reload keeps the table (and its header filters) in place. -->
+<p *ngIf="loading && !listError" class="ui-hint" role="status">Loading maintenance records…</p>
+<div *ngIf="listError" class="mexa-card" aria-live="polite">
+  <app-state kind="error" title="Maintenance records unavailable" [text]="listError" action="Retry records" (act)="reloadView()"></app-state>
 </div>
 
 <!-- Tickets -->
-<div *ngIf="activeTab === 'tickets' && !loading && !listError" role="tabpanel" class="">
+<div *ngIf="activeTab === 'tickets' && !listError" role="tabpanel" class="">
   <div class="mexa-card mexa-card-flush">
-    <div class="mexa-cardbar maintenance-listbar">
+    <div class="mexa-cardbar maintenance-listbar p-4">
       <div><p class="workspace-eyebrow">Breakdown & repair</p><h2 class="mexa-card-title mexa-card-title-left">Maintenance tickets</h2></div>
       <div class="mexa-seg" role="group" aria-label="Which tickets">
         <button type="button" [attr.aria-pressed]="ticketFilter === 'open'" (click)="setTicketFilter('open')">Open</button>
         <button type="button" [attr.aria-pressed]="ticketFilter === 'all'" (click)="setTicketFilter('all')">All</button>
       </div>
     </div>
+    <div class="px-4 pb-4">
     <div class="mexa-tablewrap" tabindex="0" role="region" aria-label="Tickets">
-      <div class="table-wrap">
-      <table class="mexa-table">
+      
+      <table class="mexa-table" [mexaTable]="ticketTable">
         <thead>
           <tr>
-            <th scope="col">Machine</th>
-            <th scope="col">Title</th>
-            <th class="col-lg" scope="col">Issue</th>
-            <th class="col-md" scope="col">Priority</th>
-            <th class="col-md" scope="col">Assigned to</th>
-            <th scope="col">Status</th>
-            <th class="col-lg" scope="col">Created</th>
+            <th scope="col" mexaCol="machine">Machine</th>
+            <th scope="col" mexaCol="title">Title</th>
+            <th class="col-lg" scope="col" mexaCol="issue">Issue</th>
+            <th class="col-md" scope="col" mexaCol="priority">Priority</th>
+            <th class="col-md" scope="col" mexaCol="assigned">Assigned to</th>
+            <th scope="col" mexaCol="status">Status</th>
+            <th class="col-lg" scope="col" mexaCol="created">Created</th>
           </tr>
         </thead>
         <tbody>
           <ng-container *ngIf="tickets.length > 0; else noTickets">
             <tr *ngFor="let t of tickets" class="is-clickable" (click)="openTicket(t)">
               <td class="strong">{{ t.machine_serial_no }}</td>
-              <td class="wrap"><button type="button" class="row-link" (click)="$event.stopPropagation(); openTicket(t)">{{ t.title }}</button></td>
+              <td class="wrap"><button type="button" class="row-link" (click)="$event.stopPropagation(); openTicket(t)"><span class="text-[var(--mexa-ink-3)]">#{{ t.id }}</span> {{ t.title }}</button></td>
               <td class="col-lg">{{ t.issue_type | enumLabel }}</td>
               <td class="col-md"><span class="mexa-badge" [ngClass]="priorityClass(t.priority)">{{ t.priority | enumLabel }}</span></td>
               <td class="col-md">{{ t.assigned_to_name || '--' }}</td>
@@ -116,27 +119,38 @@
             </tr>
           </ng-container>
           <ng-template #noTickets>
-            <tr><td colspan="7">
-              <div class="mexa-empty">
-              <app-state icon="task_alt" title="No maintenance tickets" text="Create a ticket when a machine needs attention."></app-state>
-              </div>
+            <tr><td colspan="7" class="mexa-empty">
+              <app-state *ngIf="ticketTable.anyFilter; else noTicketsAtAll" title="No tickets match these filters"
+                         action="Clear filters" (act)="ticketTable.reset()"></app-state>
+              <ng-template #noTicketsAtAll><app-state icon="task_alt" [title]="ticketFilter === 'open' ? 'No open tickets' : 'No maintenance tickets'" text="Create a ticket when a machine needs attention."></app-state></ng-template>
             </td></tr>
           </ng-template>
         </tbody>
       </table>
-      </div>
+      
     </div>
+    </div>
+    <app-mexa-pager *ngIf="ticketPagination.total > ticketLimit || ticketPage > 1" [page]="ticketPage" [totalPages]="ticketPagination.totalPages || 1"
+                    [total]="ticketPagination.total || tickets.length" [shown]="tickets.length" [limit]="ticketLimit" [sizes]="[20, 50, 100]"
+                    (pageChange)="ticketPage = $event; loadTickets()" (limitChange)="ticketLimit = $event; ticketPage = 1; loadTickets()"></app-mexa-pager>
   </div>
 </div>
 
-  <!-- Ticket Detail Modal -->
-  <div *ngIf="selectedTicket" class="ui-overlay" (click)="closeTicketDetail()">
-    <div class="ui-dialog" role="dialog" aria-modal="true" aria-labelledby="ticketTitle"
+  <!-- ── ONE TICKET ──
+       Where it is (the steps), what it is (the facts), why (the alarm it came
+       from), what happened (the activity), and the next step as the main
+       button (29 Oct 2026, the user: "this looks clumsy"). Styles in
+       styles/_ticket.scss. -->
+  <div *ngIf="selectedTicket as t" class="ui-overlay" (click)="closeTicketDetail()">
+    <div class="ui-dialog ui-dialog-lg tk-dialog" role="dialog" aria-modal="true" aria-labelledby="ticketTitle" tabindex="-1"
          (click)="$event.stopPropagation()">
       <div class="ui-dialog-header">
-        <div>
-          <h2 id="ticketTitle" class="ui-dialog-title">{{ selectedTicket.title }}</h2>
-          <p class="ui-dialog-subtitle">{{ selectedTicket.machine_serial_no }} &middot; {{ selectedTicket.created_at | date:'d MMM y, h:mm a' }}</p>
+        <div class="min-w-0">
+          <p class="tk-overline">Ticket #{{ t.id }}<span aria-hidden="true"> · </span>{{ t.issue_type | enumLabel }}</p>
+          <h2 id="ticketTitle" class="ui-dialog-title tk-title">{{ t.title }}</h2>
+          <p class="ui-dialog-subtitle">
+            {{ t.machine_serial_no }}<span aria-hidden="true"> · </span>Raised {{ t.created_at | date:'d MMM y, h:mm a' }}<ng-container *ngIf="t.created_by_name"> by {{ t.created_by_name }}</ng-container>
+          </p>
         </div>
         <button type="button" class="ui-close" (click)="closeTicketDetail()" aria-label="Close ticket details">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5" aria-hidden="true">
@@ -145,122 +159,161 @@
         </button>
       </div>
 
-      <div class="ui-dialog-body space-y-4">
-        <div class="flex gap-2">
-          <span class="mexa-badge" [ngClass]="ticketStatusClass(selectedTicket.status)">{{ selectedTicket.status | enumLabel }}</span>
-          <span class="mexa-badge" [ngClass]="priorityClass(selectedTicket.priority)">{{ selectedTicket.priority | enumLabel }}</span>
-          <span class="mexa-badge mexa-badge-neutral">{{ selectedTicket.issue_type | enumLabel }}</span>
-        </div>
+      <div class="ui-dialog-body tk-body">
+        <!-- where the ticket is on its way -->
+        <ol class="tk-steps" aria-label="Status">
+          <li *ngFor="let s of flow; let i = index" [class.is-done]="i < stepOf(t.status) || (i === stepOf(t.status) && t.status === 'CLOSED')"
+              [class.is-current]="i === stepOf(t.status)" [attr.aria-current]="i === stepOf(t.status) ? 'step' : null">
+            <span class="tk-dot" aria-hidden="true"></span>
+            <span class="tk-step">{{ s | enumLabel }}</span>
+          </li>
+        </ol>
 
-        <p *ngIf="selectedTicket.description" class="ui-section-hint">{{ selectedTicket.description }}</p>
-
-        <div *ngIf="selectedTicket.alarm_id" class="ui-alert ui-alert-error">
-          Raised from alarm: {{ selectedTicket.alarm_type }} ({{ selectedTicket.alarm_severity }}) &mdash; {{ selectedTicket.alarm_message }}
-        </div>
-
-        <!-- Assign -->
-        <div>
-          <label class="ui-label" for="ticketAssignee">Assigned to</label>
-          <div class="flex gap-2">
-            <select id="ticketAssignee" #assignSelect class="ui-input flex-1">
-              <option value="">{{ selectedTicket.assigned_to_name || 'Unassigned' }}</option>
-              <option *ngFor="let u of assignableUsers" [value]="u.id">{{ u.username }}</option>
-            </select>
-            <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="assignTicketTo(+assignSelect.value)">Assign</button>
+        <!-- what it is -->
+        <dl class="tk-facts">
+          <div>
+            <dt>Priority</dt>
+            <dd><span class="mexa-badge" [ngClass]="priorityClass(t.priority)">{{ t.priority | enumLabel }}</span></dd>
           </div>
+          <div>
+            <dt><label for="ticketAssignee">Assigned to</label></dt>
+            <dd>
+              <select *ngIf="canEditTickets && assignableUsers.length; else assigneeText" appSearchSelect id="ticketAssignee"
+                      class="ui-input tk-assignee" [disabled]="ticketBusy" (change)="assignTicketTo(+$any($event.target).value)">
+                <option *ngIf="!t.assigned_to" value="" selected disabled>Unassigned</option>
+                <option *ngFor="let u of assignableUsers" [value]="u.id" [selected]="u.id === t.assigned_to">{{ u.username }}</option>
+              </select>
+              <ng-template #assigneeText><span [class.tk-muted]="!t.assigned_to_name">{{ t.assigned_to_name || 'Unassigned' }}</span></ng-template>
+            </dd>
+          </div>
+          <div><dt>Machine</dt><dd class="tk-strong">{{ t.machine_serial_no }}</dd></div>
+          <div><dt>Type</dt><dd>{{ t.issue_type | enumLabel }}</dd></div>
+          <div *ngIf="t.due_date"><dt>Due</dt><dd>{{ t.due_date | date:'d MMM y, h:mm a' }}</dd></div>
+          <div *ngIf="t.resolved_at"><dt>Resolved</dt><dd>{{ t.resolved_at | date:'d MMM y, h:mm a' }}</dd></div>
+          <div *ngIf="t.downtime_minutes"><dt>Downtime</dt><dd>{{ t.downtime_minutes }} min</dd></div>
+          <div *ngIf="t.parts_used"><dt>Parts used</dt><dd>{{ t.parts_used }}</dd></div>
+        </dl>
+
+        <!-- why: the alarm it was raised from, said once, with a way back to it -->
+        <section *ngIf="t.alarm_id" class="tk-alarm" [ngClass]="'is-' + sevOf(t.alarm_severity)" aria-label="The alarm this ticket came from">
+          <div class="tk-alarm-top">
+            <span class="tk-alarm-sev"><span class="material-icons" aria-hidden="true">{{ SEV[sevOf(t.alarm_severity)].icon }}</span>{{ SEV[sevOf(t.alarm_severity)].label }} alarm</span>
+            <span *ngIf="t.alarm_code" class="tk-alarm-code">{{ t.alarm_code }}</span>
+            <span *ngIf="t.alarm_started_at" class="tk-muted">Started {{ t.alarm_started_at | date:'d MMM y, h:mm a' }}</span>
+            <a class="tk-link" routerLink="/alarms" [queryParams]="{ alarm_id: t.alarm_id }">View alarm<span class="material-icons" aria-hidden="true">arrow_forward</span></a>
+          </div>
+          <p class="tk-alarm-text">{{ alarmText({ message: t.alarm_message, alarm_type: t.alarm_type }) || 'No description from the machine' }}</p>
+          <p class="tk-alarm-state" [class.is-resolved]="t.alarm_is_resolved">
+            <span class="material-icons" aria-hidden="true">{{ t.alarm_is_resolved ? 'check_circle' : 'radio_button_checked' }}</span>
+            {{ t.alarm_is_resolved ? 'Alarm resolved' : 'Alarm still open — it is resolved with this ticket' }}
+          </p>
+        </section>
+
+        <section *ngIf="ticketNotes(t) as notes" class="tk-section" aria-labelledby="tkNotes">
+          <h3 id="tkNotes" class="tk-h">Notes</h3>
+          <p class="tk-notes">{{ notes }}</p>
+        </section>
+
+        <!-- a note goes with the next step -->
+        <div *ngIf="canEditTickets && ticketActions(t).length" class="tk-section">
+          <label class="tk-h" for="ticketNote">Note for this update <span class="tk-muted">(optional)</span></label>
+          <textarea id="ticketNote" rows="2" class="ui-input" [(ngModel)]="statusNote" maxlength="500"></textarea>
         </div>
 
-        <!-- Status workflow -->
-        <div>
-          <label class="ui-label" for="ticketNote">Move to</label>
-          <div class="flex flex-wrap gap-2 mt-1">
-            <button type="button" *ngFor="let s of ticketStatuses" (click)="changeTicketStatus(s)"
-              [disabled]="s === selectedTicket.status" class="ui-btn ui-btn-ghost ui-btn-xs">
-              {{ s | enumLabel }}
-            </button>
-          </div>
-          <input id="ticketNote" [(ngModel)]="statusNote" placeholder="Note (optional)" class="ui-input mt-2" />
-        </div>
+        <!-- what happened -->
+        <section class="tk-section" aria-labelledby="tkActivity">
+          <h3 id="tkActivity" class="tk-h">Activity</h3>
+          <ol class="tk-timeline">
+            <li *ngFor="let h of t.history" [ngClass]="'is-' + (h.to_status | lowercase)">
+              <span class="tk-tl-dot" aria-hidden="true"></span>
+              <div class="tk-tl-body">
+                <p><strong>{{ historyTitle(h) }}</strong>
+                  <span class="tk-muted"><ng-container *ngIf="h.changed_by_name"> by {{ h.changed_by_name }}</ng-container> · {{ h.created_at | date:'d MMM y, h:mm a' }}</span></p>
+                <p *ngIf="h.note && h.note !== 'Ticket created'" class="tk-tl-note">{{ h.note }}</p>
+              </div>
+            </li>
+          </ol>
+        </section>
+      </div>
 
-        <!-- History -->
-        <div>
-          <span class="ui-label">History</span>
-          <div class="mt-history">
-            <div *ngFor="let h of selectedTicket.history">
-              <strong>{{ h.from_status || 'Created' }} &rarr; {{ h.to_status }}</strong>
-              <span class="muted"> &middot; {{ h.created_at | date:'d MMM y, h:mm a' }}</span>
-              <span *ngIf="h.changed_by_name" class="muted"> &middot; {{ h.changed_by_name }}</span>
-              <div *ngIf="h.note" class="muted">{{ h.note }}</div>
-            </div>
-          </div>
-        </div>
+      <!-- the next step as the main button; the other ways on beside it -->
+      <div *ngIf="canEditTickets && ticketActions(t).length" class="ui-dialog-footer tk-footer">
+        <button *ngFor="let a of ticketActions(t)" type="button" class="ui-btn" [ngClass]="a.primary ? 'ui-btn-primary' : 'ui-btn-ghost'"
+                [disabled]="ticketBusy" (click)="changeTicketStatus(a.status)">
+          <span *ngIf="ticketBusy && a.primary" class="ui-spinner" aria-hidden="true"></span>{{ a.label }}
+        </button>
       </div>
     </div>
   </div>
 
   <!-- Schedules -->
-<div *ngIf="activeTab === 'schedules' && !loading && !listError" role="tabpanel">
+<div *ngIf="activeTab === 'schedules' && !listError" role="tabpanel">
   <div class="mexa-card mexa-card-flush">
+    <div class="p-4">
     <div class="mexa-tablewrap" tabindex="0" role="region" aria-label="Schedules">
-      <div class="table-wrap">
-      <table class="mexa-table">
+      
+      <table class="mexa-table" [mexaTable]="scheduleTable">
         <thead>
           <tr>
-            <th scope="col">Machine</th>
-            <th scope="col">Title</th>
-            <th class="col-lg" scope="col">Type</th>
-            <th scope="col">Scheduled</th>
-            <th class="col-md" scope="col">Assigned to</th>
-            <th scope="col">Status</th>
+            <th scope="col" mexaCol="machine_serial_no">Machine</th>
+            <th scope="col" mexaCol="title">Title</th>
+            <th class="col-lg" scope="col" mexaCol="maintenance_type">Type</th>
+            <th scope="col" mexaCol="scheduled_at">Scheduled</th>
+            <th class="col-md" scope="col" mexaCol="assigned_to">Assigned to</th>
+            <th scope="col" mexaCol="status">Status</th>
             <th class="actions" scope="col">Action</th>
           </tr>
         </thead>
         <tbody>
-          <ng-container *ngIf="schedules.length > 0; else noSchedules">
-            <tr *ngFor="let s of schedules">
+          @let shownSchedules = schedules | tableView:scheduleTable:scheduleTable.version;
+          <ng-container *ngIf="shownSchedules.length > 0; else noSchedules">
+            <tr *ngFor="let s of shownSchedules">
               <td class="strong">{{ s.machine_serial_no }}</td>
               <td class="wrap">{{ s.title }}</td>
               <td class="col-lg">{{ s.maintenance_type | enumLabel }}</td>
               <td class="num">{{ s.scheduled_at | date:'d MMM y, h:mm a' }}</td>
               <td class="col-md">{{ s.assigned_to || '--' }}</td>
               <td><span class="mexa-badge" [ngClass]="statusClass(s.status)">{{ s.status | enumLabel }}</span></td>
-              <td class="actions"><button *ngIf="auth.hasAction('maintenance', 'delete')" type="button" (click)="deleteSchedule(s)"
+              <td class="actions"><button *ngIf="canDeleteSchedule(s)" type="button" (click)="deleteSchedule(s)"
                   class="ui-btn ui-btn-danger-ghost ui-btn-xs" [attr.aria-label]="'Remove schedule ' + s.title">Remove</button></td>
             </tr>
           </ng-container>
           <ng-template #noSchedules>
-            <tr><td colspan="7">
-              <div class="mexa-empty">
-              <app-state icon="event_available" title="No schedules yet" text="Plan the next maintenance activity with New schedule."></app-state>
-              </div>
+            <tr><td colspan="7" class="mexa-empty">
+              <app-state *ngIf="schedules.length; else noSchedulesAtAll" title="No schedules match these filters"
+                         action="Clear filters" (act)="scheduleTable.reset()"></app-state>
+              <ng-template #noSchedulesAtAll><app-state icon="event_available" title="No schedules yet" text="Plan the next maintenance activity with New schedule."></app-state></ng-template>
             </td></tr>
           </ng-template>
         </tbody>
       </table>
-      </div>
+      
+    </div>
     </div>
   </div>
 </div>
 
 <!-- Logs -->
-<div *ngIf="activeTab === 'logs' && !loading && !listError" role="tabpanel">
+<div *ngIf="activeTab === 'logs' && !listError" role="tabpanel">
   <div class="mexa-card mexa-card-flush">
+    <div class="p-4">
     <div class="mexa-tablewrap" tabindex="0" role="region" aria-label="Maintenance logs">
-      <div class="table-wrap">
-      <table class="mexa-table">
+      
+      <table class="mexa-table" [mexaTable]="logTable">
         <thead>
           <tr>
-            <th scope="col">Machine</th>
-            <th scope="col">Title</th>
-            <th class="col-lg" scope="col">Type</th>
-            <th scope="col">Started</th>
-            <th class="col-md" scope="col">Technician</th>
-            <th scope="col">Status</th>
+            <th scope="col" mexaCol="machine_serial_no">Machine</th>
+            <th scope="col" mexaCol="title">Title</th>
+            <th class="col-lg" scope="col" mexaCol="maintenance_type">Type</th>
+            <th scope="col" mexaCol="started_at">Started</th>
+            <th class="col-md" scope="col" mexaCol="technician_name">Technician</th>
+            <th scope="col" mexaCol="status">Status</th>
           </tr>
         </thead>
         <tbody>
-          <ng-container *ngIf="logs.length > 0; else noLogs">
-            <tr *ngFor="let l of logs">
+          @let shownLogs = logs | tableView:logTable:logTable.version;
+          <ng-container *ngIf="shownLogs.length > 0; else noLogs">
+            <tr *ngFor="let l of shownLogs">
               <td class="strong">{{ l.machine_serial_no }}</td>
               <td class="wrap">{{ l.title }}</td>
               <td class="col-lg">{{ l.maintenance_type | enumLabel }}</td>
@@ -270,35 +323,38 @@
             </tr>
           </ng-container>
           <ng-template #noLogs>
-            <tr><td colspan="6" >
-              <div class="mexa-empty">
-              <app-state icon="fact_check" title="No maintenance logs yet" text="Log completed work to build the maintenance record."></app-state>
-              </div>
+            <tr><td colspan="6" class="mexa-empty">
+              <app-state *ngIf="logs.length; else noLogsAtAll" title="No logs match these filters"
+                         action="Clear filters" (act)="logTable.reset()"></app-state>
+              <ng-template #noLogsAtAll><app-state icon="fact_check" title="No maintenance logs yet" text="Log completed work to build the maintenance record."></app-state></ng-template>
             </td></tr>
           </ng-template>
         </tbody>
       </table>
-      </div>
+     
+    </div>
     </div>
   </div>
 </div>
 
 <!-- MTTR -->
-<div *ngIf="activeTab === 'mttr' && !loading && !listError" class="mexa-card mexa-card-flush" role="tabpanel">
+<div *ngIf="activeTab === 'mttr' && !listError" class="mexa-card mexa-card-flush" role="tabpanel">
+  <div class="p-4">
   <div class="mexa-tablewrap" tabindex="0" role="region" aria-label="MTTR by machine">
-    <div class="table-wrap">
-    <table class="mexa-table">
+    
+    <table class="mexa-table" [mexaTable]="mttrTable">
       <thead>
         <tr>
-          <th scope="col">Machine</th>
-          <th scope="col" class="qty">Total events</th>
-          <th scope="col" class="qty">Avg repair time</th>
-          <th scope="col" class="qty">Total downtime</th>
+          <th scope="col" mexaCol="machine_serial_no">Machine</th>
+          <th scope="col" class="qty" mexaCol="total_events">Total events</th>
+          <th scope="col" class="qty" mexaCol="avg_repair_minutes">Avg repair time</th>
+          <th scope="col" class="qty" mexaCol="total_downtime_minutes">Total downtime</th>
         </tr>
       </thead>
       <tbody>
-        <ng-container *ngIf="mttr.length > 0; else noMttr">
-          <tr *ngFor="let m of mttr">
+        @let shownMttr = mttr | tableView:mttrTable:mttrTable.version;
+        <ng-container *ngIf="shownMttr.length > 0; else noMttr">
+          <tr *ngFor="let m of shownMttr">
             <td class="strong">{{ m.machine_serial_no }}</td>
             <td class="num qty">{{ m.total_events }}</td>
             <td class="num qty">{{ m.avg_repair_minutes | number:'1.1-1' }} min</td>
@@ -306,15 +362,16 @@
           </tr>
         </ng-container>
         <ng-template #noMttr>
-          <tr><td colspan="4">
-            <div  class="mexa-empty">
-            <app-state icon="query_stats" title="No repair data yet" text="Repair time analysis appears after maintenance work is recorded."></app-state>
-            </div>
+          <tr><td colspan="4" class="mexa-empty">
+            <app-state *ngIf="mttr.length; else noMttrAtAll" title="No machines match this search"
+                       action="Clear filters" (act)="mttrTable.reset()"></app-state>
+            <ng-template #noMttrAtAll><app-state icon="query_stats" title="No repair data yet" text="Repair time analysis appears after maintenance work is recorded."></app-state></ng-template>
           </td></tr>
         </ng-template>
       </tbody>
     </table>
-    </div>
+ 
+  </div>
   </div>
 </div>
 
@@ -327,7 +384,7 @@
     <div class="ui-dialog-header">
       <div>
         <h2 id="tkTitle" class="ui-dialog-title">Create maintenance ticket</h2>
-        <p class="ui-dialog-subtitle">Something on a machine that needs attention. Assign it now or later.</p>
+        <p class="ui-dialog-subtitle">Something on one or more machines that needs attention. Assign it now or later.</p>
       </div>
       <button type="button" class="ui-close" (click)="closeTicketForm()" aria-label="Close without saving">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -342,14 +399,14 @@
         <div *ngIf="ticketError" class="ui-alert ui-alert-error mb-4" role="alert">{{ ticketError }}</div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label class="ui-label" for="tk-machine">Machine<span class="ui-req" aria-hidden="true">*</span></label>
-            <select id="tk-machine" name="machine" [(ngModel)]="ticketForm.machine_id" class="ui-input" aria-required="true"
-                    [class.is-invalid]="ticketMissing.machine" [attr.aria-invalid]="ticketMissing.machine ? true : null"
-                   [attr.aria-describedby]="ticketMissing.machine ? 'tkMachineErr' : null">
-              <option [ngValue]="''" disabled>Select machine</option>
-              <option *ngFor="let m of machines" [ngValue]="m.id">{{ m.machine_serial_no }}</option>
-            </select>
-            <p *ngIf="ticketMissing.machine" id="tkMachineErr" class="ui-error" role="alert">Choose the machine.</p>
+            <!-- one or more machines: the same ticket on each (3 Dec 2026) -->
+            <label class="ui-label" for="tk-machine">Machines<span class="ui-req" aria-hidden="true">*</span></label>
+            <app-multi-select inputId="tk-machine" name="machines" [(ngModel)]="ticketForm.machine_ids" noun="machine"
+                              placeholder="Select machines" [options]="machineOptions" [required]="true"
+                              [invalid]="ticketMissing.machine"
+                              [describedBy]="ticketMissing.machine ? 'tkMachineErr' : 'tkMachineHint'"></app-multi-select>
+            <p *ngIf="ticketMissing.machine" id="tkMachineErr" class="ui-error" role="alert">Choose the machines.</p>
+            <p *ngIf="!ticketMissing.machine" id="tkMachineHint" class="ui-hint">One ticket per machine.</p>
           </div>
           <div>
             <label class="ui-label" for="tk-title">Title<span class="ui-req" aria-hidden="true">*</span></label>
@@ -428,7 +485,7 @@
           </div>
           <div>
             <label class="ui-label" for="sc-machine">Machine<span class="ui-req" aria-hidden="true">*</span></label>
-            <select id="sc-machine" name="machine" [(ngModel)]="form.machine_id" class="ui-input" aria-required="true"
+            <select appSearchSelect id="sc-machine" name="machine" [(ngModel)]="form.machine_id" class="ui-input" aria-required="true"
                     [class.is-invalid]="scheduleMissing.machine" [attr.aria-invalid]="scheduleMissing.machine ? true : null"
                    [attr.aria-describedby]="scheduleMissing.machine ? 'scMachineErr' : null">
               <option [ngValue]="''" disabled>Select machine</option>
@@ -457,7 +514,7 @@
             <label class="ui-label" for="sc-who">Assigned to</label>
             <input id="sc-who" name="who" [(ngModel)]="form.assigned_to" class="ui-input" maxlength="200" placeholder="Technician's name" />
           </div>
-          <div>
+          <div *ngIf="canCreateRecurring">
             <label class="ui-label" for="sc-rec">Repeats</label>
             <select id="sc-rec" name="repeats" [(ngModel)]="form.recurrence" class="ui-input">
               <option *ngFor="let r of recurrences" [value]="r">{{ r | enumLabel }}</option>
@@ -509,7 +566,7 @@
           </div>
           <div>
             <label class="ui-label" for="lg-machine">Machine<span class="ui-req" aria-hidden="true">*</span></label>
-            <select id="lg-machine" name="machine" [(ngModel)]="logForm.machine_id" class="ui-input" aria-required="true"
+            <select appSearchSelect id="lg-machine" name="machine" [(ngModel)]="logForm.machine_id" class="ui-input" aria-required="true"
                     [class.is-invalid]="logMissing.machine" [attr.aria-invalid]="logMissing.machine ? true : null"
                    [attr.aria-describedby]="logMissing.machine ? 'lgMachineErr' : null">
               <option [ngValue]="''" disabled>Select machine</option>

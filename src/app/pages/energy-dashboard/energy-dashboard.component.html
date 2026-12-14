@@ -13,7 +13,7 @@
   <div class="workspace-filterbar mexa-filters" appFilterPanel>
     <span class="mexa-filter-set">
       <label class="mexa-filter-label" for="enMachine">Machine</label>
-      <select id="enMachine" class="mexa-select" [(ngModel)]="f.machine_id" name="machine">
+      <select appSearchSelect id="enMachine" class="mexa-select" [(ngModel)]="f.machine_id" name="machine">
         <option [ngValue]="null">All</option>
         <option *ngFor="let m of machines" [ngValue]="m.id">{{ m.machine_serial_no }}</option>
       </select>
@@ -29,12 +29,15 @@
       <input id="enTo" type="date" appReportDate [rdAfter]="f.from" class="mexa-date" [(ngModel)]="f.to" name="to"
              aria-label="To date">
     </span>
-
+    <!-- Where the cost per Unit is set. Up here so it can be found; it used
+         to sit in the machine table's toolbar at the bottom of the page. -->
     <a *ngIf="canEditSettings" routerLink="/energy-tariff" class="mexa-submit">
       <span class="ui-tab-icon material-icons" aria-hidden="true">list_alt</span>
-      Tariff &amp; rates</a>
+      Energy tariff</a>
   </div>
 </form>
+
+<p class="mexa-note">Energy consumption is shown in Units. 1 Unit = 1 kWh.</p>
 
 <div class="last-updated-vertical">
   <svg
@@ -57,7 +60,7 @@
   </svg>
 
   <!-- <span class="updated-label">LAST UPDATED</span> -->
-  <span class="updated-time">{{ loading ? 'Updating…' : 'Updated ' + updatedAt }}</span>
+  <span class="updated-time">{{ loading ? 'Updating…' : updatedAt ? 'Updated ' + updatedAt : 'Not updated' }}</span>
 </div>
 
 <!-- ══════════ STATES ══════════ -->
@@ -65,16 +68,16 @@
 <!-- First load: placeholders shaped like the cards that are coming, so
      the page does not jump when the data lands. No values are shown —
      a placeholder reading would be a claim about a machine. -->
-<ng-container *ngIf="loading && !views.has('kpis')">
+<ng-container *ngIf="loading && !hasCurrent('kpis')">
   <app-skeleton kind="kpis" [count]="5" label="Loading dashboard"></app-skeleton>
 </ng-container>
 
-<ng-container *ngIf="views.has('kpis')">
+<ng-container *ngIf="hasCurrent('kpis')">
 
   <!-- Said plainly rather than shown as zeros, which would read as a
        remarkably efficient factory. Where the figure comes from is behind the (i). -->
   <p *ngIf="noEnergyData" class="mexa-note mexa-note-warn">
-    <strong>No machine is sending energy readings yet.</strong>
+    <strong>No measured energy in this selection.</strong>
     <app-metric-help topic="energy_consumed"></app-metric-help>
   </p>
 
@@ -82,7 +85,7 @@
        Each tile opens Machine Detail — every machine, whose figures the
        tile adds up or averages; Overload Alerts, the overloaded ones. -->
   <div class="mexa-kpis">
-    <div class="mexa-kpi navy mexa-kpi-drill">
+    <div class="mexa-kpi kpi1 mexa-kpi-drill">
       <div class="mexa-kpi-head">
         <span class="mexa-kpi-label">Total Energy<br>Consumed <app-metric-help topic="energy_consumed"></app-metric-help></span>
         <span class="mexa-kpi-icon navy" aria-hidden="true">
@@ -90,20 +93,21 @@
         </span>
       </div>
       <p class="mexa-kpi-value"><button type="button" class="mexa-kpi-open" (click)="openTile('')" aria-labelledby="enk1-name enk1-value enk1-act"><span id="enk1-value">
-        {{ num(data.kpis.total_kwh) }}<small *ngIf="data.kpis.total_kwh !== null">kWh</small>
+        {{ num(data.kpis.total_kwh) }}<small *ngIf="data.kpis.total_kwh !== null">Units</small>
       </span></button></p><span hidden id="enk1-name">Total energy consumed:</span><span hidden id="enk1-act">show each machine</span>
       <!-- more energy than the day before is the bad direction, so it is red -->
       <p class="mexa-kpi-sub" *ngIf="data.kpis.kwh_vs_yesterday_pct != null">
         <span class="mexa-delta" [class.mexa-delta-bad]="data.kpis.kwh_vs_yesterday_pct > 0"
               [class.mexa-delta-good]="data.kpis.kwh_vs_yesterday_pct < 0">{{ change(data.kpis.kwh_vs_yesterday_pct) }}</span> vs Yesterday
       </p>
+      <p class="mexa-kpi-sub" *ngIf="data.coverage.energy_complete === false && !noEnergyData">Partial readings</p>
       <!-- only when some machines send no counter: the total leaves them out -->
       <p class="mexa-kpi-sub" *ngIf="!noEnergyData && data.coverage.reporting < data.coverage.machines">
         {{ data.coverage.reporting }} of {{ data.coverage.machines }} machines reporting
       </p>
     </div>
 
-    <div class="mexa-kpi sky mexa-kpi-drill">
+    <div class="mexa-kpi kpi1 mexa-kpi-drill">
       <div class="mexa-kpi-head">
         <span class="mexa-kpi-label">Total Energy<br>Cost <app-metric-help topic="energy_cost"></app-metric-help></span>
         <span class="mexa-kpi-icon blue" aria-hidden="true">
@@ -111,25 +115,27 @@
         </span>
       </div>
       <p class="mexa-kpi-value"><button type="button" class="mexa-kpi-open" (click)="openTile('')" aria-labelledby="enk2-name enk2-value enk2-act"><span id="enk2-value">{{ money(data.kpis.total_cost) }}</span></button></p><span hidden id="enk2-name">Total energy cost:</span><span hidden id="enk2-act">show each machine</span>
-      <p class="mexa-kpi-sub" *ngIf="data.rate_per_kwh != null">{{ money(data.rate_per_kwh, 2) }} per kWh</p>
+      <p class="mexa-kpi-sub" *ngIf="data.cost_basis && data.kpis.total_cost != null">Estimate at configured tariffs</p>
+      <p class="mexa-kpi-sub" *ngIf="data.coverage.cost_complete === false && data.coverage.reporting > 0">Cost unavailable for the full selection</p>
+      <p class="mexa-kpi-sub" *ngIf="!data.cost_basis && data.rate_per_kwh != null">{{ money(data.rate_per_kwh, 2) }} per Unit</p>
       <!-- no tariff: said on the tile it empties, with the way to set one -->
       <p class="mexa-kpi-sub" *ngIf="data.rate_per_kwh == null && !data.coverage.tariff_configured">
         No tariff set<ng-container *ngIf="canEditSettings"> · <a routerLink="/energy-tariff" class="mexa-kpi-link">Set tariff</a></ng-container>
       </p>
     </div>
 
-    <div class="mexa-kpi purple mexa-kpi-drill">
+    <div class="mexa-kpi kpi2 mexa-kpi-drill">
       <div class="mexa-kpi-head">
         <span class="mexa-kpi-label">Energy<br>per Part <app-metric-help topic="energy_per_part"></app-metric-help></span>
         <span class="mexa-kpi-icon purple" aria-hidden="true">
           <mat-icon>bolt</mat-icon>
         </span>
       </div>
-      <p class="mexa-kpi-value"><button type="button" class="mexa-kpi-open" (click)="openTile('')" aria-labelledby="enk3-name enk3-value enk3-act"><span id="enk3-value">{{ num(data.kpis.kwh_per_part) }}<small *ngIf="data.kpis.kwh_per_part != null">kWh</small></span></button></p><span hidden id="enk3-name">Energy per part:</span><span hidden id="enk3-act">show each machine</span>
+      <p class="mexa-kpi-value"><button type="button" class="mexa-kpi-open" (click)="openTile('')" aria-labelledby="enk3-name enk3-value enk3-act"><span id="enk3-value">{{ num(data.kpis.kwh_per_part) }}<small *ngIf="data.kpis.kwh_per_part != null">Units</small></span></button></p><span hidden id="enk3-name">Energy per part:</span><span hidden id="enk3-act">show each machine</span>
       <p class="mexa-kpi-sub">{{ data.kpis.total_produced | number }} parts</p>
     </div>
 
-    <div class="mexa-kpi blue mexa-kpi-drill">
+    <div class="mexa-kpi kpi2 mexa-kpi-drill">
       <div class="mexa-kpi-head">
         <span class="mexa-kpi-label">Average<br>Voltage <app-metric-help topic="avg_voltage"></app-metric-help></span>
         <span class="mexa-kpi-icon blue" aria-hidden="true"><mat-icon>electrical_services</mat-icon></span>
@@ -139,7 +145,7 @@
       <p class="mexa-kpi-sub" *ngIf="data.kpis.avg_voltage == null">Not reported</p>
     </div>
 
-    <div class="mexa-kpi green mexa-kpi-drill">
+    <div class="mexa-kpi kpi3 mexa-kpi-drill">
       <div class="mexa-kpi-head">
         <span class="mexa-kpi-label">Average<br>Current <app-metric-help topic="avg_current"></app-metric-help></span>
         <span class="mexa-kpi-icon green" aria-hidden="true"><mat-icon>power</mat-icon></span>
@@ -148,7 +154,7 @@
       <p class="mexa-kpi-sub" *ngIf="data.kpis.avg_current == null">Not reported</p>
     </div>
 
-    <div class="mexa-kpi grey mexa-kpi-drill" [class.is-on]="drill.kind === 'overload'">
+    <div class="mexa-kpi kpi3 mexa-kpi-drill" [class.is-on]="drill.kind === 'overload'">
       <div class="mexa-kpi-head">
         <span class="mexa-kpi-label">Overload<br>Alerts <app-metric-help topic="overload"></app-metric-help></span>
         <span class="mexa-kpi-icon grey" [style.background]="data.kpis.overload_alerts > 0 ? '#dc2626' : '#6b7280'"
@@ -163,9 +169,10 @@
           *ngIf="data.kpis.overload_alerts > 1"> · {{ data.kpis.overload_alerts }} machines</span></p>
       </ng-container>
       <ng-template #noOverload>
-        <p class="mexa-kpi-value"><button type="button" class="mexa-kpi-open" (click)="openTile('overload')" [attr.aria-pressed]="drill.kind === 'overload'" aria-labelledby="enk7-name enk7-value enk7-act"><span id="enk7-value">0</span></button></p><span hidden id="enk7-name">Overload alerts:</span><span hidden id="enk7-act">show the overloaded machines</span>
+        <p class="mexa-kpi-value"><button type="button" class="mexa-kpi-open" (click)="openTile('overload')" [attr.aria-pressed]="drill.kind === 'overload'" aria-labelledby="enk7-name enk7-value enk7-act"><span id="enk7-value">{{ data.kpis.overload_alerts == null ? '--' : '0' }}</span></button></p><span hidden id="enk7-name">Overload alerts:</span><span hidden id="enk7-act">show the overloaded machines</span>
         <!-- 0 with no limit set is not a clean bill of health -->
-        <p class="mexa-kpi-sub" *ngIf="!overloadLimitSet">No limit set</p>
+        <p class="mexa-kpi-sub" *ngIf="data.kpis.overload_alerts == null">Valid readings unavailable</p>
+        <p class="mexa-kpi-sub" *ngIf="data.kpis.overload_alerts != null && !overloadLimitSet">No limit set</p>
       </ng-template>
     </div>
   </div>
@@ -186,26 +193,27 @@
 
   <!-- Charts -->
   <div *ngIf="views.tab === 'charts'" id="dashPanel-charts" role="tabpanel" aria-labelledby="dashTab-charts" class="mexa-card">
-  <div *ngIf="loading && !views.has('charts')" class="mexa-grid lg:grid-cols-2">
+  <div *ngIf="loading && !hasCurrent('charts')" class="mexa-grid lg:grid-cols-2">
     <section class="mexa-card" *ngFor="let i of [1, 2, 3, 4]"><app-skeleton kind="chart" label="Loading the charts"></app-skeleton></section>
   </div>
-  <ng-container *ngIf="views.has('charts')">
+  <ng-container *ngIf="hasCurrent('charts')">
      <!-- ══════════ ROW 2 — trend + distribution ══════════ -->
-  <div class="mexa-grid grid-cols-2 lg:grid-cols-3">
+  <!-- one column below a laptop: two side by side squeezed the trend to a sliver on a phone -->
+  <div class="mexa-grid lg:grid-cols-3">
 
     <section class="mexa-card lg:col-span-2">
-      <h2 class="mexa-card-title mexa-card-title-left">Energy Consumption Over Time (kWh)</h2>
+      <h2 class="mexa-card-title mexa-card-title-left">Energy Consumption Over Time (Units)</h2>
       <apx-chart *ngIf="trendSeries.length"
         [series]="trendSeries" [chart]="trendChart.chart" [stroke]="trendChart.stroke"
         [fill]="trendChart.fill" [colors]="trendChart.colors" [dataLabels]="trendChart.dataLabels"
         [xaxis]="trendChart.xaxis" [yaxis]="trendChart.yaxis" [grid]="trendChart.grid"
         [tooltip]="trendChart.tooltip" [noData]="trendChart.noData"></apx-chart>
-      <p *ngIf="!trendSeries.length" class="mexa-empty">No energy counter reported in this period.</p>
+      <p *ngIf="!trendSeries.length" class="mexa-empty">No measured energy in this period.</p>
     </section>
 
     <section class="mexa-card">
       <h2 class="mexa-card-title">Energy by Shift</h2>
-      <div class="mexa-donutrow" *ngIf="data.by_shift.length; else noShift">
+      <div class="mexa-donutrow shift-donut-chart" *ngIf="data.by_shift.length && shiftTotal > 0; else noShift">
         <apx-chart
           [series]="shiftDonutSeries" [chart]="shiftDonut.chart" [labels]="shiftDonut.labels"
           [colors]="shiftDonut.colors" [dataLabels]="shiftDonut.dataLabels"
@@ -217,12 +225,13 @@
             <span class="mexa-key-swatch" [style.--swatch]="donutColour(i)" aria-hidden="true"></span>
             <span>
               <span class="mexa-key-label">{{ s.shift_name }}</span>
-              <span class="mexa-key-value">{{ sharePct(s.kwh, shiftTotal) }} ({{ num(s.kwh) }} kWh)</span>
+              <span class="mexa-key-value">{{ sharePct(s.kwh, shiftTotal) }} ({{ num(s.kwh) }} Units)</span>
             </span>
           </li>
         </ul>
       </div>
-      <ng-template #noShift><p class="mexa-empty">Nothing recorded by shift.</p></ng-template>
+      <ng-template #noShift><p class="mexa-empty">{{ data.by_shift.length ? 'Recorded shift energy is zero.' : 'Nothing measured by shift.' }}</p></ng-template>
+      <p *ngIf="data.by_shift_source" class="mexa-card-hint">Allocated from hourly records for the selected calendar dates.</p>
     </section>
   </div>
 
@@ -232,20 +241,20 @@
   <div class="mexa-grid lg:grid-cols-2">
 
     <section class="mexa-card" aria-labelledby="enMachTitle">
-      <h2 id="enMachTitle" class="mexa-card-title mexa-card-title-left">High Energy Consumption by Machine (kWh)</h2>
+      <h2 id="enMachTitle" class="mexa-card-title mexa-card-title-left">High Energy Consumption by Machine (Units)</h2>
       <apx-chart *ngIf="machineSeries.length"
         [series]="machineSeries" [chart]="machineChart.chart" [plotOptions]="machineChart.plotOptions"
         [colors]="machineChart.colors" [dataLabels]="machineChart.dataLabels"
         [xaxis]="machineChart.xaxis" [grid]="machineChart.grid" [legend]="machineChart.legend"
         [tooltip]="machineChart.tooltip" [noData]="machineChart.noData"></apx-chart>
-      <p *ngIf="!machineSeries.length" class="mexa-empty">No machine is sending energy readings yet.</p>
+      <p *ngIf="!machineSeries.length" class="mexa-empty">No measured energy in this selection.</p>
     </section>
 
     <!-- Day / Week / Month regroup the figures already on the page: no request -->
     <section class="mexa-card" aria-labelledby="enCostTitle">
       <div class="mexa-card-head">
         <h2 id="enCostTitle" class="mexa-card-title mexa-card-title-left">
-          {{ data.rate_per_kwh != null ? 'Energy Cost Trend' : 'Energy Trend (kWh)' }}
+          {{ costTrendIsCost ? 'Energy Cost Trend' : 'Energy Trend (Units)' }}
           <app-metric-help topic="energy_cost_trend"></app-metric-help>
         </h2>
         <span class="mexa-seg" role="group" aria-label="Energy trend: group by">
@@ -269,8 +278,8 @@
 
   <!-- Machine Detail -->
   <div *ngIf="views.tab === 'details'" id="dashPanel-details" role="tabpanel" aria-labelledby="dashTab-details" class="mexa-card">
-  <app-skeleton *ngIf="loading && !views.has('table')" kind="table" [count]="8" label="Loading Machine Detail"></app-skeleton>
-  <ng-container *ngIf="views.has('table')">
+  <app-skeleton *ngIf="loading && !hasCurrent('table')" kind="table" [count]="8" label="Loading Machine Detail"></app-skeleton>
+  <ng-container *ngIf="hasCurrent('table')">
       <!-- ══════════ MACHINE DETAIL ══════════ -->
 
     <div class="mexa-tablebar mb-2 mexa-scroll-target" id="enDetails">
@@ -291,6 +300,9 @@
               <img src="/images/icons/FileCsv.svg" alt="Csv" class="w-5 h-5">
               <!-- {{ exporting === 'csv' ? 'Preparing…' : 'CSV' }} -->
             </button>
+          <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="export('pdf')" [disabled]="exporting">
+            <span class="material-icons" aria-hidden="true">picture_as_pdf</span>{{ exporting === 'pdf' ? 'Preparing…' : 'PDF' }}
+          </button>
         </span>
         <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="reset()"><span class="material-icons" aria-hidden="true">restart_alt</span>Reset filters</button>
       </span>
@@ -303,19 +315,19 @@
     </p>
 
     <div class="mexa-tablewrap" tabindex="0" role="region" aria-label="Table — scroll sideways to see every column">
-      <table class="mexa-table">
+      <table class="mexa-table" [mexaTable]="machineTable">
         <caption class="sr-only">Energy by machine, highest first</caption>
         <thead>
           <tr>
-            <th scope="col">Machine</th>
-            <th scope="col">Sub</th>
-            <th class="qty" scope="col">Energy</th>
-            <th class="qty col-lg" scope="col">Operating Time</th>
-            <th class="qty" scope="col">Production</th>
-            <th class="qty col-md" scope="col">kWh / Part</th>
-            <th class="qty" scope="col">Cost ({{ data.currency }})</th>
-            <th class="qty col-md" scope="col">Peak kW</th>
-            <th scope="col">Status</th>
+            <th scope="col" mexaCol="machine">Machine</th>
+            <th scope="col" mexaCol="model">Sub</th>
+            <th class="qty" scope="col" mexaCol="energy">Energy</th>
+            <th class="qty col-lg" scope="col" mexaCol="run">Operating Time</th>
+            <th class="qty" scope="col" mexaCol="produced">Production</th>
+            <th class="qty col-md" scope="col" mexaCol="kwh_per_part">Units / Part</th>
+            <th class="qty" scope="col" mexaCol="cost">Cost ({{ data.currency }})</th>
+            <th class="qty col-md" scope="col" mexaCol="peak">Peak kW</th>
+            <th scope="col" mexaCol="status">Status</th>
           </tr>
         </thead>
         <tbody>
@@ -329,6 +341,7 @@
             <td class="num strong qty">
 
               <span *ngIf="m.kwh !== null">{{ num(m.kwh) }}</span>
+              <span *ngIf="m.kwh !== null && m.energy_complete === false" class="mexa-rank-sub block">Partial readings</span>
               <span *ngIf="m.kwh === null" class="mexa-rank-sub">not reporting</span>
             </td>
             <td class="num whitespace-nowrap qty col-lg">{{ hours(m.run_seconds) }}</td>
@@ -342,7 +355,7 @@
             </td>
           </tr>
           <tr *ngIf="!data.machines.data.length">
-            <td colspan="8" class="mexa-empty">No machines match these filters.</td>
+            <td colspan="9" class="mexa-empty">No machines match these filters.</td>
           </tr>
         </tbody>
       </table>
@@ -359,7 +372,7 @@
     <!-- ══════════ ENERGY METER ══════════
        Every value a 3-phase meter sends, for the machines that have one;
        nothing at all, and no polling, for a company without (meter-panel). -->
-  <app-meter-panel class="mt-4"></app-meter-panel>
+  <app-meter-panel class="mt-4" [machineId]="f.machine_id"></app-meter-panel>
   </div>
 
 </div>

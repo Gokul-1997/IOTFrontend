@@ -38,41 +38,7 @@ export const companyAdminGuard: CanActivateFn = () => {
   }
 };
 
-/**
- * Guards the Roles page, which belongs to the company admin alone.
- *
- * Each company owns its roles and its admin manages them; S&T creates the
- * company and its admin and sets Manage Access, and takes no action on
- * roles. The page had nothing left for S&T to do, so S&T is sent to its own
- * landing page rather than shown an empty, read-only list.
- */
-export const companyRolesGuard: CanActivateFn = () => {
-  const router = inject(Router);
-
-  try {
-    const userJson = localStorage.getItem('user');
-    if (!userJson) {
-      router.navigate(['/login']);
-      return false;
-    }
-
-    const roles: string[] = JSON.parse(userJson).roles || [];
-
-    if (roles.includes('SNT_SUPER')) {
-      router.navigate(['/admin/companies']);
-      return false;
-    }
-    if (roles.includes('COMPANY_ADMIN') || roles.includes('ADMIN')) {
-      return true;
-    }
-
-    router.navigate(['/']);   // their own first page, which may not be the Live Dashboard
-    return false;
-  } catch {
-    router.navigate(['/login']);
-    return false;
-  }
-};
+export const companyRolesGuard = companyAdminGuard;
 
 /**
  * Pages that belong to someone inside a company, such as Notifications.

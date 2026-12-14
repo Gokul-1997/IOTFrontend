@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { of, Subject } from 'rxjs';
 import { MaintenanceComponent } from './maintenance.component';
 import { MaintenanceService } from '../../core/services/maintenance.service';
@@ -11,6 +12,7 @@ import { ConfirmService } from '../../shared/confirm/confirm.service';
 test('maintenance keeps request errors distinct from empty records and cancels superseded tabs', () => {
   const tickets = new Subject<unknown>(); const schedules = new Subject<unknown>();
   TestBed.configureTestingModule({ providers: [
+    provideRouter([]),
     { provide: TicketService, useValue: { getTickets: () => tickets, getAssignees: () => of({ data: [] }) } },
     { provide: MaintenanceService, useValue: { getUpcoming: () => of({ data: [] }), getSchedules: () => schedules, getLogs: () => of({ data: [] }) } },
     { provide: MachinesService, useValue: { getAllForDropdown: () => of({ data: [] }) } },

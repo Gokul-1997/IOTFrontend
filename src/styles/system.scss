@@ -122,17 +122,18 @@
 }
 :root[data-theme="dark"], .dark {
   --tbl-accent: #8ea2ff;
-  --tbl-head-bg: #1b2036;
+  --tbl-head-bg: #1f284e;
   --tbl-head-ink: #c9d0e6;
   --tbl-head-rule: #34406a;
   --tbl-col-rule: #2a3150;
   --tbl-row-alt: #1a1f34;
   --tbl-row-hover: #232a46;
   --tbl-row-selected: #2a3160;
-  --tbl-rule: #262c45;
+  --tbl-rule: #3a4262;
   --tbl-bad: #f59aa6;
   --tbl-warn: #f7c667;
   --tbl-good: #6fdba0;
+  --tbl-row: #27315e;
 }
 
 html, body { font-family: var(--font-ui); }
@@ -188,6 +189,10 @@ html, body { font-family: var(--font-ui); }
   -webkit-overflow-scrolling: touch;
   border-radius: 10px;
 }
+
+.mexa-tablewrap{
+  border: 1px solid #d3d3d3;
+}
 :is(.mexa-tablewrap, .table-wrapper)[data-scroll-x="right"] {
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
   mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
@@ -216,7 +221,7 @@ html, body { font-family: var(--font-ui); }
 /* Header: tinted, the navy rule under it, a hairline between columns */
 .mexa-table thead th {
   position: sticky; top: 0; z-index: 2;
-  background: #daddf1;
+  background: var(--tbl-head-bg);   /* one header colour for every table (styles/_table.scss, 29 Oct 2026) */
   color: var(--tbl-head-ink);
   font-size: var(--fs-th);
   line-height: 1.3;
@@ -263,6 +268,9 @@ html, body { font-family: var(--font-ui); }
   border-bottom: 1px solid var(--tbl-rule);
   vertical-align: middle;
   overflow-wrap: break-word;
+}
+.dark .mexa-table tbody td {
+  border-bottom: 1px solid #3c466e;
 }
 /* Many columns of figures (the reports): shorter rows */
 .mexa-table.is-dense tbody td { padding-top: var(--tbl-dense-pad-y); padding-bottom: var(--tbl-dense-pad-y); }
@@ -493,7 +501,7 @@ html, body { font-family: var(--font-ui); }
 /* A card on a card — each dashboard's tab panel holds its chart and table
    cards: drawn flat, a hairline apart, not a second shadow (26 Oct 2026, the
    user: the Preventive page "not professional"). */
-.mexa-card .mexa-card { box-shadow: none; border: 1px solid var(--mexa-rule); }
+.mexa-card .mexa-card { box-shadow: none; border: 1px solid var(--mexa-rule); box-shadow: var(--mexa-card-shadow); }
 
 /* a note's fix, beside it: a link or a button that reads as one */
 .mexa-note-action { margin-left: .35rem; padding: 0; border: 0; background: none; font: inherit; cursor: pointer; text-underline-offset: 2px; }

@@ -65,19 +65,20 @@ test('the label keeps its own words: the (i) adds no text to it', async ({ page 
 
 test('on a phone the filters fold behind one button that reads them back', async ({ page }) => {
   await open(page, { width: 390, height: 844 });
-  const toggle = page.getByRole('button', { name: /^Show filters/ });
+  const toggle = page.getByRole('button', { name: /^Filters / });
   await expect(toggle).toBeVisible();
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await expect(page.getByLabel('From date')).toBeHidden();
 
   await toggle.click();
-  await expect(page.getByRole('button', { name: /^Hide filters/ })).toHaveAttribute('aria-expanded', 'true');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByLabel('From date')).toBeVisible();
 
   // The disclosure remembers the selected machine, and Escape returns focus.
   const machine = page.locator('.workspace-filterbar').getByLabel('Machine', { exact: true });
   await machine.selectOption({ label: 'VMC-1' });
-  await expect(page.getByRole('button', { name: /^Hide filters/ })).toHaveAccessibleName(/VMC-1/);
+  // named by its visible words since the Gokul merge: "Filters" and what they are set to
+  await expect(toggle).toHaveAccessibleName(/VMC-1/);
   await machine.focus();
   await page.keyboard.press('Escape');
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -89,7 +90,7 @@ test('on a phone the filters fold behind one button that reads them back', async
 
 test('on a laptop the workspace filter panel stays visible, with no extra button', async ({ page }) => {
   await open(page);
-  await expect(page.getByRole('button', { name: /^(Show|Hide) filters/ })).toBeHidden();
+  await expect(page.getByRole('button', { name: /^Filters / })).toBeHidden();
   await expect(page.getByLabel('From date')).toBeVisible();
   // the filters apply themselves: no Submit to find
   await expect(page.getByRole('button', { name: 'Submit' })).toHaveCount(0);

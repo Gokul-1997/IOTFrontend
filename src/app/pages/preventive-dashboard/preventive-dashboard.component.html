@@ -1,214 +1,33 @@
-<div class="pv-dashboard">
-  <form class="workspace-heading" (ngSubmit)="submit()" appAutoApply (autoApply)="submit()">
-  <div class="workspace-heading-main">
-    <p class="workspace-eyebrow">Planned care</p>
-    <h1 class="workspace-title">Preventive Maintenance Dashboard</h1>
-    <p class="workspace-description">Follow preventive work and configure the machine thresholds that trigger it.</p>
+<p *ngIf="errorMsg" class="mexa-note mexa-note-bad" role="alert">
+  {{ errorMsg }} <button type="button" class="ui-btn ui-btn-ghost" (click)="load()">Retry</button>
+</p>
 
+<section *ngIf="views.has('kpis')" class="mexa-card" aria-label="Breakdown summary">
+  <h2 class="mexa-card-title mexa-card-title-left">Breakdown summary</h2>
+  <p class="mexa-card-hint">Critical alarms and breakdown tickets raised in the last 7 days.</p>
+  <div class="flex flex-wrap gap-3 items-center">
+    <a *ngIf="auth.hasPermission('page:analytics-alarms'); else criticalCount" class="ui-btn ui-btn-ghost"
+       routerLink="/alarm-report" [queryParams]="{ view: 'details', show: 'critical', from: fromDate, to: toDate, machine_id: selectedMachine }">
+      Critical alarms: {{ data.kpis.critical_alarms }}
+    </a>
+    <ng-template #criticalCount><span>Critical alarms: {{ data.kpis.critical_alarms }}</span></ng-template>
+    <button type="button" class="ui-btn ui-btn-ghost" [attr.aria-pressed]="drill.kind === 'open'" (click)="openTile('open')">
+      Open tickets: {{ data.kpis.pm_open }}
+    </button>
+    <button type="button" class="ui-btn ui-btn-ghost" [attr.aria-pressed]="drill.kind === 'completed'" (click)="openTile('completed')">
+      Completed tickets: {{ data.kpis.pm_completed }}
+    </button>
   </div>
-  <div class="workspace-filterbar mexa-filters" appFilterPanel>
-    <span class="mexa-filter-set">
-      <label class="mexa-filter-label" for="pvMachine">Machine</label>
-      <select id="pvMachine" class="mexa-select" [(ngModel)]="selectedMachine" name="machine">
-        <option [ngValue]="null">All</option>
-        <option *ngFor="let m of machines" [ngValue]="m.id">{{ m.machine_serial_no }}</option>
-      </select>
-    </span>
+</section>
 
-    <span class="mexa-filter-set">
-      <label class="mexa-filter-label" for="pvFrom">Date</label>
-      <input id="pvFrom" type="date" appReportDate [rdBefore]="toDate" class="mexa-date" [(ngModel)]="fromDate" name="from"
-             aria-label="From date"
-             [attr.aria-invalid]="rangeError ? true : null" aria-describedby="pvRangeError">
-      <span class="mexa-filter-label" aria-hidden="true">–</span>
-      <input id="pvTo" type="date" appReportDate [rdAfter]="fromDate" class="mexa-date" [(ngModel)]="toDate" name="to"
-             aria-label="To date"
-             [attr.aria-invalid]="rangeError ? true : null" aria-describedby="pvRangeError">
-    </span>
-  </div>
-</form>
-<div class="last-updated-vertical">
-  <svg
-    class="refresh-icon"
-    xmlns="http://www.w3.org/2000/svg"
-    width="16"
-    height="16"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="2"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-    aria-hidden="true"
-  >
-    <path d="M20 7v5h-5"></path>
-    <path d="M4 17v-5h5"></path>
-    <path d="M5.6 9a7 7 0 0 1 11.9-3.5L20 12"></path>
-    <path d="M18.4 15a7 7 0 0 1-11.9 3.5L4 12"></path>
-  </svg>
-
-  <!-- <span class="updated-label">LAST UPDATED</span> -->
-  <span class="updated-time">{{ loading ? 'Updating…' : 'Updated ' + updatedAt }}</span>
-</div>
-
-<!-- ══════════ STATES ══════════ -->
-<p *ngIf="rangeError" id="pvRangeError" class="mexa-note mexa-note-bad" role="alert">{{ rangeError }}</p>
-<p *ngIf="errorMsg" class="mexa-note mexa-note-bad" role="alert">{{ errorMsg }}</p>
-<!-- First load: placeholders shaped like the cards that are coming, so
-     the page does not jump when the data lands. No values are shown —
-     a placeholder reading would be a claim about a machine. -->
-<ng-container *ngIf="loading && !views.has('kpis')">
-  <app-skeleton kind="kpis" [count]="5" label="Loading dashboard"></app-skeleton>
-</ng-container>
-
-<ng-container *ngIf="views.has('kpis')">
-
-  <!-- No rules means no tickets will ever be raised. A setup gap, not an
-       empty result, so it is said in words with the fix attached. -->
-  <!-- still, in one line, with its fix: it scrolled by as a marquee, and between passes the bar stood empty (26 Oct 2026) -->
-  <p *ngIf="isUnconfigured" class="mexa-note mexa-note-warn" role="status">
-    <strong>No alarm rules yet</strong> — PM tickets are raised from repeated critical alarms.
-    <button type="button" class="mexa-note-action" (click)="openRules()">Add an alarm rule</button>
-  </p>
-
-  <!-- ══════════ KPI TILES ══════════
-       Each tile opens the records behind its number: the PM tickets raised
-       in this period, narrowed as the tile counts them, in PM Ticket
-       Details; Total Critical Alarms in the Alarm Report. Same tile again
-       shows the whole backlog. -->
-  <div class="mexa-kpis">
-    <div class="mexa-kpi red" [class.mexa-kpi-drill]="canSeeAlarms">
-      <div class="mexa-kpi-head">
-        <span class="mexa-kpi-label">Total Critical Alarms</span>
-        <span class="mexa-kpi-icon red" aria-hidden="true">
-          <mat-icon>notification_important</mat-icon>
-        </span>
-      </div>
-      <p class="mexa-kpi-value"><button *ngIf="canSeeAlarms; else criticalPlain" type="button" class="mexa-kpi-open" (click)="openCriticalAlarms()" aria-labelledby="pvk1-name pvk1-value pvk1-act"><span id="pvk1-value">{{ data.kpis.critical_alarms }}</span></button><ng-template #criticalPlain>{{ data.kpis.critical_alarms }}</ng-template></p><span hidden id="pvk1-name">Total critical alarms:</span><span hidden id="pvk1-act">show them in the Alarm Report</span>
-      <p class="mexa-kpi-sub">{{ data.kpis.critical_alarms_open }} still open</p>
-    </div>
-
-    <div class="mexa-kpi sky mexa-kpi-drill" [class.is-on]="drill.kind === 'open'">
-      <div class="mexa-kpi-head">
-        <span class="mexa-kpi-label">Open PM Tickets</span>
-        <span class="mexa-kpi-icon sky"  aria-hidden="true">
-          <mat-icon>notifications_active</mat-icon>
-        </span>
-      </div>
-      <p class="mexa-kpi-value"><button type="button" class="mexa-kpi-open" (click)="openTile('open')" [attr.aria-pressed]="drill.kind === 'open'" aria-labelledby="pvk2-name pvk2-value pvk2-act"><span id="pvk2-value">{{ data.kpis.pm_open }}</span></button></p><span hidden id="pvk2-name">Open PM tickets:</span><span hidden id="pvk2-act">show these tickets</span>
-      <p class="mexa-kpi-sub">of {{ data.kpis.pm_generated }} raised</p>
-    </div>
-
-    <div class="mexa-kpi purple mexa-kpi-drill" [class.is-on]="drill.kind === 'completed'">
-      <div class="mexa-kpi-head">
-        <span class="mexa-kpi-label">Completed PM Tickets</span>
-        <span class="mexa-kpi-icon purple"  aria-hidden="true">
-          <mat-icon>task_alt</mat-icon>
-        </span>
-      </div>
-      <p class="mexa-kpi-value"><button type="button" class="mexa-kpi-open" (click)="openTile('completed')" [attr.aria-pressed]="drill.kind === 'completed'" aria-labelledby="pvk3-name pvk3-value pvk3-act"><span id="pvk3-value">{{ data.kpis.pm_completed }}</span></button></p><span hidden id="pvk3-name">Completed PM tickets:</span><span hidden id="pvk3-act">show these tickets</span>
-      <p class="mexa-kpi-sub">{{ data.kpis.pm_overdue }} overdue</p>
-    </div>
-
-    <div class="mexa-kpi blue mexa-kpi-drill" [class.is-on]="drill.kind === 'raised'">
-      <div class="mexa-kpi-head">
-        <span class="mexa-kpi-label">Compliance</span>
-        <span class="mexa-kpi-icon blue"  aria-hidden="true">
-          <mat-icon>fact_check</mat-icon>
-        </span>
-      </div>
-      <p class="mexa-kpi-value"><button type="button" class="mexa-kpi-open" (click)="openTile('raised')" [attr.aria-pressed]="drill.kind === 'raised'" aria-labelledby="pvk4-name pvk4-value pvk4-act"><span id="pvk4-value">{{ compliance }}</span></button></p><span hidden id="pvk4-name">Compliance:</span><span hidden id="pvk4-act">show the tickets raised in this period</span>
-      <p class="mexa-kpi-sub">Completed over raised</p>
-    </div>
-
-    <div class="mexa-kpi navy mexa-kpi-drill" [class.is-on]="drill.kind === 'resolved'">
-      <div class="mexa-kpi-head">
-        <span class="mexa-kpi-label">Avg. Resolution Time</span>
-        <span class="mexa-kpi-icon navy" aria-hidden="true">
-          <mat-icon>hourglass_bottom</mat-icon>
-        </span>
-      </div>
-      <p class="mexa-kpi-value"><button type="button" class="mexa-kpi-open" (click)="openTile('resolved')" [attr.aria-pressed]="drill.kind === 'resolved'" aria-labelledby="pvk5-name pvk5-value pvk5-act"><span id="pvk5-value">{{ hours(data.kpis.avg_resolution_hours) }}</span></button></p><span hidden id="pvk5-name">Average resolution time:</span><span hidden id="pvk5-act">show the resolved tickets</span>
-      <p class="mexa-kpi-sub">over {{ data.kpis.resolved_count }} resolved</p>
-    </div>
-  </div>
-
-</ng-container>
-
-<!-- ══════════ CHARTS | PM TICKET DETAILS ══════════
-     The charts, and the ticket list and alarm rules, on two tabs under the
-     tiles. Each tab asks the API for its own part, and only when it is open (shared/dash-view). -->
-<app-dash-view-tabs [tabs]="views.tabs" [active]="views.tab" (activeChange)="setView($event)"
-                    label="Preventive Maintenance views"></app-dash-view-tabs>
-
-<div class="ui-tab-content">
-  <div *ngIf="views.tab === 'charts'" id="dashPanel-charts" role="tabpanel" aria-labelledby="dashTab-charts" class="mexa-card pv-chart-panel">
-    <div *ngIf="loading && !views.has('charts')" class="pv-chart-grid">
-      <section class="mexa-card pv-chart-card" *ngFor="let i of [1, 2, 3, 4]"><app-skeleton kind="chart" label="Loading the charts"></app-skeleton></section>
-    </div>
-    <div *ngIf="views.has('charts')" class="pv-chart-grid">
-      <section class="mexa-card pv-chart-card" aria-labelledby="pvTrendTitle">
-        <h2 id="pvTrendTitle" class="mexa-card-title mexa-card-title-left">Critical Alarm Trend</h2>
-        <div class="pv-chart-body">
-          <apx-chart *ngIf="trendSeries.length && trendCategories.length; else noTrend"
-            [series]="trendSeries" [chart]="trendChart.chart" [stroke]="trendChart.stroke" [markers]="trendChart.markers"
-            [fill]="trendChart.fill" [colors]="trendChart.colors" [dataLabels]="trendChart.dataLabels"
-            [xaxis]="trendChart.xaxis" [yaxis]="trendChart.yaxis" [grid]="trendChart.grid"
-            [tooltip]="trendChart.tooltip" [responsive]="trendChart.responsive" [noData]="trendChart.noData"></apx-chart>
-          <ng-template #noTrend><div class="pv-empty"><span class="material-icons" aria-hidden="true">show_chart</span><strong>No critical alarms in this period.</strong><p>Try another date range or machine.</p></div></ng-template>
-        </div>
-      </section>
-
-      <section class="mexa-card pv-chart-card" aria-labelledby="pvSeverityTitle">
-        <h2 id="pvSeverityTitle" class="mexa-card-title">Alarms by Severity</h2>
-        <div class="pv-chart-body pv-severity" *ngIf="severityTotal > 0; else noSeverity">
-          <apx-chart [series]="severitySeries" [chart]="severityDonut.chart" [labels]="severityDonut.labels"
-            [colors]="severityDonut.colors" [dataLabels]="severityDonut.dataLabels" [stroke]="severityDonut.stroke"
-            [plotOptions]="severityDonut.plotOptions" [legend]="severityDonut.legend"
-            [tooltip]="severityDonut.tooltip" [noData]="severityDonut.noData"></apx-chart>
-          <ul class="mexa-keylist pv-severity-key" aria-label="Alarm severity counts">
-            <li><span class="mexa-key-swatch" [style.--swatch]="SEV.critical.color" aria-hidden="true"></span><span><span class="mexa-key-label">{{ SEV.critical.label }}</span><span class="mexa-key-value">{{ data.alarm_severity.critical }}</span></span></li>
-            <li><span class="mexa-key-swatch" [style.--swatch]="SEV.noncritical.color" aria-hidden="true"></span><span><span class="mexa-key-label">{{ SEV.noncritical.label }}</span><span class="mexa-key-value">{{ data.alarm_severity.non_critical }}</span></span></li>
-            <li><span class="mexa-key-swatch" [style.--swatch]="SEV.info.color" aria-hidden="true"></span><span><span class="mexa-key-label">{{ SEV.info.label }}</span><span class="mexa-key-value">{{ data.alarm_severity.information }}</span></span></li>
-          </ul>
-        </div>
-        <ng-template #noSeverity><div class="pv-chart-body pv-empty"><span class="material-icons" aria-hidden="true">donut_large</span><strong>No alarms in this period.</strong><p>Severity distribution appears when alarms are recorded.</p></div></ng-template>
-      </section>
-
-      <section class="mexa-card pv-chart-card" aria-labelledby="pvMachineTitle">
-        <h2 id="pvMachineTitle" class="mexa-card-title mexa-card-title-left">Machine Wise Critical Alarms</h2>
-        <div class="pv-chart-body">
-          <apx-chart *ngIf="machineSeries.length && machineCategories.length; else noMachines"
-            [series]="machineSeries" [chart]="machineChart.chart" [plotOptions]="machineChart.plotOptions"
-            [colors]="machineChart.colors" [dataLabels]="machineChart.dataLabels" [legend]="machineChart.legend"
-            [xaxis]="machineChart.xaxis" [yaxis]="machineChart.yaxis" [grid]="machineChart.grid"
-            [tooltip]="machineChart.tooltip" [noData]="machineChart.noData"></apx-chart>
-          <ng-template #noMachines><div class="pv-empty"><span class="material-icons" aria-hidden="true">precision_manufacturing</span><strong>No critical alarms in this period.</strong><p>Machine comparisons appear when alarms are recorded.</p></div></ng-template>
-        </div>
-      </section>
-
-      <section class="mexa-card pv-chart-card" aria-labelledby="pvReasonsTitle">
-        <h2 id="pvReasonsTitle" class="mexa-card-title mexa-card-title-left">Top 5 Alarm Reasons</h2>
-        <div class="pv-chart-body">
-          <apx-chart *ngIf="reasonSeries.length; else noReasons"
-            [series]="reasonSeries" [chart]="reasonChart.chart" [plotOptions]="reasonChart.plotOptions"
-            [colors]="reasonChart.colors" [dataLabels]="reasonChart.dataLabels" [legend]="reasonChart.legend"
-            [xaxis]="reasonChart.xaxis" [yaxis]="reasonChart.yaxis" [grid]="reasonChart.grid" [tooltip]="reasonChart.tooltip"
-            [noData]="reasonChart.noData"></apx-chart>
-          <ng-template #noReasons><div class="pv-empty"><span class="material-icons" aria-hidden="true">format_list_numbered</span><strong>No critical alarms in this period.</strong><p>Recurring alarm reasons will appear here.</p></div></ng-template>
-        </div>
-      </section>
-    </div>
-  </div>
-  <div *ngIf="views.tab === 'details'" id="dashPanel-details" role="tabpanel" aria-labelledby="dashTab-details" class="mexa-card">
   <section *ngIf="loading && !views.has('table')" class="mexa-card">
-    <app-skeleton kind="table" [count]="8" label="Loading the PM tickets"></app-skeleton>
+    <app-skeleton kind="table" [count]="8" label="Loading the Breakdown tickets"></app-skeleton>
   </section>
   <ng-container *ngIf="views.has('table')">
   <!-- ══════════ PM TICKETS ══════════ -->
   <section class="mexa-card mexa-scroll-target" id="pvTickets" aria-labelledby="pvTicketsTitle">
     <div class="mexa-tablebar mb-3">
-      <h2 id="pvTicketsTitle" tabindex="-1" class="mexa-card-title mexa-card-title-left" style="margin:0">Preventive maintenance tickets (raised by alarms)</h2>
+      <h2 id="pvTicketsTitle" tabindex="-1" class="mexa-card-title mexa-card-title-left" style="margin:0">Breakdown tickets (raised by alarms)</h2>
       <span class="inline-flex items-center gap-2 flex-wrap">
         <label class="sr-only" for="pvSearch">Search tickets</label>
         <span class="mexa-searchbox">
@@ -216,9 +35,12 @@
           <input id="pvSearch" type="search" class="mexa-search" placeholder="Search ticket, machine or alarm"
                  [(ngModel)]="search" name="search" (ngModelChange)="onSearchInput()">
         </span>
-        <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="toggleRules()"
+        <button *ngIf="canViewRules" type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="toggleRules()"
                 [attr.aria-expanded]="showRules">
           <span class="material-icons" aria-hidden="true">rule</span>{{ showRules ? 'Hide alarm rules' : 'Alarm rules' }}
+        </button>
+        <button *ngIf="canRunRules" type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="runRules()" [disabled]="runningRules">
+          {{ runningRules ? 'Generating…' : 'Generate breakdown tickets' }}
         </button>
         <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="reset()"><span class="material-icons" aria-hidden="true">restart_alt</span>Reset filters</button>
       </span>
@@ -231,19 +53,19 @@
     </p>
 
     <div class="mexa-tablewrap" tabindex="0" role="region" aria-label="Table — scroll sideways to see every column">
-      <table class="mexa-table">
-        <caption class="sr-only">Preventive maintenance tickets raised from alarms</caption>
+      <table class="mexa-table" [mexaTable]="ticketTable">
+        <caption class="sr-only">Breakdown tickets raised from alarms</caption>
         <thead>
           <tr>
             <th class="col-lg" scope="col">#</th>
-            <th class="col-md" scope="col">Ticket No</th>
-            <th scope="col">Machine</th>
-            <th scope="col">Alarm Name</th>
-            <th scope="col">Priority</th>
-            <th class="col-md" scope="col">Triggered On</th>
-            <th scope="col">Due Date</th>
-            <th scope="col">Status</th>
-            <th class="qty col-lg" scope="col">Age</th>
+            <th class="col-md" scope="col" mexaCol="ticket">Ticket No</th>
+            <th scope="col" mexaCol="machine">Machine</th>
+            <th scope="col" mexaCol="alarm">Alarm Name</th>
+            <th scope="col" mexaCol="priority">Priority</th>
+            <th class="col-md" scope="col" mexaCol="triggered">Triggered On</th>
+            <th scope="col" mexaCol="due">Due Date</th>
+            <th scope="col" mexaCol="status">Status</th>
+            <th class="qty col-lg" scope="col" mexaCol="age">Age</th>
           </tr>
         </thead>
         <tbody>
@@ -262,7 +84,7 @@
             <td class="num whitespace-nowrap">
               {{ t.due_date ? (t.due_date | date:'d MMM y, h:mm a') : '--' }}
               <!-- overdue is a fact about the row, so it is said on the row -->
-              <span *ngIf="t.is_overdue" class="mexa-rank-sub" style="color:var(--mexa-bad)">overdue</span>
+              <span *ngIf="t.is_overdue" class="mexa-rank-sub" style="color:var(--mexa-bad-ink)">overdue</span>
             </td>
             <td><span class="mexa-badge" [ngClass]="statusBadge(t.status)">{{ statusWord(t.status) }}</span></td>
             <td class="num qty col-lg">{{ age(t.age_hours) }}</td>
@@ -308,24 +130,24 @@
   </section>
 
   <!-- ══════════ ALARM RULES ══════════ -->
-  <section class="mexa-card mexa-scroll-target" id="pvRules" *ngIf="showRules">
+  <section class="mexa-card mexa-scroll-target" id="pvRules" *ngIf="canViewRules && showRules">
     <h2 class="mexa-card-title mexa-card-title-left">Alarm Rules</h2>
     <p class="mexa-card-hint">
       A ticket is raised when an alarm repeats this many times inside the window.
-      Leave the machine blank to apply the rule to every machine.
+      <ng-container *ngIf="canEditRules && canManageCompanyRules">Leave the machine blank to apply the rule to every machine.</ng-container>
     </p>
 
-    <form class="grid gap-3 sm:grid-cols-2 lg:grid-cols-6 items-end my-4" (ngSubmit)="saveRule()">
+    <form *ngIf="canEditRules" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-6 items-end my-4" (ngSubmit)="saveRule()">
       <div>
         <label for="ruMachine" class="ui-label">Machine</label>
-        <select id="ruMachine" class="filter-select w-full" [(ngModel)]="ruleForm.machine_id" name="ruMachine">
-          <option [ngValue]="null">All machines</option>
+        <select appSearchSelect id="ruMachine" class="filter-select w-full" [(ngModel)]="ruleForm.machine_id" name="ruMachine" [disabled]="editingRule">
+          <option [ngValue]="null">{{ canManageCompanyRules ? 'All machines' : 'Select a machine' }}</option>
           <option *ngFor="let m of machines" [ngValue]="m.id">{{ m.machine_serial_no }}</option>
         </select>
       </div>
       <div>
         <label for="ruType" class="ui-label">Alarm type</label>
-        <input id="ruType" type="text" class="ui-input" [(ngModel)]="ruleForm.alarm_type" name="ruType">
+        <input id="ruType" type="text" class="ui-input" [(ngModel)]="ruleForm.alarm_type" name="ruType" [readonly]="editingRule">
       </div>
       <div>
         <label for="ruCount" class="ui-label">Occurrences</label>
@@ -346,26 +168,28 @@
         <button type="submit" class="mexa-submit" [disabled]="savingRule">
           {{ savingRule ? 'Saving…' : 'Save rule' }}
         </button>
+        <button *ngIf="editingRule" type="button" class="ui-btn ui-btn-ghost" (click)="resetRule()" [disabled]="savingRule">Cancel edit</button>
       </div>
     </form>
 
     <div class="mexa-tablewrap" tabindex="0" role="region" aria-label="Table — scroll sideways to see every column">
-      <table class="mexa-table">
+      <table class="mexa-table" [mexaTable]="ruleTable">
         <caption class="sr-only">Configured alarm rules</caption>
         <thead>
           <tr>
-            <th scope="col">Scope</th>
-            <th scope="col">Alarm Type</th>
-            <th class="qty" scope="col">Occurrences</th>
-            <th class="qty col-lg" scope="col">Window</th>
-            <th class="qty col-md" scope="col">Due In</th>
-            <th scope="col">Priority</th>
-            <th class="qty col-lg" scope="col">Tickets Raised</th>
-            <th scope="col">Active</th>
+            <th scope="col" mexaCol="scope">Scope</th>
+            <th scope="col" mexaCol="alarm_type">Alarm Type</th>
+            <th class="qty" scope="col" mexaCol="threshold_count">Occurrences</th>
+            <th class="qty col-lg" scope="col" mexaCol="window_hours">Window</th>
+            <th class="qty col-md" scope="col" mexaCol="due_hours">Due In</th>
+            <th scope="col" mexaCol="priority">Priority</th>
+            <th class="qty col-lg" scope="col" mexaCol="tickets_created">Tickets Raised</th>
+            <th scope="col" mexaCol="active">Active</th>
+            <th *ngIf="canEditRules || canDeleteRules" scope="col">Actions</th>
           </tr>
         </thead>
         <tbody>
-          <tr *ngFor="let r of thresholds">
+          <tr *ngFor="let r of thresholds | tableView:ruleTable:ruleTable.version">
             <td class="strong">{{ r.machine_serial_no || r.scope_machine || 'All machines' }}</td>
             <td>{{ r.alarm_type || 'Any' }}</td>
             <td class="num qty">{{ r.threshold_count }}</td>
@@ -379,9 +203,15 @@
                 {{ r.is_active ? 'Active' : 'Off' }}
               </span>
             </td>
+            <td *ngIf="canEditRules || canDeleteRules">
+              <button *ngIf="canEditRules && r.is_active && (r.machine_id || canManageCompanyRules)"
+                type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="editRule(r)">Edit rule</button>
+              <button *ngIf="canDeleteRules && (r.machine_id || canManageCompanyRules)"
+                type="button" class="ui-btn ui-btn-danger-ghost ui-btn-sm" (click)="deleteRule(r)">Delete rule</button>
+            </td>
           </tr>
           <tr *ngIf="!thresholds.length">
-            <td colspan="8" >
+            <td [attr.colspan]="canEditRules || canDeleteRules ? 9 : 8">
 
               <div class="mexa-empty">
               <div class="downtime-empty">
@@ -417,7 +247,3 @@
     </div>
   </section>
 </ng-container>
-  </div>
-</div>
-
-</div>

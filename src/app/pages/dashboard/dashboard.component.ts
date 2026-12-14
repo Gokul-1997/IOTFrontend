@@ -13,6 +13,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { DashboardService } from './dashboard.service';
+import { type LiveFilter, LiveViewState } from './live-view-state';
 import { takeLinkedFilters } from '../../shared/linked-filters';
 import { SocketService } from '../../core/services/socket.service';
 import { AuthService } from '../../core/services/auth.service';
@@ -72,7 +73,7 @@ duration = 8;
   readonly pageSize = PAGE_SIZE;
 
   /* ── status filter ── */
-  statusFilter: 'all' | 'running' | 'idle' | 'alarm' | 'offline' = 'all';
+  statusFilter: LiveFilter = 'all';
   autoRotate = true;
   updatedAt: Date | null = null;
   /** Counts page turns (automatic or not), so the countdown bar restarts with each. */
@@ -119,12 +120,22 @@ duration = 8;
      INIT
   ════════════════════════════════════════ */
   private readonly route = inject(ActivatedRoute);
+  private readonly view = inject(LiveViewState);
+  /** Who is looking: the list is left and found again per person. */
+  private readonly viewer = JSON.parse(localStorage.getItem('user') || '{}')?.id ?? null;
 
   async ngOnInit(): Promise<void> {
 
-    // the Factory Overall's Running / Idle tiles open this list on that status
+    // back from a machine: Pause, the page and the filter as they were left
+    const kept = this.view.restore(this.viewer);
+    if (kept) { this.autoRotate = !kept.paused; this.currentPage = kept.page; this.statusFilter = kept.filter; }
+
+    // A linked status filter opens on the first page.
     const { status } = takeLinkedFilters(this.route, this.router);
-    if (status === 'running' || status === 'idle' || status === 'alarm') this.statusFilter = status;
+    if (status === 'running' || status === 'idle' || status === 'alarm' || status === 'offline') {
+      this.statusFilter = status;
+      this.currentPage = 1;
+    }
 
     const user    = JSON.parse(localStorage.getItem('user') || '{}');
     const plantId = user?.plant_id;
@@ -282,9 +293,11 @@ duration = 8;
     if (source.utilization   !== undefined) target.utilization   = source.utilization;
     if (source.achieved_qty  !== undefined) target.achieved_qty  = source.achieved_qty;
     if (source.target_qty    !== undefined) target.target_qty    = source.target_qty;
+    if (source.target_basis  !== undefined) target.target_basis  = source.target_basis;
     if (source.produced_qty  !== undefined) target.produced_qty  = source.produced_qty;
     if (source.operator_name !== undefined) target.operator_name = source.operator_name;
     if (source.part_name     !== undefined) target.part_name     = source.part_name;
+    if (source.part_number   !== undefined) target.part_number   = source.part_number;
     if (source.component_id  !== undefined) target.component_id  = source.component_id;
 
     // BUG FIX — permanent, root-cause fix (see MobileApp/src/screens/dashboard/DashboardScreen.tsx
@@ -487,8 +500,7 @@ duration = 8;
      PAGINATION & FILTER
   ════════════════════════════════════════ */
 
-  /* ── Live counts — always derived from machines array (same source as filter)
-        so button counts ALWAYS match what the filter actually shows         ── */
+  /* Server totals cover the whole fleet. Legacy responses include every machine. */
   get runningCount(): number {
     if (this.pagination) return Number(this.summary.running || 0);
     return this.machines.filter(m => m.status === 'RUNNING').length;
@@ -570,12 +582,17 @@ duration = 8;
   minutes(value: unknown): number { return Math.max(0, Number(value) || 0); }
 
   get filteredMachines(): any[] {
-    // the server already filtered and paged the list
-    if (this.pagination) return this.machines;
-    // Preserve the original API order and operating-state filter behavior.
-    if (this.statusFilter === 'all') return this.machines;
-    if (this.statusFilter === 'alarm') return this.machines.filter(m => m.alarm || m.status === 'ALARM');
-    return this.machines.filter(m => m.status === this.statusFilter.toUpperCase());
+    // Socket updates and the staleness sweep can change a card after the
+    // server selected the page (a paged fleet included): check the same
+    // status the card renders. An alarmed machine keeps its operating state,
+    // so an alarmed running machine is still in Running.
+    switch (this.statusFilter) {
+      case 'running': return this.machines.filter(m => m.status === 'RUNNING');
+      case 'idle':    return this.machines.filter(m => m.status === 'IDLE');
+      case 'alarm':   return this.machines.filter(m => m.alarm || m.status === 'ALARM');
+      case 'offline': return this.machines.filter(m => m.status === 'OFFLINE');
+      default:        return this.machines;
+    }
   }
 
   refresh(): void {
@@ -597,14 +614,10 @@ duration = 8;
   }
 
   machinePlan(machine: any): number | null {
+    // no target yet (target_basis null): no plan to measure against
+    if (machine.target_basis === null) return null;
     return machine.achieved_qty != null && Number(machine.target_qty) > 0
       ? Number(machine.achieved_qty) / Number(machine.target_qty) * 100 : null;
-  }
-
-  usePlaceholder(event: Event): void {
-    const image = event.target as HTMLImageElement;
-    const fallback = new URL('images/product/machine-placeholder.svg', document.baseURI).href;
-    if (image.src !== fallback) image.src = fallback;
   }
 
   get totalPages(): number {
@@ -615,9 +628,10 @@ duration = 8;
   get displayPage(): number { return Math.min(this.currentPage, this.totalPages); }
 
   get pagedMachines(): any[] {
-    if (this.pagination) return this.machines;
+    const matching = this.filteredMachines;
+    if (this.pagination) return matching;
     const start = (this.displayPage - 1) * this.pageSize;
-    return this.filteredMachines.slice(start, start + this.pageSize);
+    return matching.slice(start, start + this.pageSize);
   }
 
   get pageNumbers(): number[] {
@@ -625,7 +639,7 @@ duration = 8;
     return Array.from({ length: Math.min(5, this.totalPages) }, (_, i) => start + i);
   }
 
-  setFilter(f: 'all' | 'running' | 'idle' | 'alarm' | 'offline'): void {
+  setFilter(f: LiveFilter): void {
     // clicking the already-active filter OR clicking Total → reset to all
     this.statusFilter = (f === 'all' || this.statusFilter === f) ? 'all' : f;
     this.currentPage  = 1;
@@ -697,6 +711,7 @@ duration = 8;
      DESTROY
   ════════════════════════════════════════ */
   ngOnDestroy(): void {
+    this.view.keep(this.viewer, !this.autoRotate, this.currentPage, this.statusFilter);
     this.destroy$.next();
     this.destroy$.complete();
     document.removeEventListener('visibilitychange', this.visibilityHandler);

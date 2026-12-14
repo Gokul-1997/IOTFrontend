@@ -83,12 +83,15 @@ test('phone cards keep all readings and status filters without sideways scrollin
   await expect(page).toHaveURL(/\/dashboard\/live\/1$/);
 });
 
+// Merged from Gokul (Dec 2026): a photo that cannot be loaded says so in a
+// quiet mark; the stock machine picture is gone everywhere (the user, 28 Oct
+// and 8 Dec 2026), so this no longer expects machine-placeholder.svg.
 test('a missing machine image uses the neutral placeholder', async ({ authedPage: page }) => {
   await page.route('**/missing-machine.png', route => route.fulfill({ status: 404, body: '' }));
   await page.route('**/api/dashboard?*', route => route.fulfill({ json: { success: true, data: { machines: [{ ...machines[0], image_url: '/missing-machine.png' }] } } }));
   await page.goto('/dashboard');
   const image = page.locator('.ops-machine-image img');
-  await expect(image).toHaveAttribute('src', /machine-placeholder.svg$/);
+  await expect(image).toHaveAttribute('src', /^data:image\/svg\+xml.*Photo%20unavailable/);
   expect(await image.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0)).toBeTruthy();
 });
 

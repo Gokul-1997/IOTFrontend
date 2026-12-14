@@ -1,7 +1,7 @@
 <aside class="sf-sidebar" [class.is-open]="isOpen" [attr.role]="isOpen ? 'dialog' : null" [attr.aria-modal]="isOpen ? 'true' : null" aria-label="Workspace sidebar">
-    <a class="sf-brand" [routerLink]="homeRoute" [attr.aria-label]="brand.client + ' home'">
+    <a class="sf-brand" [routerLink]="homeRoute" [attr.aria-label]="brand.client + ' Control room home'">
       <span class="sf-brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M24 10a10 10 0 1 0 1 11v-5h-9" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-      <span><strong>{{ brand.client }}</strong><small>Control room</small></span>
+      <span><strong>{{ brand.client + ' ' }}</strong><small>Control room</small></span>
       <span class="sf-brand-dot" aria-hidden="true"></span>
     </a>
     <button type="button" class="sf-drawer-close" aria-label="Close navigation" (click)="drawerClosed.emit()"><mat-icon aria-hidden="true">close</mat-icon></button>

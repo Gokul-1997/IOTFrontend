@@ -40,6 +40,16 @@ test('canonical paths resolve to the API origin and reject other tenants, query 
   requests.expectNone(() => true);
 });
 
+test('operator photos and the company picture are private files of the company too; no other folder is', () => {
+  for (const kind of ['operators', 'company']) {
+    const own = path.replace('/machines/', `/${kind}/`);
+    expect(images.protectedUrl(own)).toBe(url.replace('/machines/', `/${kind}/`));
+    expect(images.protectedUrl(own.replace('/4/', '/5/'))).toBeNull();
+  }
+  expect(images.protectedUrl(path.replace('/machines/', '/secrets/'))).toBeNull();
+  requests.expectNone(() => true);
+});
+
 test('simultaneous views share one authenticated download and one URL; releasing one does not break another', () => {
   const first = images.acquire(url), second = images.acquire(url);
   const a: (string | null)[] = [], b: (string | null)[] = [];

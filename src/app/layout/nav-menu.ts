@@ -28,9 +28,8 @@ export const NAV_MENUS: NavItem[] = [
     children: [
       { label: 'Live Dashboard', path: '/dashboard', icon: 'sensors', permission: 'page:dashboard', hint: 'Every machine, right now' },
       { label: 'Factory Overall', path: '/factory', icon: 'factory', permission: 'page:analytics-factory', hint: 'Whole factory at a glance' },
-      { label: 'Maintenance', path: '/maintenance-dashboard', icon: 'build_circle', permission: 'page:analytics-maintenance', hint: 'Machine condition and health' },
-      { label: 'Preventive', path: '/preventive-maintenance', icon: 'event_available', permission: 'page:analytics-preventive', hint: 'Planned service by usage' },
-      { label: 'Periodic', path: '/periodic-maintenance', icon: 'update', permission: 'page:analytics-periodic', hint: 'Service by calendar' },
+      { label: 'Machine Health', path: '/maintenance-dashboard', icon: 'build_circle', permission: 'page:analytics-maintenance', hint: 'Machine condition and health' },
+      { label: 'Schedule', path: '/periodic-maintenance', icon: 'update', permission: ['page:analytics-periodic:view', 'page:analytics-preventive:view'], hint: 'Scheduled service and breakdown tickets' },
       { label: 'Alarms', path: '/alarm-report', icon: 'notifications_active', permission: 'page:analytics-alarms', hint: 'Alarm counts and trends' },
       { label: 'Downtime', path: '/downtime-analysis', icon: 'timer_off', permission: 'page:analytics-downtime', hint: 'Why machines stopped' },
       { label: 'Operators', path: '/operator-performance', icon: 'groups', permission: 'page:analytics-operators', hint: 'Output by operator' },
@@ -42,31 +41,33 @@ export const NAV_MENUS: NavItem[] = [
     label: 'Analytics', icon: 'insights',
     children: [
       // one Reports page holds every report, the OEE ones included
-      { label: 'Reports', path: '/reports', icon: 'summarize', permission: ['page:reports', 'page:oee-reports'], hint: 'Download production and OEE reports' },
+      { label: 'Reports', path: '/reports', icon: 'summarize', permission: ['page:reports:view', 'page:oee-reports:view', 'page:quality-report:view', 'page:oee-hourly-report:view', 'page:shift-oee-report:view'], hint: 'Production, quality and OEE reports' },
       { label: 'Charts', path: '/charts', icon: 'bar_chart', permission: 'page:charts', hint: 'Parts and run time by hour' },
-      { label: 'Quality', path: '/quality', icon: 'verified', permission: 'page:quality', hint: 'Enter rejected and rework parts' },
+      { label: 'Alarms', path: '/alarms', icon: 'warning_amber', permission: 'page:alarms', hint: 'Active alarms to resolve' },
+      { label: 'Maintenance', path: '/maintenance', icon: 'handyman', permission: 'page:maintenance', hint: 'Tickets, schedules and logs' },
       { label: 'Maintenance Report', path: '/maintenance-report', icon: 'assignment', permission: 'page:maintenance-report', hint: 'Repairs, tickets and repair time' }
     ]
   },
-  { label: 'Alarms', path: '/alarms', icon: 'warning_amber', permission: 'page:alarms', hint: 'Active alarms to resolve' },
+  { label: 'Quality', path: '/quality', icon: 'verified', permission: 'page:quality:view', hint: 'Enter rejected and rework parts' },
   { label: 'Downtime', path: '/downtime', icon: 'pause_circle', permission: 'page:downtime', hint: 'Record why a machine stopped' },
-  { label: 'Maintenance', path: '/maintenance', icon: 'handyman', permission: 'page:maintenance', hint: 'Tickets, schedules and logs' },
+  { label: 'Program Transfer', path: '/programs', icon: 'swap_horiz', permission: 'page:programs', hint: 'Upload and transfer machine programs' },
   {
     /* "Master", as the design names it: the company's setup data. It was
        labelled "Settings", the same word as a person's own Settings page. */
     label: 'Master', icon: 'tune',
     children: [
       { label: 'Machines', path: '/machines', icon: 'precision_manufacturing', permission: 'page:machines', hint: 'Machines and their setup' },
-      { label: 'Program Transfer', path: '/programs', icon: 'swap_horiz', permission: 'page:programs', hint: 'Send programs to machines' },
-      { label: 'Component', path: '/component', icon: 'category', permission: 'page:component', hint: 'Parts and components' },
+      { label: 'Components', path: '/component', icon: 'category', permission: 'page:component', hint: 'Parts and components' },
       { label: 'Job', path: '/job', icon: 'work_outline', permission: 'page:job', hint: 'Jobs on machines' },
-      { label: 'Lines', path: '/lines', icon: 'linear_scale', permission: 'page:lines', hint: 'Production lines' },
+      { label: 'Production Lines', path: '/lines', icon: 'linear_scale', permission: 'page:lines', hint: 'Production lines' },
       { label: 'Shifts', path: '/shifts', icon: 'schedule', permission: 'page:shifts', hint: 'Shift times and breaks' },
       { label: 'Operators', path: '/operators', icon: 'badge', permission: 'page:operators', hint: 'People on the floor' },
       { label: 'Plants', path: '/plants', icon: 'domain', permission: 'page:plants', hint: 'Sites' },
       { label: 'Machine Shifts', path: '/machine-shifts', icon: 'event_note', permission: 'page:machine-shifts', hint: 'Shift calendar per machine' },
-      // every rate in one place: the electricity tariff and each machine's hour rate
-      { label: 'Tariff & Rates', path: '/energy-tariff', icon: 'payments', permission: 'page:analytics-energy:settings', hint: 'Electricity tariff and machine hour rates' }
+      /* Two pages since 8 Dec 2026 (they were one, "Tariff & Rates"): a company can
+         have either without the other — not every customer has Energy, and every one prices downtime. */
+      { label: 'Energy Tariff', path: '/energy-tariff', icon: 'bolt', permission: 'page:analytics-energy:settings', hint: 'Electricity tariff' },
+      { label: 'Machine Hour Rates', path: '/hour-rates', icon: 'currency_rupee', permission: 'page:hour-rates:view', hint: 'Each machine\'s hour rate' }
     ]
   },
   /* S&T's whole menu (it opens on Companies). A company admin reaches Users

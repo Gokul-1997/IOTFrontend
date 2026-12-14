@@ -1,24 +1,34 @@
-import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { forkJoin, Subscription } from 'rxjs';
 import { DowntimeService } from '../../core/services/downtime.service';
 import { AuthService } from '../../core/services/auth.service';
+import { MasterDataService } from '../../core/services/master-data.service';
 import { ToastService } from '../../core/services/toast.service';
 import { StateComponent } from '../../shared/state/state.component';
 import { SkeletonRowsComponent } from '../../shared/skeleton-rows.component';
 import { MexaPagerComponent } from '../../shared/mexa-pager/mexa-pager';
 import { UiTabsDirective } from '../../shared/ui-tabs.directive';
+import { MEXA_TABLE } from '../../shared/table/mexa-table';
+import { BLANK, TableState } from '../../shared/table/table-state';
+
+interface MachineOption { id: number; machine_serial_no: string; }
+interface ShiftOption { id: number; shift_name: string | null; shift_code: string; }
 
 @Component({
   selector: 'app-downtime',
   standalone: true,
-  imports: [CommonModule, FormsModule, StateComponent, SkeletonRowsComponent, MexaPagerComponent, UiTabsDirective],
+  imports: [CommonModule, FormsModule, StateComponent, SkeletonRowsComponent, MexaPagerComponent, UiTabsDirective, ...MEXA_TABLE],
   templateUrl: './downtime.component.html',
   styles: [`
     .num-col { text-align: right; }
   `]
 })
-export class DowntimeComponent implements OnInit {
+export class DowntimeComponent implements OnInit, OnDestroy {
+  private refreshTimer?: ReturnType<typeof setInterval>;
+  private eventRequest?: Subscription;
+  private filterOptionsRequest?: Subscription;
   activeTab: 'events' | 'reasons' | 'summary' = 'events';
   reasons: any[] = [];
   events: any[] = [];
@@ -26,18 +36,54 @@ export class DowntimeComponent implements OnInit {
   pagination: any = {};
   loading = false;
   eventsError = false;
+  filterOptionsError = false;
+  machines: MachineOption[] = [];
+  shifts: ShiftOption[] = [];
   reasonsState: 'loading' | 'ready' | 'error' = 'loading';
   summaryState: 'loading' | 'ready' | 'error' = 'loading';
   reasonSearch = '';
-  reasonSort: 'code' | 'name' | 'category' = 'code';
-  reasonDir: 'asc' | 'desc' = 'asc';
+
+  /* The tables' headers (shared/table, 29 Oct 2026): sort any column,
+     filter or search it. Events are paged by the API, which sorts and
+     filters them; reason codes and the summary are all here. */
+  readonly eventTable = new TableState<any>([
+    { key: 'machine_id', filter: 'list', options: () => this.machines.map(m => ({
+      value: String(m.id), label: m.machine_serial_no
+    })) },
+    { key: 'shift_id', filter: 'list', options: () => [
+      ...this.shifts.map(s => ({ value: String(s.id), label: s.shift_name?.trim() || s.shift_code })),
+      { value: BLANK, label: 'Unassigned' }
+    ] },
+    { key: 'reason', filter: 'list', options: () => this.reasons.map(r => ({ value: r.name, label: r.name })) },
+    { key: 'category', filter: 'list', options: () => this.categories.map(c => ({ value: c, label: this.categoryLabel(c) })) },
+    { key: 'started' },
+    { key: 'duration' },
+    { key: 'by' }
+  ], { mode: 'server', onChange: () => { this.filter.page = 1; this.loadEvents(); } });
+
+  readonly reasonTable = new TableState<any>([
+    { key: 'code' },
+    { key: 'name' },
+    { key: 'category', filter: 'list', label: c => this.categoryLabel(c) }
+  ], { sort: { key: 'code', dir: 'asc' } });
+
+  readonly summaryTable = new TableState<any>([
+    { key: 'reason_name' },
+    { key: 'category', filter: 'list', label: c => this.categoryLabel(c) },
+    { key: 'event_count', type: 'number' },
+    { key: 'total_seconds', type: 'number' }
+  ]);
   /* Add reason code: a dialog, like every other form in the app (it used to open in the page) */
   showReasonForm = false;
+  editingReasonId: number | null = null;
   reasonForm: any = { code: '', name: '', category: 'UNPLANNED' };
   reasonMissing = { code: false, name: false };
   reasonSaving = false;
   reasonError = '';
-  filter: any = { from_date: '', to_date: '', page: 1, limit: 20 };
+  deleteTarget: any = null;
+  deletingReason = false;
+  deleteError = '';
+  filter = { from_date: '', to_date: '', page: 1, limit: 20 };
 
   readonly categories = ['UNPLANNED', 'PLANNED', 'QUALITY', 'CHANGEOVER'];
 
@@ -48,9 +94,27 @@ export class DowntimeComponent implements OnInit {
      listens on document:click) forces a change-detection pass, which is why
      the data appeared to need a second click. */
   constructor(private svc: DowntimeService, public auth: AuthService, private toast: ToastService,
-              private cdr: ChangeDetectorRef) {}
+              private cdr: ChangeDetectorRef, private master: MasterDataService) {}
 
-  ngOnInit() { this.loadReasons(); this.loadEvents(); }
+  ngOnInit() {
+    this.loadReasons(); this.loadEvents(); this.loadFilterOptions();
+    this.refreshTimer = setInterval(() => {
+      if (document.hidden) return;
+      if (this.activeTab === 'events' && !this.loading) this.loadEvents();
+      else if (this.activeTab === 'summary' && this.summaryState !== 'loading') this.loadSummary();
+    }, 15000);
+  }
+  ngOnDestroy() {
+    clearInterval(this.refreshTimer);
+    this.eventRequest?.unsubscribe();
+    this.filterOptionsRequest?.unsubscribe();
+  }
+
+  eventDuration(value: unknown): string {
+    if (value === null || value === undefined || !Number.isFinite(Number(value))) return '--';
+    const seconds = Math.max(0, Math.floor(Number(value)));
+    return seconds < 60 ? `${seconds} sec` : `${Math.floor(seconds / 60)} min ${seconds % 60} sec`;
+  }
 
   loadReasons() {
     this.reasonsState = 'loading';
@@ -61,33 +125,39 @@ export class DowntimeComponent implements OnInit {
     });
   }
 
-  /** The reason codes the search matches, in the chosen order. */
+  /** The reason codes the search matches, sorted and filtered by the table's header. */
   get shownReasons(): any[] {
     const q = this.reasonSearch.trim().toLowerCase();
-    const sign = this.reasonDir === 'asc' ? 1 : -1;
-    const k = this.reasonSort;
-    return this.reasons
-      .filter(r => !q || `${r.code} ${r.name}`.toLowerCase().includes(q))
-      .sort((a, b) => sign * String(a[k] ?? '').localeCompare(String(b[k] ?? ''), undefined, { numeric: true }));
-  }
-  sortReasons(k: 'code' | 'name' | 'category') {
-    if (this.reasonSort === k) this.reasonDir = this.reasonDir === 'asc' ? 'desc' : 'asc';
-    else { this.reasonSort = k; this.reasonDir = 'asc'; }
-  }
-  reasonArrow(k: string): string { return this.reasonSort === k ? (this.reasonDir === 'asc' ? '▲' : '▼') : '⇅'; }
-  reasonAriaSort(k: string): string | null {
-    return this.reasonSort === k ? (this.reasonDir === 'asc' ? 'ascending' : 'descending') : null;
+    return this.reasonTable.view(q ? this.reasons.filter(r => `${r.code} ${r.name}`.toLowerCase().includes(q)) : this.reasons);
   }
   trackReason = (_: number, r: any) => r.id;
 
+  loadFilterOptions() {
+    this.filterOptionsRequest?.unsubscribe();
+    this.filterOptionsError = false;
+    this.cdr.markForCheck();
+    this.filterOptionsRequest = forkJoin({
+      machines: this.master.get('machines'),
+      shifts: this.master.get('masterShifts')
+    }).subscribe({
+      next: ({ machines, shifts }) => {
+        this.machines = machines.data || [];
+        this.shifts = shifts.data || [];
+        this.cdr.markForCheck();
+      },
+      error: () => { this.filterOptionsError = true; this.cdr.markForCheck(); }
+    });
+  }
+
   loadEvents() {
+    this.eventRequest?.unsubscribe();
     this.loading = true;
     this.eventsError = false;
     this.cdr.markForCheck();
 
-    const params: any = { ...this.filter };
+    const params: Record<string, unknown> = { ...this.filter, ...this.eventTable.params() };
     Object.keys(params).forEach(k => !params[k] && delete params[k]);
-    this.svc.getEvents(params).subscribe({
+    this.eventRequest = this.svc.getEvents(params).subscribe({
       next: r => {
         this.events = r.data || [];
         this.pagination = r.pagination || {};
@@ -120,20 +190,39 @@ export class DowntimeComponent implements OnInit {
     if (tab === 'summary') this.loadSummary();
   }
 
-  openReasonForm() {
-    this.reasonForm = { code: '', name: '', category: 'UNPLANNED' };
+  get showReasonActions(): boolean {
+    return this.auth.hasAction('downtime', 'edit') || this.auth.hasAction('downtime', 'delete');
+  }
+  get reasonColumnCount(): number { return this.showReasonActions ? 4 : 3; }
+
+  canManageReason(reason: any, action: 'edit' | 'delete'): boolean {
+    const companyId = this.auth.getCompanyId();
+    return companyId != null && Number(companyId) > 0 && reason?.company_id != null && Number(reason.company_id) === Number(companyId) &&
+      this.auth.hasAction('downtime', action);
+  }
+
+  openReasonForm(reason?: any) {
+    if (this.reasonSaving || this.deletingReason) return;
+    if (reason ? !this.canManageReason(reason, 'edit') : !this.auth.hasAction('downtime', 'create-reason')) return;
+    this.editingReasonId = reason ? reason.id : null;
+    this.reasonForm = reason ? { code: reason.code, name: reason.name, category: reason.category } :
+      { code: '', name: '', category: 'UNPLANNED' };
     this.reasonMissing = { code: false, name: false };
     this.reasonError = '';
     this.showReasonForm = true;
   }
 
   closeReasonForm() {
+    if (this.reasonSaving) return;
     this.showReasonForm = false;
+    this.editingReasonId = null;
     this.reasonError = '';
   }
 
   saveReason() {
     if (this.reasonSaving) return;
+    const id = this.editingReasonId;
+    if (!this.auth.hasAction('downtime', id === null ? 'create-reason' : 'edit')) return;
     const code = String(this.reasonForm.code || '').trim();
     const name = String(this.reasonForm.name || '').trim();
     this.reasonMissing = { code: !code, name: !name };
@@ -141,18 +230,54 @@ export class DowntimeComponent implements OnInit {
 
     this.reasonSaving = true;
     this.reasonError = '';
-    this.svc.createReason({ ...this.reasonForm, code, name }).subscribe({
+    const payload = { code, name, category: this.reasonForm.category };
+    const save = id === null ? this.svc.createReason(payload) : this.svc.updateReason(id, payload);
+    save.subscribe({
       next: () => {
         this.reasonSaving = false;
         this.showReasonForm = false;
-        this.toast.success(`Reason code ${code.toUpperCase()} added`);
+        this.editingReasonId = null;
+        this.toast.success(`Reason code ${code.toUpperCase()} ${id === null ? 'added' : 'updated'}`);
         this.loadReasons();
+        if (id !== null) { this.loadEvents(); this.summaryState = 'loading'; }
       },
       /* Leaving the dialog open with the typed values intact is the honest
          outcome of a failed save; closing it would imply success. */
       error: err => {
         this.reasonSaving = false;
-        this.reasonError = err?.error?.message || 'Could not add the reason code. Try again.';
+        this.reasonError = err?.error?.message || `Could not ${id === null ? 'add' : 'update'} the reason code. Try again.`;
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  confirmDeleteReason(reason: any) {
+    if (!this.canManageReason(reason, 'delete') || this.reasonSaving || this.deletingReason) return;
+    this.deleteTarget = reason;
+    this.deleteError = '';
+  }
+
+  cancelDeleteReason() {
+    if (this.deletingReason) return;
+    this.deleteTarget = null;
+    this.deleteError = '';
+  }
+
+  deleteReason() {
+    if (!this.deleteTarget || this.deletingReason || !this.canManageReason(this.deleteTarget, 'delete')) return;
+    const target = this.deleteTarget;
+    this.deletingReason = true;
+    this.deleteError = '';
+    this.svc.deleteReason(target.id).subscribe({
+      next: () => {
+        this.deletingReason = false;
+        this.deleteTarget = null;
+        this.toast.success(`Reason code ${target.code} deleted`);
+        this.loadReasons();
+      },
+      error: err => {
+        this.deletingReason = false;
+        this.deleteError = err?.error?.message || 'Could not delete this reason code. Try again.';
         this.cdr.markForCheck();
       }
     });

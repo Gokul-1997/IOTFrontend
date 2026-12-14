@@ -22,7 +22,7 @@
   <fieldset class="allocation-fields" [disabled]="loading || saving || !!error">
   <div class="ui-field">
     <label class="ui-label" for="os-operator">Operator</label>
-    <select id="os-operator" class="ui-input" [class.is-invalid]="invalid('operator_id')" [attr.aria-invalid]="invalid('operator_id')" aria-required="true" [attr.aria-describedby]="invalid('operator_id') ? 'os-operator-error' : null" formControlName="operator_id">
+    <select appSearchSelect id="os-operator" class="ui-input" [class.is-invalid]="invalid('operator_id')" [attr.aria-invalid]="invalid('operator_id')" aria-required="true" [attr.aria-describedby]="invalid('operator_id') ? 'os-operator-error' : null" formControlName="operator_id">
       <option value="">Select operator</option>
       <option *ngFor="let o of operators" [value]="o.id">{{ o.operator_name }}</option>
     </select>
@@ -33,7 +33,7 @@
     <label class="ui-label" for="os-shift">Shift</label>
     <select id="os-shift" class="ui-input" [class.is-invalid]="invalid('shift_id')" [attr.aria-invalid]="invalid('shift_id')" aria-required="true" [attr.aria-describedby]="invalid('shift_id') ? 'os-shift-error' : null" formControlName="shift_id">
       <option value="">Select shift</option>
-      <option *ngFor="let s of shifts" [value]="s.id">{{ s.shift_name }} ({{ s.start_time }} – {{ s.end_time }})</option>
+      <option *ngFor="let s of shifts" [value]="s.id">{{ s.shift_name || s.shift_code }} ({{ s.start_time }} – {{ s.end_time }})</option>
     </select>
     <p *ngIf="invalid('shift_id')" id="os-shift-error" class="ui-error">Choose a shift.</p>
   </div>

@@ -29,8 +29,18 @@ import { ToastService } from '../../core/services/toast.service';
 import { downloadError, saveOrMessage } from '../../shared/report-file';
 import { pctText, pctTone } from '../../shared/report-value';
 import { AssistantService } from '../../core/services/assistant.service';
+import { SearchSelectDirective } from '../../shared/search-select.directive';
+import { MEXA_TABLE } from '../../shared/table/mexa-table';
+import { TableState } from '../../shared/table/table-state';
 
 type Tab = ReportType | 'oee-records' | 'machine-oee';
+
+const REPORT_MODULE: Record<ReportType, string> = {
+  production: 'reports',
+  quality: 'quality-report',
+  'oee-hourly': 'oee-hourly-report',
+  'shift-oee': 'shift-oee-report'
+};
 
 /* ── Column definition ── */
 interface ColDef {
@@ -53,7 +63,9 @@ interface KpiCard {
 const COL_DEFS: Record<ReportType, ColDef[]> = {
   'production': [
     { key: 'machine',      label: 'Machine',       align: 'left',   default: true  },
-    { key: 'operator',     label: 'Operator',      align: 'left',   default: true  },
+    { key: 'part_name',    label: 'Part Name',     default: true },
+    { key: 'operation_number', label: 'Operation No.', default: true },
+    { key: 'operator',     label: 'Operator Name', align: 'left',   default: true  },
     { key: 'shift',        label: 'Shift',         align: 'left',   default: true  },
     { key: 'hour',         label: 'Hour',          align: 'left',   default: true  },
     { key: 'run_time',     label: 'Run Time',      align: 'center', default: true  },
@@ -62,7 +74,22 @@ const COL_DEFS: Record<ReportType, ColDef[]> = {
     { key: 'off_time',     label: 'Off Time',      align: 'center', default: false },
 
     { key: 'produced_qty', label: 'Parts Made',    align: 'center', default: true  },
+    { key: 'rejections',   label: 'Shift Rejections', align: 'right', default: true },
+    { key: 'reworks',      label: 'Shift Reworks', align: 'right', default: true },
     { key: 'energy_kwh',   label: 'Energy (kWh)',  align: 'right',  default: true  },
+  ],
+  'quality': [
+    { key: 'date', label: 'Shift Date', default: true },
+    { key: 'machine', label: 'Machine', default: true },
+    { key: 'shift', label: 'Shift', default: true },
+    { key: 'operator', label: 'Assigned Operator', default: true },
+    { key: 'recorded_by', label: 'Recorded By', default: true },
+    { key: 'part_name', label: 'Part Name', default: true },
+    { key: 'operation_number', label: 'Operation No.', default: true },
+    { key: 'rejections', label: 'Rejections', align: 'right', default: true },
+    { key: 'rejection_reason', label: 'Rejection Reason', default: true },
+    { key: 'reworks', label: 'Reworks', align: 'right', default: true },
+    { key: 'rework_reason', label: 'Rework Reason', default: true }
   ],
   'oee-hourly': [
     { key: 'machine',      label: 'Machine',         align: 'left',   default: true },
@@ -88,7 +115,7 @@ const COL_DEFS: Record<ReportType, ColDef[]> = {
 @Component({
   standalone: true,
   selector: 'app-reports',
-  imports: [MexaPagerComponent, StateComponent, MetricHelpComponent, ReportDateDirective, UiTabsDirective, AutoApplyDirective, CommonModule, FormsModule, OeeReportsComponent, MachineOeeReportComponent],
+  imports: [MexaPagerComponent, StateComponent, MetricHelpComponent, ReportDateDirective, UiTabsDirective, AutoApplyDirective, CommonModule, FormsModule, OeeReportsComponent, MachineOeeReportComponent, SearchSelectDirective, ...MEXA_TABLE],
   templateUrl: './reports.html',
   styleUrl: './reports.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -101,6 +128,7 @@ export class Reports implements OnInit, OnDestroy {
   /** The report assistant answers about what is on screen when a question does not say. */
   private shareContext(): void {
     if (!this.isBuilt) return;                           // the OEE tabs share their own
+    if (this.rt === 'quality') { this.assistant.setContext(null); return; }
     const f = this.filters;
     this.assistant.setContext({
       report: this.rt, title: this.tabLabel + ' report', from: f.date_from, to: f.date_to,
@@ -124,16 +152,19 @@ export class Reports implements OnInit, OnDestroy {
   @ViewChild(MachineOeeReportComponent) machineOee?: MachineOeeReportComponent;
 
   get canExportTab(): boolean {
-    if (this.isBuilt) return this.auth.hasWidget('reports', 'export');
+    if (this.isBuilt) return this.auth.hasAction(REPORT_MODULE[this.rt], 'export');
     if (this.activeTab === 'oee-records') return this.auth.hasWidget('oee-reports', 'export');
     return this.auth.hasAction('analytics-oee', 'export');
+  }
+  get canViewSummary(): boolean {
+    return this.activeTab === 'quality' || this.auth.hasWidget(REPORT_MODULE[this.rt], 'kpi');
   }
   get tabLabel(): string { return this.tabs.find(t => t.id === this.activeTab)?.label || 'report'; }
 
   /** OEE Records' record count (it pages on the server): nothing to export at 0. */
   oeeRecordsTotal = 0;
   /** A built report's file on its way. */
-  exporting: '' | 'csv' | 'xlsx' = '';
+  exporting: '' | 'csv' | 'xlsx' | 'pdf' = '';
 
   /** Nothing to export yet: no rows (or no columns) for these filters, or a file already coming. */
   get exportDisabled(): boolean {
@@ -146,8 +177,9 @@ export class Reports implements OnInit, OnDestroy {
 
   toolbarCsv(): void { this.exportTab('csv'); }
   toolbarExcel(): void { this.exportTab('xlsx'); }
+  toolbarPdf(): void { this.exportTab('pdf'); }
 
-  private exportTab(format: 'csv' | 'xlsx'): void {
+  private exportTab(format: 'csv' | 'xlsx' | 'pdf'): void {
     if (this.isBuilt) this.exportBuilt(format);
     else if (this.activeTab === 'oee-records') this.oeeRecords?.export(format);
     else this.machineOee?.export(format);
@@ -159,17 +191,16 @@ export class Reports implements OnInit, OnDestroy {
   onOeeRecordsTotal(total: number): void { this.oeeRecordsTotal = total; this.cdr.markForCheck(); }
 
   /* ── tabs ── */
-  /* Every report lives here — the OEE Reports page and the OEE Dashboard's
-     machine summary used to be separate places. Each tab shows only to a
-     role that may open it: the production reports need Reports, the OEE ones
-     need OEE Reports (and the machine summary the OEE Dashboard's data too). */
+  /* Each tab uses its report's view grant. Machine OEE uses OEE Dashboard data. */
   private readonly allTabs: { id: Tab; label: string; icon: string; allowed: () => boolean }[] = [
-    { id: 'production',  label: 'Production',  icon: 'settings', allowed: () => this.auth.hasPermission('page:reports') },
-    { id: 'oee-hourly',  label: 'OEE Hourly',  icon: 'bar_chart', allowed: () => this.auth.hasPermission('page:reports') },
-    { id: 'shift-oee',   label: 'Shift OEE',   icon: 'loop', allowed: () => this.auth.hasPermission('page:reports') },
-    { id: 'oee-records', label: 'OEE Records', icon: 'note', allowed: () => this.auth.hasPermission('page:oee-reports') },
+    { id: 'production',  label: 'Production',  icon: 'settings', allowed: () => this.auth.hasAction('reports', 'view') },
+    { id: 'quality', label: 'Quality', icon: 'verified',
+      allowed: () => this.auth.hasAction('quality-report', 'view') },
+    { id: 'oee-hourly',  label: 'OEE Hourly',  icon: 'bar_chart', allowed: () => this.auth.hasAction(REPORT_MODULE['oee-hourly'], 'view') },
+    { id: 'shift-oee',   label: 'Shift OEE',   icon: 'loop', allowed: () => this.auth.hasAction(REPORT_MODULE['shift-oee'], 'view') },
+    { id: 'oee-records', label: 'OEE Records', icon: 'note', allowed: () => this.auth.hasAction('oee-reports', 'view') },
     { id: 'machine-oee', label: 'Machine OEE', icon: 'precision_manufacturing',
-      allowed: () => this.auth.hasPermission('page:oee-reports') && this.auth.hasPermission('page:analytics-oee') },
+      allowed: () => this.auth.hasAction('oee-reports', 'view') && this.auth.hasAction('analytics-oee', 'view') },
   ];
   tabs: { id: Tab; label: string; icon: string }[] = [];
   activeTab: Tab = 'production';
@@ -178,7 +209,7 @@ export class Reports implements OnInit, OnDestroy {
   private get rt(): ReportType { return this.activeTab as ReportType; }
 
   /** The three reports this page builds itself (columns, filters, table). */
-  get isBuilt(): boolean { return ['production', 'oee-hourly', 'shift-oee'].includes(this.activeTab); }
+  get isBuilt(): boolean { return ['production', 'quality', 'oee-hourly', 'shift-oee'].includes(this.activeTab); }
 
   /* ── filters ── */
   filters: ReportFilters = {
@@ -223,13 +254,31 @@ export class Reports implements OnInit, OnDestroy {
      can explain the position before anything is pressed. */
   maxDirectDays = MAX_DIRECT_DAYS;
   loadErr = '';
+  filterListsError = '';
+  reportFailed = false;
 
   get rangeDays(): number { return rangeDays(this.filters.date_from, this.filters.date_to); }
   get rangeTooLong(): boolean { return this.rangeDays > this.maxDirectDays; }
 
-  /* ── sort ── */
-  sortCol = '';
-  sortDir: 'asc' | 'desc' = 'asc';
+  /* ── sort ──
+     The table's header (shared/table, 29 Oct 2026): every row of the report
+     is here, so it sorts here — numbers as numbers, "VMC - 2" before
+     "VMC - 10", empty cells last — and the export follows the same order. */
+  /** The header for the report on screen: made again when the report changes (a tab, or a link that opens one). */
+  get tbl(): TableState<any> {
+    if (!this.table || this.tableFor !== this.activeTab) { this.tableFor = this.activeTab; this.table = this.makeTable(); }
+    return this.table;
+  }
+  private table?: TableState<any>;
+  private tableFor = '';
+  get sortCol(): string { return this.tbl.sort?.key || ''; }
+  get sortDir(): 'asc' | 'desc' { return this.tbl.sort?.dir || 'asc'; }
+
+  /** A header for this report's columns; a new report starts in its own order. */
+  private makeTable(): TableState<any> {
+    const defs = COL_DEFS[this.activeTab as ReportType] || [];
+    return new TableState<any>(defs.map(c => ({ key: c.key })), { onChange: () => { this.page = 1; this.cdr.markForCheck(); } });
+  }
 
   constructor(
     private svc: ReportsService,
@@ -262,17 +311,25 @@ export class Reports implements OnInit, OnDestroy {
    *  once, on the first built tab shown (a page opened on an OEE tab has not
    *  needed them yet). */
   private filterListsLoaded = false;
-  private loadFilterLists(): void {
+  loadFilterLists(): void {
     if (this.filterListsLoaded) return;
     this.filterListsLoaded = true;
-    this.svc.getMachines().subscribe({  next: r => { this.machines  = r.data; this.cdr.markForCheck(); } });
-    this.svc.getShifts().subscribe({    next: r => { this.shifts    = r.data; this.cdr.markForCheck(); } });
-    this.loadOperators();
+    this.filterListsError = '';
+    this.svc.getMachines().subscribe({  next: r => { this.machines  = r.data; this.cdr.markForCheck(); }, error: () => this.filterLookupFailed() });
+    this.svc.getShifts().subscribe({    next: r => { this.shifts    = r.data; this.cdr.markForCheck(); }, error: () => this.filterLookupFailed() });
+    this.loadOperators(this.filters.machine_id || undefined);
+  }
+
+  private filterLookupFailed(): void {
+    this.filterListsLoaded = false;
+    this.filterListsError = 'Could not load the report filters. Retry to continue.';
+    this.cdr.markForCheck();
   }
 
   loadOperators(machine_id?: string): void {
+    this.operators = [];
     this.svc.getOperators(machine_id).subscribe({
-      next: r => { this.operators = r.data; this.cdr.markForCheck(); }
+      next: r => { this.operators = r.data; this.cdr.markForCheck(); }, error: () => this.filterLookupFailed()
     });
   }
 
@@ -287,7 +344,6 @@ export class Reports implements OnInit, OnDestroy {
     if (!this.isBuilt) { this.cdr.markForCheck(); return; }   // the embedded report loads itself
     this.loadFilterLists();
     this.page      = 1;
-    this.sortCol   = '';
     this.colBuilderOpen = false;
     this.resetColSelection();
     this.loadReport();
@@ -344,6 +400,7 @@ export class Reports implements OnInit, OnDestroy {
   /* ── load data ── */
   loadReport(): void {
     this.loadErr = '';
+    this.reportFailed = false;
     this.shareContext();
 
     /* Asking anyway would cost a round trip to be told no. The banner in the
@@ -363,6 +420,7 @@ export class Reports implements OnInit, OnDestroy {
 
     const obs$ =
       this.activeTab === 'production' ? this.svc.getProductionData(this.filters) :
+      this.activeTab === 'quality' ? this.svc.getQualityData(this.filters) :
       this.activeTab === 'oee-hourly' ? this.svc.getOeeHourlyData(this.filters)  :
                                         this.svc.getShiftOeeData(this.filters);
 
@@ -384,32 +442,16 @@ export class Reports implements OnInit, OnDestroy {
            client thought was fine, say what it said. */
         if (err?.error?.code === 'RANGE_TOO_LARGE') {
           this.loadErr = err.error.message || 'That range is too long to show on screen. Press Excel or CSV to have it emailed.';
+        } else {
+          this.loadErr = 'Could not load this report. Please retry.';
+          this.reportFailed = true;
         }
         this.cdr.markForCheck();
       }
     });
   }
 
-  /* ── sort ── */
-  sort(col: string): void {
-    if (this.sortCol === col) {
-      this.sortDir = this.sortDir === 'asc' ? 'desc' : 'asc';
-    } else {
-      this.sortCol = col;
-      this.sortDir = 'asc';
-    }
-    this.page = 1;
-  }
-
-  get sortedRows(): any[] {
-    if (!this.sortCol) return this.rows;
-    return [...this.rows].sort((a, b) => {
-      const av = a[this.sortCol] ?? '';
-      const bv = b[this.sortCol] ?? '';
-      const cmp = isNaN(Number(av)) ? String(av).localeCompare(String(bv)) : Number(av) - Number(bv);
-      return this.sortDir === 'asc' ? cmp : -cmp;
-    });
-  }
+  get sortedRows(): any[] { return this.tbl.view(this.rows); }
 
   get pagedRows(): any[] {
     const start = (this.page - 1) * this.pageSize;
@@ -438,8 +480,8 @@ export class Reports implements OnInit, OnDestroy {
      columns and order — so the two files are the same report, and the whole
      range, not one day (the Excel was the first day only). A large one is
      emailed instead; the message says so. */
-  private exportBuilt(format: 'csv' | 'xlsx'): void {
-    if (this.exporting) return;
+  private exportBuilt(format: 'csv' | 'xlsx' | 'pdf'): void {
+    if (!this.canExportTab || this.exporting) return;
     this.exporting = format;
     this.cdr.markForCheck();
     const f = this.filters;
@@ -461,10 +503,14 @@ export class Reports implements OnInit, OnDestroy {
 
   /* ── KPI cards ── */
   private buildKpis(tab: ReportType, s: any): KpiCard[] {
+    if (tab === 'quality') return [
+      { label: 'Rejections', value: qty(s.rejections ?? 0, 0), unit: 'pcs', icon: 'block', color: 'purple', help: 'rejected' },
+      { label: 'Reworks', value: qty(s.reworks ?? 0, 0), unit: 'pcs', icon: 'build', color: 'yellow', help: 'rework' }
+    ];
     if (tab === 'production') return [
       { label: 'Total Parts',  value: qty(s.total_parts ?? 0, 0), unit: 'pcs', icon: 'inventory_2', color: 'blue',   help: 'produced' },
       { label: 'Run Hours',    value: s.run_hours       ?? '0', unit: 'hrs', icon: 'play_arrow',  color: 'green',  help: 'run_hours' },
-      { label: 'Total Energy', value: qty(s.total_energy ?? 0, 2), unit: 'kWh', icon: 'bolt',        color: 'yellow', help: 'energy_total' },
+      { label: 'Total Energy', value: qty(s.total_energy, 2), unit: 'kWh', icon: 'bolt',        color: 'yellow', help: 'energy_total' },
       { label: 'Efficiency',   value: s.efficiency_pct  ?? '0', unit: '%',   icon: 'speed',       color: 'purple', help: 'efficiency' },
     ];
     return [

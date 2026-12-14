@@ -19,4 +19,13 @@
 .loading-overlay { position: absolute; inset: 0; background: rgba(255,255,255,0.75); display: flex; align-items: center; justify-content: center; z-index: 10; }
 .table-wrapper { overflow-x: auto; }
 
+// Current machine: one name per machine, wrapping when there are several
+.op-machines { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.op-machines li { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
 
+
+
+// the operator's photo, or initials, beside the name
+.op-person { display: inline-flex; align-items: center; gap: 10px; }
+.op-avatar { flex: none; width: 30px; height: 30px; border-radius: 50%; object-fit: cover; border: 1px solid var(--mexa-rule, #cbd5e1); }
+.op-initials { display: inline-grid; place-items: center; font-size: 11px; font-weight: 700; color: var(--mexa-ink-2, #334155); background: var(--mexa-row-alt, #e2e8f0); }

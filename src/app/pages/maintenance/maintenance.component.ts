@@ -1,8 +1,9 @@
-import { ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, Injector, OnInit, afterNextRender, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable, Subscription } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MaintenanceService } from '../../core/services/maintenance.service';
 import { TicketService } from '../../core/services/ticket.service';
 import { MachinesService } from '../machines/machines.service';
@@ -10,13 +11,21 @@ import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { ConfirmService } from '../../shared/confirm/confirm.service';
 import { EnumLabelPipe } from '../../shared/enum-label.pipe';
+import { SearchSelectDirective } from '../../shared/search-select.directive';
+import { MexaPagerComponent } from '../../shared/mexa-pager/mexa-pager';
+import { takeLinkedRecord } from '../../shared/linked-record';
+import { alarmText } from '../../shared/alarm-text';
+import { SEVERITY, severityOf } from '../../shared/severity';
+import { MEXA_TABLE } from '../../shared/table/mexa-table';
+import { BLANK, TableState, codes, words } from '../../shared/table/table-state';
 import { StateComponent } from '../../shared/state/state.component';
+import { MultiOption, MultiSelectComponent } from '../../shared/multi-select/multi-select.component';
 import { UiTabsDirective } from '../../shared/ui-tabs.directive';
 
 @Component({
   selector: 'app-maintenance',
   standalone: true,
-  imports: [CommonModule, FormsModule, EnumLabelPipe, StateComponent, UiTabsDirective],
+  imports: [CommonModule, FormsModule, RouterLink, EnumLabelPipe, SearchSelectDirective, MexaPagerComponent, StateComponent, MultiSelectComponent, UiTabsDirective, ...MEXA_TABLE],
   templateUrl: './maintenance.component.html',
   styles: [`
     /* a block, not the default inline: the page's blocks inside an inline host
@@ -30,8 +39,6 @@ import { UiTabsDirective } from '../../shared/ui-tabs.directive';
     .row-link:hover { text-decoration: underline; }
     .row-link:focus-visible { outline: 2px solid var(--mexa-submit); outline-offset: 2px; border-radius: 4px; }
     tr.is-clickable { cursor: pointer; }
-    .mt-history { border-left: 2px solid var(--mexa-rule); padding-left: .75rem; display: grid; gap: .5rem; margin-top: .5rem; font-size: .8rem; }
-    .mt-history .muted { color: var(--mexa-ink-3); }
   `]
 })
 export class MaintenanceComponent implements OnInit {
@@ -41,9 +48,6 @@ export class MaintenanceComponent implements OnInit {
   mttr: any[] = [];
   upcoming: any[] = [];
   loading = false;
-  listError = '';
-  private listRequest?: Subscription;
-  private readonly destroyRef = inject(DestroyRef);
 
   /* The three forms (ticket, schedule, log) open in the same dialog as every
      other form in the app; they used to open in the page above the table. */
@@ -62,6 +66,51 @@ export class MaintenanceComponent implements OnInit {
   // ── Tickets ──────────────────────────────────────────────
   tickets: any[] = [];
   ticketFilter: 'open' | 'all' = 'open';
+  /* Paged by the API: Open asked for the newest 20 tickets of any status and
+     hid the finished ones here, so an open ticket older than those 20 never
+     showed (29 Oct 2026). */
+  ticketPage = 1;
+  ticketLimit = 20;
+  ticketPagination: any = {};
+
+  /* The tables' headers (shared/table): sort any column, filter or search
+     it. Tickets are paged by the API, so it sorts and filters them; the
+     schedules, logs and MTTR are all here, so they are sorted here. */
+  readonly ticketTable = new TableState<any>([
+    { key: 'machine', filter: 'list', options: () => this.machines.map(m => ({ value: m.machine_serial_no, label: m.machine_serial_no })) },
+    { key: 'title' },
+    { key: 'issue', filter: 'list', options: () => codes(this.issueTypes) },
+    { key: 'priority', filter: 'list', options: () => codes(this.priorities) },
+    { key: 'assigned', filter: 'list', options: () => [{ value: BLANK, label: 'Unassigned' },
+      ...this.assignableUsers.map(u => ({ value: u.username, label: u.username }))] },
+    { key: 'status', filter: 'list', options: () => codes(this.ticketFilter === 'open' ? ['OPEN', 'ASSIGNED', 'IN_PROGRESS'] : this.ticketStatuses) },
+    { key: 'created' }
+  ], { mode: 'server', onChange: () => { this.ticketPage = 1; this.loadTickets(); } });
+
+  readonly scheduleTable = new TableState<any>([
+    { key: 'machine_serial_no', filter: 'list' },
+    { key: 'title' },
+    { key: 'maintenance_type', filter: 'list', label: words },
+    { key: 'scheduled_at' },
+    { key: 'assigned_to', filter: 'list' },
+    { key: 'status', filter: 'list', label: words }
+  ]);
+
+  readonly logTable = new TableState<any>([
+    { key: 'machine_serial_no', filter: 'list' },
+    { key: 'title' },
+    { key: 'maintenance_type', filter: 'list', label: words },
+    { key: 'started_at' },
+    { key: 'technician_name', filter: 'list' },
+    { key: 'status', filter: 'list', label: words }
+  ]);
+
+  readonly mttrTable = new TableState<any>([
+    { key: 'machine_serial_no' },
+    { key: 'total_events', type: 'number' },
+    { key: 'avg_repair_minutes', type: 'number' },
+    { key: 'total_downtime_minutes', type: 'number' }
+  ]);
   showTicketForm = false;
   ticketForm: any = blankTicket();
   ticketMissing = { machine: false, title: false };
@@ -77,13 +126,33 @@ export class MaintenanceComponent implements OnInit {
   // raw "Machine ID" number input (copy-pasted from Schedules originally),
   // which nobody can actually use without knowing IDs by heart.
   machines: any[] = [];
+  machinesError = '';
+  assigneesError = '';
+  upcomingError = '';
+  listError = '';
+  private listRequest?: Subscription;
+  private readonly destroyRef = inject(DestroyRef);
+  /** The machines as the ticket form's many-machines field offers them. */
+  machineOptions: MultiOption[] = [];
 
   readonly types = ['PREVENTIVE', 'CORRECTIVE', 'PREDICTIVE', 'INSPECTION'];
   readonly statuses = ['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'];
   readonly recurrences = ['NONE', 'WEEKLY', 'MONTHLY', 'QUARTERLY'];
+  get canCreateRecurring(): boolean {
+    return this.auth.hasAction('analytics-periodic', 'view') && this.auth.hasAction('analytics-periodic', 'edit');
+  }
+
+  canDeleteSchedule(schedule: any): boolean {
+    return this.auth.hasAction('maintenance', 'delete') && (!schedule.frequency ||
+      (this.auth.hasAction('analytics-periodic', 'view') && this.auth.hasAction('analytics-periodic', 'delete')));
+  }
   readonly issueTypes = ['BREAKDOWN', 'ALARM', 'INSPECTION', 'OTHER'];
   readonly priorities = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
   readonly ticketStatuses = ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'];
+
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
 
   constructor(
     private svc: MaintenanceService,
@@ -96,16 +165,32 @@ export class MaintenanceComponent implements OnInit {
   ) {}
 
   ngOnInit() {
+    // a ticket opened from Machine Alarms (/maintenance?ticket_id=12)
+    const linked = takeLinkedRecord(this.route, this.router, ['ticket_id']).ticket_id;
+    if (linked) this.openTicket({ id: linked });
     this.loadTickets();
     this.loadUpcoming();
+    this.loadReferences();
+  }
+
+  loadReferences() {
+    this.machinesError = '';
+    this.assigneesError = '';
     this.ticketSvc.getAssignees().subscribe({
       next: (r: any) => { this.assignableUsers = r?.data || []; this.cdr.markForCheck(); },
-      error: () => { /* assignment stays optional; the ticket can be created unassigned */ }
+      error: () => { this.assigneesError = 'Assignees could not be loaded. Tickets can still be created unassigned.'; this.cdr.markForCheck(); }
     });
     this.machinesSvc.getAllForDropdown().subscribe({
-      next: (r: any) => { this.machines = r?.data || []; this.cdr.markForCheck(); }
+      next: (r: any) => {
+        this.machines = r?.data || [];
+        this.machineOptions = this.machines.map((m: any) => ({ value: m.id, label: m.machine_serial_no }));
+        this.cdr.markForCheck();
+      },
+      error: () => { this.machinesError = 'Machines could not be loaded. Retry before creating maintenance work.'; this.cdr.markForCheck(); }
     });
   }
+
+  retryTab() { this.reloadView(); }
 
   setTab(tab: typeof this.activeTab) {
     if (tab === this.activeTab) return;
@@ -120,29 +205,37 @@ export class MaintenanceComponent implements OnInit {
     if (this.activeTab === 'mttr') this.loadMTTR();
   }
 
-  private loadList(request: Observable<any>, apply: (response: any) => void) {
+  /** One list request at a time: a newer tab or filter cancels the one still loading,
+   *  and a failure is told apart from an empty list. */
+  private loadList(request: Observable<any>, apply: (response: any) => void, failure = 'Could not load maintenance records. Check the connection and try again.') {
     this.listRequest?.unsubscribe();
     this.loading = true; this.listError = ''; this.cdr.markForCheck();
     this.listRequest = request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: response => { apply(response); this.loading = false; this.cdr.markForCheck(); },
-      error: () => {
-        this.loading = false; this.listError = 'Could not load maintenance records. Check the connection and try again.';
-        this.cdr.markForCheck();
-      }
+      error: () => { this.loading = false; this.listError = failure; this.cdr.markForCheck(); }
     });
   }
 
   // ── Tickets ──────────────────────────────────────────────
   loadTickets() {
-    this.loadList(this.ticketSvc.getTickets({}), r => {
-      const rows = r.data || [];
+    const params: any = { page: this.ticketPage, limit: this.ticketLimit, ...this.ticketTable.params() };
+    if (this.ticketFilter === 'open') params.open = true;
+    this.loadList(this.ticketSvc.getTickets(params), (r: any) => {
+      const rows = r?.data || [];
+      // an API from before open=true: it still says which are open
       this.tickets = this.ticketFilter === 'open'
         ? rows.filter((t: any) => t.status !== 'RESOLVED' && t.status !== 'CLOSED')
         : rows;
+      this.ticketPagination = r?.pagination || {};
     });
   }
 
-  setTicketFilter(f: 'open' | 'all') { this.ticketFilter = f; this.loadTickets(); }
+  setTicketFilter(f: 'open' | 'all') { this.ticketFilter = f; this.ticketPage = 1; this.loadTickets(); }
+
+  /* ── the alarm a ticket was raised from ── */
+  readonly alarmText = alarmText;
+  readonly SEV = SEVERITY;
+  readonly sevOf = severityOf;
 
   openTicketForm() {
     this.ticketForm = blankTicket();
@@ -156,19 +249,21 @@ export class MaintenanceComponent implements OnInit {
   saveTicket() {
     if (this.ticketSaving) return;
     const title = String(this.ticketForm.title || '').trim();
-    this.ticketMissing = { machine: !this.ticketForm.machine_id, title: !title };
+    this.ticketMissing = { machine: !this.ticketForm.machine_ids?.length, title: !title };
     if (this.ticketMissing.machine || this.ticketMissing.title) {
       document.getElementById(this.ticketMissing.machine ? 'tk-machine' : 'tk-title')?.focus();
       return;
     }
+    // one ticket per machine (3 Dec 2026, the user: "in maintenance also I need to select multiple machines")
     const payload = { ...this.ticketForm, title, assigned_to: this.ticketForm.assigned_to || null };
     this.ticketSaving = true;
     this.ticketError = '';
     this.ticketSvc.createTicket(payload).subscribe({
-      next: () => {
+      next: (res: any) => {
+        const made = Array.isArray(res?.data) ? res.data.length : 1;
         this.ticketSaving = false;
         this.showTicketForm = false;
-        this.toast.success('Ticket created');
+        this.toast.success(made === 1 ? 'Ticket created' : `${made} tickets created, one per machine`);
         this.cdr.markForCheck();
         this.loadTickets();
       },
@@ -182,23 +277,89 @@ export class MaintenanceComponent implements OnInit {
   }
 
   openTicket(t: any) {
-    this.ticketSvc.getTicketById(t.id).subscribe({ next: (r: any) => { this.selectedTicket = r.data; this.statusNote = ''; this.cdr.markForCheck(); } });
+    this.ticketSvc.getTicketById(t.id).subscribe({
+      next: (r: any) => {
+        const first = !this.selectedTicket;
+        this.selectedTicket = r.data; this.ticketBusy = false; this.cdr.markForCheck();
+        // a ticket opens to be read: focus on the dialog itself, not on its assignee list (which looked mid-edit)
+        if (first) afterNextRender(() => document.querySelector<HTMLElement>('.tk-dialog')?.focus(), { injector: this.injector });
+      },
+      error: err => { this.ticketBusy = false; this.toast.error(err?.error?.message || 'Could not open this ticket.'); this.cdr.markForCheck(); }
+    });
   }
 
-  closeTicketDetail() { this.selectedTicket = null; this.statusNote = ''; }
+  /* ── one ticket, in its dialog (29 Oct 2026, the user: "this looks clumsy") ── */
+
+  /** A ticket's way: Open → Assigned → In progress → Resolved → Closed. */
+  readonly flow = ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'];
+  /** A status change or an assignment on its way: the buttons wait. */
+  ticketBusy = false;
+
+  /** Moving and assigning tickets is page:maintenance:edit, as the API checks; without it the dialog only shows. */
+  get canEditTickets(): boolean { return this.auth.hasAction('maintenance', 'edit'); }
+
+  stepOf(status: string): number { return Math.max(0, this.flow.indexOf(status)); }
+
+  /** The next steps from here: the likely one as the main button. Reopening keeps the assignee. */
+  ticketActions(t: any): { label: string; status: string; primary?: boolean }[] {
+    const reopen = { label: 'Reopen', status: t?.assigned_to ? 'ASSIGNED' : 'OPEN' };
+    switch (t?.status) {
+      case 'OPEN':
+      case 'ASSIGNED':    return [{ label: 'Close ticket', status: 'CLOSED' }, { label: 'Mark resolved', status: 'RESOLVED' },
+                                  { label: 'Start work', status: 'IN_PROGRESS', primary: true }];
+      case 'IN_PROGRESS': return [{ label: 'Close ticket', status: 'CLOSED' }, { label: 'Mark resolved', status: 'RESOLVED', primary: true }];
+      case 'RESOLVED':    return [reopen, { label: 'Close ticket', status: 'CLOSED', primary: true }];
+      case 'CLOSED':      return [reopen];
+      default:            return [];
+    }
+  }
+
+  /** A history row in words: "Work started", not "ASSIGNED → IN_PROGRESS". */
+  historyTitle(h: any): string {
+    if (!h?.from_status) return 'Ticket opened';
+    const said: Record<string, string> = { OPEN: 'Reopened', ASSIGNED: 'Assigned', IN_PROGRESS: 'Work started', RESOLVED: 'Resolved', CLOSED: 'Closed' };
+    return said[h.to_status] || String(h.to_status || '');
+  }
+
+  /** The ticket's own notes — not when they only repeat the alarm shown above them. */
+  ticketNotes(t: any): string {
+    const notes = String(t?.description || '').trim();
+    if (!notes || !t.alarm_id) return notes;
+    if (alarmText({ message: notes }) === alarmText({ message: t.alarm_message, alarm_type: t.alarm_type })) return '';
+    // the alarm's facts as Machine Alarms fills them in (Alarm: / Code: / Severity: / Started:)
+    if (notes.split('\n').every(line => /^(Alarm|Code|Severity|Started): /.test(line.trim()))) return '';
+    return notes;
+  }
+
+  closeTicketDetail() { if (this.ticketBusy) return; this.selectedTicket = null; this.statusNote = ''; }
 
   changeTicketStatus(status: string) {
-    if (!this.selectedTicket) return;
-    this.ticketSvc.updateStatus(this.selectedTicket.id, status, this.statusNote || undefined).subscribe({
-      next: () => { this.openTicket(this.selectedTicket); this.statusNote = ''; this.cdr.markForCheck(); this.loadTickets(); }
+    if (!this.selectedTicket || this.ticketBusy) return;
+    const fromAlarm = this.selectedTicket.alarm_id && !this.selectedTicket.alarm_is_resolved && (status === 'RESOLVED' || status === 'CLOSED');
+    this.ticketBusy = true;
+    this.ticketSvc.updateStatus(this.selectedTicket.id, status, this.statusNote.trim() || undefined).subscribe({
+      next: () => {
+        // the API resolves the alarm a ticket was raised from along with it
+        this.toast.success(fromAlarm ? `Ticket ${this.statusWord(status)}; its alarm is resolved too` : `Ticket ${this.statusWord(status)}`);
+        this.statusNote = '';
+        this.openTicket(this.selectedTicket); this.cdr.markForCheck(); this.loadTickets();
+      },
+      /* a refused change (no Edit permission, a ticket gone) used to say nothing; the note typed stays */
+      error: err => { this.ticketBusy = false; this.toast.error(err?.error?.message || 'Could not change the ticket status.'); this.cdr.markForCheck(); }
     });
   }
 
   assignTicketTo(userId: number) {
-    if (!this.selectedTicket || !userId) return;
+    if (!this.selectedTicket || !userId || this.ticketBusy || userId === this.selectedTicket.assigned_to) return;
+    this.ticketBusy = true;
     this.ticketSvc.assignTicket(this.selectedTicket.id, userId).subscribe({
-      next: () => { this.openTicket(this.selectedTicket); this.cdr.markForCheck(); this.loadTickets(); }
+      next: () => { this.toast.success('Ticket assigned'); this.openTicket(this.selectedTicket); this.cdr.markForCheck(); this.loadTickets(); },
+      error: err => { this.ticketBusy = false; this.toast.error(err?.error?.message || 'Could not assign the ticket.'); this.cdr.markForCheck(); }
     });
+  }
+
+  private statusWord(status: string): string {
+    return ({ OPEN: 'reopened', ASSIGNED: 'assigned', IN_PROGRESS: 'in progress', RESOLVED: 'resolved', CLOSED: 'closed' } as any)[status] || 'updated';
   }
 
   ticketStatusClass(s: string) {
@@ -219,17 +380,20 @@ export class MaintenanceComponent implements OnInit {
 
   // ── Schedules / Logs / MTTR (unchanged) ─────────────────────
   loadSchedules() {
-    this.loadList(this.svc.getSchedules(), r => { this.schedules = r.data || []; });
+    this.loadList(this.svc.getSchedules(), r => { this.schedules = r?.data || []; });
   }
 
   loadLogs() {
-    this.loadList(this.svc.getLogs(), r => { this.logs = r.data || []; });
+    this.loadList(this.svc.getLogs(), r => { this.logs = r?.data || []; });
   }
 
-  loadMTTR() { this.loadList(this.svc.getMTTR(), r => { this.mttr = r.data || []; }); }
-  loadUpcoming() { this.svc.getUpcoming(7).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: r => { this.upcoming = r.data || []; this.cdr.markForCheck(); }, error: () => {} }); }
+  loadMTTR() {
+    this.loadList(this.svc.getMTTR(), r => { this.mttr = r?.data || []; }, 'Could not load repair-time records. Check the connection and try again.');
+  }
+  loadUpcoming() { this.upcomingError = ''; this.svc.getUpcoming(7).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ next: r => { this.upcoming = r.data || []; this.cdr.markForCheck(); }, error: () => { this.upcomingError = 'Upcoming maintenance could not be loaded.'; this.cdr.markForCheck(); } }); }
 
   openScheduleForm() {
+    if (!this.auth.hasAction('maintenance', 'create')) return;
     this.form = blankSchedule();
     this.scheduleMissing = { title: false, machine: false, when: false };
     this.scheduleError = '';
@@ -239,7 +403,7 @@ export class MaintenanceComponent implements OnInit {
   closeScheduleForm() { this.showForm = false; this.scheduleError = ''; }
 
   saveSchedule() {
-    if (this.scheduleSaving) return;
+    if (this.scheduleSaving || !this.auth.hasAction('maintenance', 'create')) return;
     const title = String(this.form.title || '').trim();
     this.scheduleMissing = { title: !title, machine: !this.form.machine_id, when: !this.form.scheduled_at };
     const first = this.scheduleMissing.title ? 'sc-title' : this.scheduleMissing.machine ? 'sc-machine' : this.scheduleMissing.when ? 'sc-when' : '';
@@ -298,13 +462,14 @@ export class MaintenanceComponent implements OnInit {
 
   /** Asked in the app's own dialog, not the browser's confirm() box. */
   async deleteSchedule(s: any) {
+    if (!this.canDeleteSchedule(s)) return;
     const yes = await this.confirm.ask({
       title: `Remove the schedule "${s.title}"?`,
       message: `${s.machine_serial_no} will no longer have this maintenance planned. Work already logged is kept.`,
       confirmText: 'Remove',
       icon: 'delete_forever'
     });
-    if (!yes) return;
+    if (!yes || !this.canDeleteSchedule(s)) return;
     this.svc.deleteSchedule(s.id).subscribe({
       next: () => { this.toast.success('Schedule removed'); this.loadSchedules(); this.loadUpcoming(); },
       error: err => this.toast.error(err?.error?.message || 'Could not remove the schedule')
@@ -318,7 +483,7 @@ export class MaintenanceComponent implements OnInit {
 }
 
 function blankTicket() {
-  return { machine_id: '', title: '', description: '', issue_type: 'BREAKDOWN', priority: 'MEDIUM', assigned_to: '' };
+  return { machine_ids: [] as number[], title: '', description: '', issue_type: 'BREAKDOWN', priority: 'MEDIUM', assigned_to: '' };
 }
 
 function blankSchedule() {
