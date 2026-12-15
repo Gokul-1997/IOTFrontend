@@ -113,14 +113,22 @@
 
     <div class="mexa-kpi kpi1 mexa-kpi-drill">
       <div class="mexa-kpi-head">
-        <span class="mexa-kpi-label">Total Energy<br>Cost <app-metric-help topic="energy_cost"></app-metric-help></span>
+        <span class="mexa-kpi-label">{{ partialCost ? 'Measured' : 'Total Energy' }}<br>{{ partialCost ? 'Energy Cost' : 'Cost' }} <app-metric-help topic="energy_cost"></app-metric-help></span>
         <span class="mexa-kpi-icon blue" aria-hidden="true">
           <mat-icon>account_balance_wallet</mat-icon>
         </span>
       </div>
-      <p class="mexa-kpi-value"><button type="button" class="mexa-kpi-open" (click)="openTile('')" aria-labelledby="enk2-name enk2-value enk2-act"><span id="enk2-value">{{ money(data.kpis.total_cost) }}</span></button></p><span hidden id="enk2-name">Total energy cost:</span><span hidden id="enk2-act">show each machine</span>
+      <p class="mexa-kpi-value">
+        <button type="button" class="mexa-kpi-open" (click)="openTile('')" aria-labelledby="enk2-name enk2-value enk2-act">
+          <span id="enk2-value">{{ money(data.kpis.total_cost ?? data.kpis.measured_cost, 2) }}</span>
+        </button>
+      </p>
+      <span hidden id="enk2-name">{{ partialCost ? 'Partial energy cost estimate' : 'Total energy cost:' }}</span>
+      <span hidden id="enk2-act">show each machine</span>
+      <p class="mexa-kpi-sub" *ngIf="partialCost">Partial estimate</p>
+      <p class="mexa-kpi-sub" *ngIf="partialCost">{{ data.coverage.reporting }} of {{ data.coverage.machines }} machines</p>
       <p class="mexa-kpi-sub" *ngIf="data.cost_basis && data.kpis.total_cost != null">Estimate at configured tariffs</p>
-      <p class="mexa-kpi-sub" *ngIf="data.coverage.cost_complete === false && data.coverage.reporting > 0">Cost unavailable for the full selection</p>
+      <p class="mexa-kpi-sub" *ngIf="!partialCost && data.kpis.total_cost == null && data.coverage.tariff_configured">{{ costUnavailableReason }}</p>
       <p class="mexa-kpi-sub" *ngIf="!data.cost_basis && data.rate_per_kwh != null">{{ money(data.rate_per_kwh, 2) }} per Unit</p>
       <!-- no tariff: said on the tile it empties, with the way to set one -->
       <p class="mexa-kpi-sub" *ngIf="data.rate_per_kwh == null && !data.coverage.tariff_configured">
@@ -135,8 +143,20 @@
           <mat-icon>bolt</mat-icon>
         </span>
       </div>
-      <p class="mexa-kpi-value"><button type="button" class="mexa-kpi-open" (click)="openTile('')" aria-labelledby="enk3-name enk3-value enk3-act"><span id="enk3-value">{{ num(data.kpis.kwh_per_part) }}<small *ngIf="data.kpis.kwh_per_part != null">Units</small></span></button></p><span hidden id="enk3-name">Energy per part:</span><span hidden id="enk3-act">show each machine</span>
-      <p class="mexa-kpi-sub">{{ data.kpis.total_produced | number }} parts</p>
+      <p class="mexa-kpi-value">
+        <button type="button" class="mexa-kpi-open" (click)="openTile('')" aria-labelledby="enk3-name enk3-value enk3-act" aria-describedby="enk3-basis">
+          <span id="enk3-value">{{ num(data.kpis.kwh_per_part ?? matchedParts?.kwh_per_part) }}<small *ngIf="data.kpis.kwh_per_part != null || matchedParts">Units</small></span>
+        </button>
+      </p>
+      <span hidden id="enk3-name">Energy per part:</span><span hidden id="enk3-act">show each machine</span>
+      <ng-container *ngIf="matchedParts as matched; else fullProduction">
+        <p class="mexa-kpi-sub" id="enk3-basis">{{ data.energy_source === 'canonical_energy_intervals' ? 'Matched hours only' : 'Complete machines only' }}</p>
+        <p class="mexa-kpi-sub">{{ num(matched.kwh) }} Units ÷ {{ matched.produced | number }} parts</p>
+      </ng-container>
+      <ng-template #fullProduction>
+        <p class="mexa-kpi-sub" id="enk3-basis">{{ data.kpis.total_produced | number }} parts</p>
+        <p class="mexa-kpi-sub" *ngIf="data.kpis.kwh_per_part == null">{{ !data.kpis.total_produced ? 'No parts recorded' : noEnergyData ? 'No measured energy' : 'No matching production data' }}</p>
+      </ng-template>
     </div>
 
     <div class="mexa-kpi kpi2 mexa-kpi-drill">
@@ -350,8 +370,14 @@
             </td>
             <td class="num whitespace-nowrap qty col-lg">{{ hours(m.run_seconds) }}</td>
             <td class="num qty">{{ m.produced }}</td>
-            <td class="num qty col-md">{{ num(m.kwh_per_part) }}</td>
-            <td class="num qty">{{ num(m.cost) }}</td>
+            <td class="num qty col-md">
+              {{ num(m.kwh_per_part ?? m.matched?.kwh_per_part) }}
+              <span *ngIf="m.kwh_per_part == null && m.matched" class="mexa-rank-sub block">Matched hours · {{ m.matched.produced | number }} parts</span>
+            </td>
+            <td class="num qty">
+              {{ num(m.cost ?? m.measured_cost) }}
+              <span *ngIf="m.cost == null && m.measured_cost != null" class="mexa-rank-sub block">Partial estimate</span>
+            </td>
             <td class="num qty col-md">{{ num(m.peak_kw) }}</td>
             <td>
               <span *ngIf="m.is_overloaded" class="mexa-badge mexa-badge-bad">Overload</span>

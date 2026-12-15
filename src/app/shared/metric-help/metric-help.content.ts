@@ -260,7 +260,7 @@ export function metricHelp(topic: string, basis: HelpBasis = 'period'): MetricHe
         what: 'Estimated energy cost at the tariffs currently set on Master → Energy Tariff. Historical bills may use different rates.',
         formula: ['Energy cost = Units used × ₹ per Unit'],
         example: '1,248.6 Units at ₹10.95 per Unit: ₹13,672.',
-        why: 'Each machine uses its own tariff or the company default. Missing readings, rejected intervals, missing tariffs or different currencies leave the full selection cost unavailable.'
+        why: 'Each machine uses its own tariff or the company default. A partial estimate prices only measured Units and excludes missing readings. Every reporting machine needs a tariff in the same currency.'
       };
     case 'energy_per_part':
       return {
@@ -268,7 +268,7 @@ export function metricHelp(topic: string, basis: HelpBasis = 'period'): MetricHe
         what: 'How much energy each part took, on average, over the period.',
         formula: ['Energy per part = Units used ÷ parts made'],
         example: '1,248.6 Units for 12,560 parts: 0.099 Units per part.',
-        why: 'Lower is better. A rise means the machines used more energy for the same output — idle running, heavier cuts or a fault.'
+        why: 'When readings are incomplete, the dashboard pairs Units and parts from the same machines and completed hours with reliable meter readings. The displayed parts count covers those hours only. Older meters without hourly data use machines with complete readings.'
       };
     case 'avg_voltage':
       return {
