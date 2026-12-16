@@ -118,7 +118,7 @@
             <span class="pf-tile" aria-hidden="true"><span class="material-icons">vpn_key</span></span>
             <div class="pf-setting-text">
               <h3 id="pfPasswordTitle">Password</h3>
-              <p id="pfPasswordHint">At least {{ passwordMin }} characters. You will need your current password to change it.</p>
+              <p id="pfPasswordHint">At least {{ passwordMin }} characters, with an uppercase and a lowercase letter, a number and a special character. You will need your current password to change it.</p>
               <div class="pf-actions">
                 <button type="button" (click)="openPassword()" class="ui-btn ui-btn-primary ui-btn-sm"
                         aria-describedby="pfPasswordHint">
@@ -224,16 +224,9 @@
             </button>
           </div>
           <p *ngIf="pwProblem('new')" id="pwNewErr" class="ui-error" role="alert">{{ pwProblem('new') }}</p>
-          <ul id="pwNewChecks" class="pf-checks">
-            <li [class.is-met]="pwChecks.length">
-              <span class="material-icons" aria-hidden="true">{{ pwChecks.length ? 'check_circle' : 'radio_button_unchecked' }}</span>
-              At least {{ passwordMin }} characters<span class="sr-only">{{ pwChecks.length ? ' (done)' : '' }}</span>
-            </li>
-            <li [class.is-met]="pwChecks.different">
-              <span class="material-icons" aria-hidden="true">{{ pwChecks.different ? 'check_circle' : 'radio_button_unchecked' }}</span>
-              Not the same as your current password<span class="sr-only">{{ pwChecks.different ? ' (done)' : '' }}</span>
-            </li>
-          </ul>
+          <!-- four levels as it is typed (Weak, Fair, Good, Strong); only Strong is saved -->
+          <app-password-strength [password]="pwForm.new_password" listId="pwNewChecks"
+                                 [extra]="[{ label: 'Not the same as your current password', met: pwChecks.different }]" />
         </div>
 
         <div class="ui-field">

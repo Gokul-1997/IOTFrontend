@@ -11,6 +11,7 @@ import { StateComponent } from '../../shared/state/state.component';
 import { initialsOf } from '../../shared/initials';
 import { NO_PERSON, StoredImageDirective } from '../../shared/stored-image.directive';
 import { AccountKind, accountKind, roleLabel } from '../../shared/account-role';
+import { PasswordStrengthComponent } from '../../shared/password-policy/password-strength.component';
 import {
   PASSWORD_MIN, PasswordDraft, PasswordField,
   dayLabel, managedNote, passwordChecks, passwordProblems, plantLabel, roleIcon, whenLabel
@@ -34,7 +35,7 @@ const EMPTY_DRAFT = (): PasswordDraft => ({ current_password: '', new_password: 
 @Component({
   selector: 'app-profile',
   standalone: true,
-  imports: [CommonModule, FormsModule, StoredImageDirective, StateComponent],
+  imports: [CommonModule, FormsModule, StoredImageDirective, StateComponent, PasswordStrengthComponent],
   templateUrl: './profile.component.html'
 })
 export class ProfileComponent implements OnInit {

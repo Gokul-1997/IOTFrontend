@@ -8,6 +8,8 @@ import { AdminTabsComponent } from './admin-tabs.component';
 import { ConfirmService } from '../../shared/confirm/confirm.service';
 import { MEXA_TABLE } from '../../shared/table/mexa-table';
 import { TableState } from '../../shared/table/table-state';
+import { passwordProblem } from '../../shared/password-policy/password-policy';
+import { PasswordStrengthComponent } from '../../shared/password-policy/password-strength.component';
 
 /** An account's state in words, as its badge says it. */
 const statusWord = (u: any) => (u.company_active === false ? 'Company disabled' : u.is_active ? 'Active' : 'Inactive');
@@ -15,7 +17,7 @@ const statusWord = (u: any) => (u.company_active === false ? 'Company disabled' 
 @Component({
   selector: 'app-user-management',
   standalone: true,
-  imports: [CommonModule, FormsModule, AdminTabsComponent, ...MEXA_TABLE],
+  imports: [CommonModule, FormsModule, AdminTabsComponent, PasswordStrengthComponent, ...MEXA_TABLE],
   templateUrl: './user-management.component.html',
   changeDetection: ChangeDetectionStrategy.Default
 })
@@ -92,6 +94,29 @@ export class UserManagementComponent implements OnInit {
     role_ids: [] as number[]
   };
 
+  /* The password rules (16 Dec 2026, shared/password-policy): the problem shows
+     under the field after the first Create / Save press, then follows the typing. */
+  private pwTried = { create: false, edit: false };
+
+  /** What the new user's password still needs ('' once it meets every rule). */
+  createPwProblem(): string {
+    if (!this.pwTried.create) return '';
+    const problem = passwordProblem(this.createForm.password);
+    return problem ? `${problem}.` : '';
+  }
+
+  /** The same for a new password on edit; a blank one keeps the current password. */
+  editPwProblem(): string {
+    if (!this.pwTried.edit || !this.editForm.password) return '';
+    const problem = passwordProblem(this.editForm.password, 'New password');
+    return problem ? `${problem}.` : '';
+  }
+
+  private focusPassword(id: string): void {
+    this.cdr.detectChanges();
+    setTimeout(() => document.getElementById(id)?.focus());
+  }
+
   constructor(
     private adminService: AdminService,
     private toastService: ToastService,
@@ -150,6 +175,7 @@ export class UserManagementComponent implements OnInit {
       username: '', email: '', password: '',
       role_ids: []
     };
+    this.pwTried.create = false;
     this.showCreateModal = true;
     this.cdr.detectChanges();
   }
@@ -202,6 +228,10 @@ export class UserManagementComponent implements OnInit {
       return;
     }
 
+    // 8+ characters with an uppercase, a lowercase, a number and a special character
+    this.pwTried.create = true;
+    if (passwordProblem(this.createForm.password)) { this.focusPassword('um-password'); return; }
+
     // the API refuses a user with no role; say so before submitting
     if (!this.createForm.role_ids.length) {
       this.toastService.error('Choose a role for this user');
@@ -238,6 +268,7 @@ export class UserManagementComponent implements OnInit {
       is_active: user.is_active,
       role_ids: user.roles?.map((r: any) => r.id) || []
     };
+    this.pwTried.edit = false;
     this.showEditModal = true;
     this.cdr.detectChanges();
   }
@@ -268,6 +299,8 @@ export class UserManagementComponent implements OnInit {
       is_active: this.editForm.is_active
     };
     if (this.editForm.password.trim()) {
+      this.pwTried.edit = true;
+      if (passwordProblem(this.editForm.password)) { this.focusPassword('um-new-password-leave-blank'); return; }
       updateData.password = this.editForm.password;
     }
 

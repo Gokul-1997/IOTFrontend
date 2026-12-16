@@ -40,21 +40,27 @@ describe('what My Profile says about an account', () => {
 
 describe('the new password', () => {
   it('ticks what it already meets as it is typed', () => {
-    expect(passwordChecks(draft('', '', ''))).toEqual({ length: false, different: false });
-    expect(passwordChecks(draft('old-pass-1', 'short', ''))).toEqual({ length: false, different: true });
-    expect(passwordChecks(draft('old-pass-1', 'old-pass-1', ''))).toEqual({ length: true, different: false });
-    expect(passwordChecks(draft('old-pass-1', 'Spindle#2026', ''))).toEqual({ length: true, different: true });
+    expect(passwordChecks(draft('', '', ''))).toEqual({ strong: false, different: false });
+    expect(passwordChecks(draft('Old#pass1', 'short', ''))).toEqual({ strong: false, different: true });
+    expect(passwordChecks(draft('Old#pass1', 'Old#pass1', ''))).toEqual({ strong: true, different: false });
+    expect(passwordChecks(draft('Old#pass1', 'Spindle#2026', ''))).toEqual({ strong: true, different: true });
   });
 
   it('gives one problem per field, as the API would refuse it', () => {
     expect(passwordProblems(draft('', '', ''))).toEqual({
       current: 'Enter your current password.', new: 'Enter a new password.', confirm: 'Enter the new password again.'
     });
-    expect(passwordProblems(draft('old-pass-1', 'short', 'short')).new).toBe('Use at least 8 characters.');
-    expect(passwordProblems(draft('old-pass-1', 'old-pass-1', 'old-pass-1')).new).toBe('Choose a password different from your current one.');
-    expect(passwordProblems(draft('old-pass-1', 'Spindle#2026', 'Spindle#2025')).confirm).toBe('The two new passwords do not match.');
-    expect(passwordProblems(draft('old-pass-1', 'Spindle#2026', 'Spindle#2026'))).toEqual({});
-    // exactly eight characters is enough (the API: length < 8 is refused)
-    expect(passwordProblems(draft('old-pass-1', '12345678', '12345678'))).toEqual({});
+    expect(passwordProblems(draft('Old#pass1', 'short', 'short')).new)
+      .toBe('New password needs at least 8 characters, an uppercase letter (A-Z), a number (0-9) and a special character (such as ! @ # $ %).');
+    expect(passwordProblems(draft('Old#pass1', 'Old#pass1', 'Old#pass1')).new).toBe('Choose a password different from your current one.');
+    expect(passwordProblems(draft('Old#pass1', 'Spindle#2026', 'Spindle#2025')).confirm).toBe('The two new passwords do not match.');
+    expect(passwordProblems(draft('Old#pass1', 'Spindle#2026', 'Spindle#2026'))).toEqual({});
+  });
+
+  it('holds to the four rules (16 Dec 2026): eight digits are no longer enough', () => {
+    expect(passwordProblems(draft('Old#pass1', '12345678', '12345678')).new)
+      .toBe('New password needs an uppercase letter (A-Z), a lowercase letter (a-z) and a special character (such as ! @ # $ %).');
+    // exactly eight characters with all four kinds is enough
+    expect(passwordProblems(draft('Old#pass1', 'Aa1!aaaa', 'Aa1!aaaa'))).toEqual({});
   });
 });

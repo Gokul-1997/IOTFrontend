@@ -3,6 +3,8 @@ import { ChangeDetectorRef, Component, OnDestroy } from "@angular/core";
 import { AbstractControl, FormControl, FormGroup, ReactiveFormsModule, ValidationErrors, Validators } from "@angular/forms";
 import { ActivatedRoute, Router, RouterModule } from "@angular/router";
 import { AuthService } from "../../core/services/auth.service";
+import { passwordProblem } from "../../shared/password-policy/password-policy";
+import { PasswordStrengthComponent } from "../../shared/password-policy/password-strength.component";
 
 function passwordMatchValidator(group: AbstractControl): ValidationErrors | null {
   const password = group.get('password')?.value;
@@ -10,11 +12,18 @@ function passwordMatchValidator(group: AbstractControl): ValidationErrors | null
   return password && confirm && password !== confirm ? { passwordMismatch: true } : null;
 }
 
+/** The API's rules (16 Dec 2026): 8+ characters with an uppercase, a lowercase, a number and a special character. */
+function passwordPolicyValidator(control: AbstractControl): ValidationErrors | null {
+  const value = control.value || '';
+  const problem = value ? passwordProblem(value) : '';
+  return problem ? { passwordPolicy: problem } : null;
+}
+
 @Component({
   standalone: true,
   selector: 'app-reset-password',
   templateUrl: './reset-password.component.html',
-  imports: [CommonModule, ReactiveFormsModule, RouterModule],
+  imports: [CommonModule, ReactiveFormsModule, RouterModule, PasswordStrengthComponent],
   styleUrls: ['./reset-password.component.scss']
 })
 export class ResetPasswordComponent implements OnDestroy {
@@ -29,7 +38,7 @@ export class ResetPasswordComponent implements OnDestroy {
   showConfirm = false;
 
   form = new FormGroup({
-    password: new FormControl('', [Validators.required, Validators.minLength(8)]),
+    password: new FormControl('', [Validators.required, passwordPolicyValidator]),
     confirm_password: new FormControl('', [Validators.required])
   }, { validators: passwordMatchValidator });
 

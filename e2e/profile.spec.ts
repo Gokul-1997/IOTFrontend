@@ -151,15 +151,18 @@ test.describe('My Profile', () => {
     await expect(current).toHaveAttribute('aria-invalid', 'true');
     expect(sent).toHaveLength(0);
 
-    await current.fill('old-pass-1');
+    await current.fill('Old-pass-1');
     await expect(current).not.toHaveAttribute('aria-invalid', 'true');
     await fresh.fill('short');
-    await expect(pw.getByText('Use at least 8 characters.')).toBeVisible();
-    await expect(pw.locator('.pf-checks li.is-met')).toHaveCount(1);         // not the current one, but too short
-    await fresh.fill('old-pass-1');
+    // the password rules (16 Dec 2026): what is still missing, and the four levels
+    await expect(pw.getByText('New password needs at least 8 characters, an uppercase letter (A-Z), a number (0-9) and a special character (such as ! @ # $ %).')).toBeVisible();
+    await expect(pw.locator('app-password-strength .pws-level')).toHaveText('Strength: Weak');
+    await expect(pw.locator('app-password-strength li.is-met')).toHaveCount(2);   // a lowercase letter; not the current one
+    await fresh.fill('Old-pass-1');
     await expect(pw.getByText('Choose a password different from your current one.')).toBeVisible();
     await fresh.fill('Spindle#2026');
-    await expect(pw.locator('.pf-checks li.is-met')).toHaveCount(2);
+    await expect(pw.locator('app-password-strength .pws-level')).toHaveText('Strength: Strong');
+    await expect(pw.locator('app-password-strength li.is-met')).toHaveCount(6);   // the five rules, and not the current one
 
     // Show reveals that one field only
     const show = pw.getByRole('button', { name: 'Show password' });
@@ -194,7 +197,7 @@ test.describe('My Profile', () => {
     await expect(pw).toHaveCount(0);
     await expect(page.getByText('Password changed. Use the new one the next time you sign in.')).toBeVisible();
     expect(sent).toEqual([
-      { current_password: 'old-pass-1', new_password: 'Spindle#2026' },
+      { current_password: 'Old-pass-1', new_password: 'Spindle#2026' },
       { current_password: 'old-pass-2', new_password: 'Spindle#2026' }
     ]);
 
@@ -202,7 +205,7 @@ test.describe('My Profile', () => {
     await page.getByRole('region', { name: 'Sign-in & security' }).getByRole('button', { name: 'Change password' }).click();
     await expect(pw.getByLabel('Current password')).toHaveValue('');
     await expect(pw.getByRole('alert')).toHaveCount(0);
-    await expect(pw.locator('.pf-checks li.is-met')).toHaveCount(0);
+    await expect(pw.locator('app-password-strength li.is-met')).toHaveCount(0);
   });
 
   test('it fits: no sideways scroll from phone to wide screen; on a phone the facts go under the name', async ({ authedPage: page }) => {

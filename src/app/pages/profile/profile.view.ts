@@ -1,5 +1,6 @@
 import { formatDate } from '@angular/common';
 import { AccountKind } from '../../shared/account-role';
+import { passwordProblem, passwordStrength } from '../../shared/password-policy/password-policy';
 
 /*
  * What My Profile says about an account, worked out apart from the page so
@@ -62,13 +63,15 @@ export function dayLabel(value: unknown, locale: string): string | null {
 export interface PasswordDraft { current_password: string; new_password: string; confirm_password: string; }
 export type PasswordField = 'current' | 'new' | 'confirm';
 
-/** The same minimum the API holds to (POST /auth/change-password). */
-export const PASSWORD_MIN = 8;
+/** The API's rules (POST /auth/change-password, 16 Dec 2026): 8+ characters with an
+ *  uppercase, a lowercase, a number and a special character — shared/password-policy. */
+export { PASSWORD_MIN } from '../../shared/password-policy/password-policy';
 
-/** What the new password already meets, shown as the person types. */
-export function passwordChecks(draft: PasswordDraft): { length: boolean; different: boolean } {
+/** What the new password already meets, shown as the person types: the rules
+ *  (strong: every one met) and, here only, that it is not the current one. */
+export function passwordChecks(draft: PasswordDraft): { strong: boolean; different: boolean } {
   return {
-    length: draft.new_password.length >= PASSWORD_MIN,
+    strong: passwordStrength(draft.new_password).ok,
     different: !!draft.new_password && draft.new_password !== draft.current_password
   };
 }
@@ -78,7 +81,7 @@ export function passwordProblems(draft: PasswordDraft): Partial<Record<PasswordF
   const problems: Partial<Record<PasswordField, string>> = {};
   if (!draft.current_password) problems.current = 'Enter your current password.';
   if (!draft.new_password) problems.new = 'Enter a new password.';
-  else if (draft.new_password.length < PASSWORD_MIN) problems.new = `Use at least ${PASSWORD_MIN} characters.`;
+  else if (passwordProblem(draft.new_password, 'New password')) problems.new = `${passwordProblem(draft.new_password, 'New password')}.`;
   else if (draft.new_password === draft.current_password) problems.new = 'Choose a password different from your current one.';
   if (!draft.confirm_password) problems.confirm = 'Enter the new password again.';
   else if (draft.new_password && draft.confirm_password !== draft.new_password) problems.confirm = 'The two new passwords do not match.';

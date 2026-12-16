@@ -128,10 +128,7 @@ app-profile {
   .pf-eye:hover { color: var(--mexa-ink); background: var(--mexa-row-alt); }
   .pf-eye:focus-visible { outline: 2px solid #2b3990; outline-offset: 1px; }
   .pf-eye .material-icons { font-size: 1.2rem; }
-  .pf-checks { display: grid; gap: .2rem; margin: .45rem 0 0; padding: 0; list-style: none; font-size: .75rem; color: var(--mexa-ink-3); }
-  .pf-checks li { display: flex; align-items: center; gap: .35rem; }
-  .pf-checks .material-icons { font-size: 1rem; }
-  .pf-checks li.is-met { color: var(--pf-good); }
+  /* the new password's rules: shared/password-policy, styles/_password.scss (16 Dec 2026) */
   .pf-caps { display: flex; align-items: center; gap: .35rem; margin: 0; font-size: .78rem; font-weight: 600; color: var(--pf-caps); }
   .pf-caps:not(:empty) { margin-top: .75rem; }
   .pf-caps .material-icons { font-size: 1.05rem; }

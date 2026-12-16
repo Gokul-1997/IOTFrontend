@@ -2532,6 +2532,9 @@ app-spindle-panel .sp-at{
 
 /* Settings' page rules, keyed to the page and built like My Profile's (styles/_settings.scss) */
 @include meta.load-css('styles/settings');
+
+/* The password strength meter under every new-password field (styles/_password.scss) */
+@include meta.load-css('styles/password');
 .btn-primary{
     display: inline-flex;
     align-items: center;

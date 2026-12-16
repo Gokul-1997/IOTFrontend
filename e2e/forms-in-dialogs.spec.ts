@@ -217,16 +217,16 @@ test('My Profile: details are read-only and Change password opens the dialog', a
   await page.getByRole('button', { name: 'Change password' }).click();
   const pw = dialog(page, 'Change password');
   await pw.getByLabel('Current password').fill('old-pass-1');
-  await pw.getByLabel(/^New password/).fill('new-pass-12');
-  await pw.getByLabel('Confirm new password').fill('new-pass-13');
+  await pw.getByLabel(/^New password/).fill('New-pass-12');
+  await pw.getByLabel('Confirm new password').fill('New-pass-13');
   await pw.getByRole('button', { name: 'Change password' }).click();
   await expect(pw.getByRole('alert')).toHaveText('The two new passwords do not match.');
   await expect(pw.getByLabel('Confirm new password')).toBeFocused();
   expect(password).toBeNull();
-  await pw.getByLabel('Confirm new password').fill('new-pass-12');
+  await pw.getByLabel('Confirm new password').fill('New-pass-12');
   await pw.getByRole('button', { name: 'Change password' }).click();
   await expect(pw).toHaveCount(0);
-  expect(password).toEqual({ current_password: 'old-pass-1', new_password: 'new-pass-12' });
+  expect(password).toEqual({ current_password: 'old-pass-1', new_password: 'New-pass-12' });
   expect(patched).toBeNull();
 });
 

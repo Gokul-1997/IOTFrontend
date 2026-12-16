@@ -287,8 +287,12 @@
       <div>
         <label class="ui-label" for="um-password">Password<span class="ui-req" aria-hidden="true">*</span></label>
         <input id="um-password" required aria-required="true" [(ngModel)]="createForm.password" type="password"
-          class="ui-input"
-          placeholder="Minimum 8 characters">
+          class="ui-input" autocomplete="new-password" autocapitalize="none" spellcheck="false"
+          [class.is-invalid]="createPwProblem()" [attr.aria-invalid]="createPwProblem() ? 'true' : null"
+          [attr.aria-describedby]="createPwProblem() ? 'um-password-err um-password-rules' : 'um-password-rules'">
+        <p *ngIf="createPwProblem()" id="um-password-err" class="ui-error" role="alert">{{ createPwProblem() }}</p>
+        <!-- four levels as it is typed (Weak, Fair, Good, Strong); only Strong is saved -->
+        <app-password-strength [password]="createForm.password" listId="um-password-rules" />
       </div>
       <div>
         <label class="ui-label" for="createFormRole">
@@ -360,8 +364,13 @@
           New Password <span class="text-gray-400 font-normal">(leave blank to keep current)</span>
         </label>
         <input id="um-new-password-leave-blank" [(ngModel)]="editForm.password" type="password"
-          class="ui-input"
-          placeholder="••••••••">
+          class="ui-input" autocomplete="new-password" autocapitalize="none" spellcheck="false"
+          placeholder="••••••••"
+          [class.is-invalid]="editPwProblem()" [attr.aria-invalid]="editPwProblem() ? 'true' : null"
+          [attr.aria-describedby]="editPwProblem() ? 'um-edit-password-err um-edit-password-rules' : (editForm.password ? 'um-edit-password-rules' : null)">
+        <p *ngIf="editPwProblem()" id="um-edit-password-err" class="ui-error" role="alert">{{ editPwProblem() }}</p>
+        <!-- the rules show once a new password is typed; blank keeps the current one -->
+        <app-password-strength *ngIf="editForm.password" [password]="editForm.password" listId="um-edit-password-rules" />
       </div>
       <div class="flex items-center gap-3 p-3 bg-gray-50 dark:bg-gray-700 rounded-lg">
         <input type="checkbox" [(ngModel)]="editForm.is_active" id="editIsActive" class="w-4 h-4 accent-blue-600">
