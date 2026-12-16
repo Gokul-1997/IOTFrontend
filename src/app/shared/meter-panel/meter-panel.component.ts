@@ -176,6 +176,7 @@ let uidSeq = 0;
     .mp-total dt { margin: 0; font-size: var(--fs-small, .75rem); color: var(--mexa-ink-3); font-weight: 600; }
     .mp-total dd { margin: .1rem 0 0; font-size: 1.05rem; font-weight: 700; color: var(--mexa-ink); font-variant-numeric: tabular-nums; }
     .mp-total dd small { font-size: .75rem; font-weight: 600; color: var(--mexa-ink-2); margin-left: .2rem; }
+    .mp-total dd.mp-total-none { font-size: .82rem; font-weight: 600; color: var(--mexa-ink-3); }
     .mp-section { margin: .25rem 0 .4rem; font-size: var(--fs-label, .8125rem); font-weight: 700; color: var(--mexa-ink-2); }
     .mp-chartbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .25rem; }
     .mp-basis { margin: .5rem 0 0; font-size: var(--fs-small, .75rem); color: var(--mexa-ink-3); }
@@ -443,7 +444,11 @@ let uidSeq = 0;
       <h3 class="mp-section" id="meter-totals-title">Meter totals</h3>
       <p class="mp-section-sub">Cumulative registers reported by the meter</p>
     </div>
-    <span class="material-icons mp-section-icon" aria-hidden="true">database</span>
+    <!-- when the meter last read these totals (5 Dec 2026: an empty box stood here — its icon,
+         "database", is not in the app's icon font) -->
+    <span *ngIf="latest" class="mp-totals-at" [class.is-stale]="latest.stale">
+      <span class="material-icons" aria-hidden="true">{{ latest.stale ? 'history' : 'schedule' }}</span>{{ totalsAt }}
+    </span>
   </div>
 
   <dl class="mp-totals">
@@ -454,7 +459,7 @@ let uidSeq = 0;
       </div>
       <div class="mp-total-content">
         <dt>Total energy</dt>
-        <dd>{{ fmt(latest.kwh_total, 1) }}<small>Units</small></dd>
+        <dd *ngIf="reported(latest.kwh_total); else notReported">{{ fmt(latest.kwh_total, 1) }}<small>Units</small></dd>
       </div>
     </div>
 
@@ -464,7 +469,7 @@ let uidSeq = 0;
       </div>
       <div class="mp-total-content">
         <dt>Import energy</dt>
-        <dd>{{ fmt(latest.kwh_import, 1) }}<small>Units</small></dd>
+        <dd *ngIf="reported(latest.kwh_import); else notReported">{{ fmt(latest.kwh_import, 1) }}<small>Units</small></dd>
       </div>
     </div>
 
@@ -474,7 +479,7 @@ let uidSeq = 0;
       </div>
       <div class="mp-total-content">
         <dt>Export energy</dt>
-        <dd>{{ fmt(latest.kwh_export, 1) }}<small>Units</small></dd>
+        <dd *ngIf="reported(latest.kwh_export); else notReported">{{ fmt(latest.kwh_export, 1) }}<small>Units</small></dd>
       </div>
     </div>
 
@@ -484,7 +489,7 @@ let uidSeq = 0;
       </div>
       <div class="mp-total-content">
         <dt>Reactive energy</dt>
-        <dd>{{ fmt(latest.kvarh_total, 1) }}<small>kVArh</small></dd>
+        <dd *ngIf="reported(latest.kvarh_total); else notReported">{{ fmt(latest.kvarh_total, 1) }}<small>kVArh</small></dd>
       </div>
     </div>
 
@@ -494,7 +499,7 @@ let uidSeq = 0;
       </div>
       <div class="mp-total-content">
         <dt>Apparent energy</dt>
-        <dd>{{ fmt(latest.kvah_total, 1) }}<small>kVAh</small></dd>
+        <dd *ngIf="reported(latest.kvah_total); else notReported">{{ fmt(latest.kvah_total, 1) }}<small>kVAh</small></dd>
       </div>
     </div>
 
@@ -504,7 +509,7 @@ let uidSeq = 0;
       </div>
       <div class="mp-total-content">
         <dt>Meter run time</dt>
-        <dd>{{ fmt(latest.run_hours, 1) }}<small>h</small></dd>
+        <dd *ngIf="reported(latest.run_hours); else notReported">{{ fmt(latest.run_hours, 1) }}<small>h</small></dd>
       </div>
     </div>
 
@@ -514,11 +519,12 @@ let uidSeq = 0;
       </div>
       <div class="mp-total-content">
         <dt>Supply interruptions</dt>
-        <dd>{{ fmt(latest.aux_interrupts, 0) }}</dd>
+        <dd *ngIf="reported(latest.aux_interrupts); else notReported">{{ fmt(latest.aux_interrupts, 0) }}</dd>
       </div>
     </div>
 
   </dl>
+  <ng-template #notReported><dd class="mp-total-none">Not reported</dd></ng-template>
 </section>
 
 
@@ -689,6 +695,16 @@ export class MeterPanelComponent implements OnInit, OnChanges, OnDestroy {
     if (fields.includes(true) && fields.includes(false)) return 'Some readings are older';
     return l.stale ? `No reading since ${dayClock.format(l.at)}` : `As of ${clock.format(l.at)}`;
   }
+
+  /** "Read at 4:44:05 pm", or "Last read 1 Dec, 12:00 am" when the meter has gone quiet. */
+  get totalsAt(): string {
+    const l = this.latest;
+    if (!l) return '';
+    return l.stale ? `Last read ${dayClock.format(l.at)}` : `Read at ${clock.format(l.at)}`;
+  }
+
+  /** A total the meter sent; anything else says "Not reported" rather than "-- h". */
+  reported(value: unknown): boolean { return typeof value === 'number' && Number.isFinite(value); }
 
   get vBand(): Band { return this.limits ? voltageBand(this.latest?.v_ll_avg, this.limits) : null; }
   get pfBandNow(): Band { return this.limits ? pfBand(this.latest?.pf_avg, this.limits) : null; }

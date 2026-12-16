@@ -7,12 +7,14 @@ import { AuthService } from '../../core/services/auth.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { NotificationBellComponent } from '../../shared/notification-bell/notification-bell.component';
 import { NO_PERSON, StoredImageDirective } from '../../shared/stored-image.directive';
+import { roleLabel } from '../../shared/account-role';
 
 @Component({
   standalone: true,
   selector: 'app-header',
   imports: [CommonModule, RouterModule, NotificationBellComponent, StoredImageDirective],
   templateUrl: './header.component.html',
+  styles: [`.account-initial::before { content: attr(data-initial); }`],
 })
 export class HeaderComponent implements OnInit, OnDestroy {
 
@@ -71,9 +73,7 @@ export class HeaderComponent implements OnInit, OnDestroy {
     this.userName    = user.username || user.company_name || 'Admin';
     this.userEmail   = user.email || '';
     this.isSntSuper  = this.auth.isSntSuper();
-    this.userRole    = user.user_type === 'snt_super' ? 'S&T Super Admin'
-                     : user.roles?.includes('COMPANY_ADMIN') ? 'Company Admin'
-                     : user.roles?.[0] || 'User';
+    this.userRole    = roleLabel(user.roles || [], user.user_type);   // as My Profile names it: "Operator", not "OPERATOR"
     this.planName    = user.plan?.plan_name || '';
     this.companyName = user.company_name || '';
     this.companyLogo = user.company_logo_url || '';

@@ -310,6 +310,14 @@ export class AuthService implements OnDestroy {
     return this.isLoggedIn() && !this.isSntSuper() && !!this.getUser()?.company_id && this.hasPermission('page:assistant');
   }
 
+  /** Does this person's company use a feature at all, whatever their own
+   *  role holds? e.g. companyHas('page:hour-rates'): S&T gave the company
+   *  Machine Hour Rates, so the Downtime and OEE screens price lost time
+   *  (8 Dec 2026). The same reading as the menu: no grants = unrestricted. */
+  companyHas(permission: string): boolean {
+    return this.isSntSuper() || this.companyAllows(permission);
+  }
+
   /** Has the company been granted this page? A company with no grants at all
    *  is fresh and unrestricted — the reading everything else here takes —
    *  except for an opt-in page. */
@@ -359,8 +367,8 @@ export class AuthService implements OnDestroy {
     { permission: 'page:analytics-factory',     path: '/factory' },
     { permission: 'page:analytics-oee',         path: '/oee-dashboard' },
     { permission: 'page:analytics-maintenance', path: '/maintenance-dashboard' },
-    { permission: 'page:analytics-preventive',  path: '/preventive-maintenance' },
-    { permission: 'page:analytics-periodic',    path: '/periodic-maintenance' },
+    { permission: 'page:analytics-preventive:view', path: '/periodic-maintenance' },
+    { permission: 'page:analytics-periodic:view',   path: '/periodic-maintenance' },
     { permission: 'page:analytics-downtime',    path: '/downtime-analysis' },
     { permission: 'page:analytics-alarms',      path: '/alarm-report' },
     { permission: 'page:analytics-operators',   path: '/operator-performance' },
@@ -375,15 +383,19 @@ export class AuthService implements OnDestroy {
     { permission: 'page:dashboard',          path: '/dashboard' },
     ...AuthService.ANALYTICS_LANDINGS,
     { permission: 'page:maintenance-report', path: '/maintenance-report' },
-    { permission: 'page:oee-reports',        path: '/reports' },
-    { permission: 'page:reports',            path: '/reports' },
+    { permission: 'page:oee-reports:view',   path: '/reports' },
+    { permission: 'page:reports:view',       path: '/reports' },
+    { permission: 'page:oee-hourly-report:view', path: '/reports' },
+    { permission: 'page:shift-oee-report:view',   path: '/reports' },
     { permission: 'page:charts',             path: '/charts' },
-    { permission: 'page:quality',            path: '/quality' },
+    { permission: 'page:quality:view',       path: '/quality' },
+    { permission: 'page:quality-report:view', path: '/reports' },
     { permission: 'page:programs',           path: '/programs' },
     { permission: 'page:maintenance',        path: '/maintenance' },
     { permission: 'page:alarms',             path: '/alarms' },
     { permission: 'page:downtime',           path: '/downtime' },
     { permission: 'page:machines',           path: '/machines' },
+    { permission: 'page:hour-rates:view',    path: '/hour-rates' },
     { permission: 'page:component',          path: '/component' },
     { permission: 'page:job',                path: '/job' },
     { permission: 'page:shifts',             path: '/shifts' },

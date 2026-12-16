@@ -4,7 +4,7 @@ import { test, expect, seedAuth } from './fixtures/auth';
  * Every form opens in the same dialog the master pages (Machines, Plants,
  * Shifts…) already used: title and × at the top, the fields, Cancel and Save
  * at the foot (19 Oct 2026, "all page same … same flow"). Downtime,
- * Maintenance, Tariff & Rates, My Profile and Quality opened their forms in
+ * Maintenance, Energy Tariff, My Profile and Quality opened their forms in
  * the page instead; the browser's confirm() boxes are the app's own dialog
  * now too.
  */
@@ -159,7 +159,7 @@ test('Maintenance: a view-only role sees the lists, with no add or remove button
   await expect(page.getByRole('button', { name: /Remove schedule/ })).toHaveCount(0);
 });
 
-test('Tariff & Rates: Add tariff and Edit open the dialog; the page holds no form', async ({ page }) => {
+test('Energy Tariff: Add tariff and Edit open the dialog; the page holds no form', async ({ page }) => {
   await seedAuth(page, { roles: ['COMPANY_ADMIN'] });
   await stubApi(page);
   await page.route('**/api/charts/meta*', json({ success: true, data: { machines: [{ id: 25, machine_serial_no: 'HMC - 7 - F' }], shifts: [] } }));
@@ -203,12 +203,15 @@ test('My Profile: details are read-only and Change password opens the dialog', a
   });
   await page.route('**/api/auth/change-password', (r: any) => { password = r.request().postDataJSON(); return json({ success: true })(r); });
   await page.goto('/profile');
-  await expect(page.getByText('Acme Gears', { exact: true })).toBeVisible();      // the company picture card names it too
+  const details = page.getByRole('region', { name: 'Account details' });
+  await expect(details.getByText('Acme Gears', { exact: true })).toBeVisible();
   await expect(page.getByRole('tab')).toHaveCount(0);
   await expect(page.locator('#profEmail')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
-  await expect(page.getByText('To update your profile details, contact your Company Admin or Super Admin.')).toBeVisible();
-  await expect(page.getByText('test@example.com')).toBeVisible();
+  await expect(details.getByText('Read only')).toBeVisible();
+  // the test user is a company admin: S&T looks after that account's details
+  await expect(details.getByText('S&T manages company admin accounts. Ask S&T to change your username or email.')).toBeVisible();
+  await expect(details.getByText('test@example.com')).toBeVisible();
   expect(patched).toBeNull();
 
   await page.getByRole('button', { name: 'Change password' }).click();
@@ -217,7 +220,9 @@ test('My Profile: details are read-only and Change password opens the dialog', a
   await pw.getByLabel(/^New password/).fill('new-pass-12');
   await pw.getByLabel('Confirm new password').fill('new-pass-13');
   await pw.getByRole('button', { name: 'Change password' }).click();
-  await expect(pw.getByRole('alert')).toHaveText('New password and confirmation do not match.');
+  await expect(pw.getByRole('alert')).toHaveText('The two new passwords do not match.');
+  await expect(pw.getByLabel('Confirm new password')).toBeFocused();
+  expect(password).toBeNull();
   await pw.getByLabel('Confirm new password').fill('new-pass-12');
   await pw.getByRole('button', { name: 'Change password' }).click();
   await expect(pw).toHaveCount(0);
@@ -240,18 +245,28 @@ test('Quality: rejected and rework parts are edited in the dialog, not in the ti
   await page.goto('/quality');
 
   await page.getByRole('button', { name: 'Edit rejected quantity' }).click();
-  const d = dialog(page, 'Edit quality counts');
+  // Rejected and Rework each have a dialog of their own (8 Dec 2026)
+  const d = dialog(page, 'Rejected parts');
   await expect(d).toContainText('VMC-1-F · Morning');
-  await expect(d.getByLabel('Rejected parts')).toHaveValue('2');
-  await expect(d.getByLabel('Rework parts')).toHaveValue('1');
-  await d.getByLabel('Rejected parts').fill('-1');
+  // each reason is a line of its own (8 Dec 2026); an API before then sends the totals alone, one line each
+  await expect(d.getByLabel('Rejected parts, line 1', { exact: true })).toHaveValue('2');
+  await expect(d.getByLabel('Rework parts, line 1', { exact: true })).toHaveCount(0);
+  await d.getByLabel('Rejected parts, line 1', { exact: true }).fill('-1');
   await d.getByRole('button', { name: 'Save counts' }).click();
-  await expect(d.getByText('Enter a whole number, 0 or more.')).toBeVisible();
+  await expect(d.getByText('Enter how many parts: a whole number, 1 or more.')).toBeVisible();
   expect(entry).toBeNull();
-  await d.getByLabel('Rejected parts').fill('4');
+  await d.getByLabel('Rejected parts, line 1', { exact: true }).fill('4');
+  // every line says why its parts were rejected (10 Dec 2026)
+  await d.getByRole('button', { name: 'Save counts' }).click();
+  await expect(d.getByText('Enter the reason for these parts.')).toBeVisible();
+  await expect(d.getByLabel('Rejection reason, line 1', { exact: true })).toBeFocused();
+  expect(entry).toBeNull();
+  await d.getByLabel('Rejection reason, line 1', { exact: true }).fill('Hole oversize');
   await d.getByRole('button', { name: 'Save counts' }).click();
   await expect(d).toHaveCount(0);
-  expect(entry).toMatchObject({ machine_id: 1, shift_id: 5, reject_qty: 4, rework_qty: 1 });
+  // the rework goes as it was saved: the API changes only the rejects
+  expect(entry).toMatchObject({ machine_id: 1, shift_id: 5, kind: 'REJECT', reject_qty: 4, rework_qty: 1,
+    lines: [{ kind: 'REJECT', qty: 4, reason: 'Hole oversize' }, { kind: 'REWORK', qty: 1, reason: null }] });
 });
 
 test('the old /machines/create address opens the Machines list, not a dialog with nothing behind it', async ({ authedPage: page }) => {

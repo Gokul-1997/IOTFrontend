@@ -126,8 +126,12 @@ test('typing narrows the machines; Enter opens the first; nothing found says so'
   await expect(page.getByText('Deepa Selvam')).toBeVisible();
 });
 
-test('Back goes to the machine before, with its own data again', async ({ authedPage: page }) => {
+/* 8 Dec 2026 (213bad5): another machine replaces the page rather than adding
+   one, so Back leaves the machine page for the screen it was opened from,
+   however many machines were looked at on the way. */
+test('switching machine replaces the page: Back goes to where the machine page was opened from', async ({ authedPage: page }) => {
   await stubApi(page);
+  await page.goto('/dashboard');
   await page.goto('/dashboard/live/25');
   await expect(page.getByText('Bala Murugan')).toBeVisible();
   await nameButton(page, 'HMC - 7 - F').click();
@@ -135,8 +139,7 @@ test('Back goes to the machine before, with its own data again', async ({ authed
   await expect(page.getByText('Arun Kumar')).toBeVisible();
 
   await page.goBack();
-  await expect(page).toHaveURL(/\/dashboard\/live\/25$/);
-  await expect(page.getByText('Bala Murugan')).toBeVisible();
+  await expect(page).toHaveURL(/\/dashboard$/);
   await expect(page.getByText('Arun Kumar')).toHaveCount(0);
 });
 

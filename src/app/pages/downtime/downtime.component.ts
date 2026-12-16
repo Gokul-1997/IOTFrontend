@@ -1,14 +1,19 @@
 import { ChangeDetectorRef, Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { forkJoin, Subscription } from 'rxjs';
 import { DowntimeService } from '../../core/services/downtime.service';
 import { AuthService } from '../../core/services/auth.service';
+import { MasterDataService } from '../../core/services/master-data.service';
 import { ToastService } from '../../core/services/toast.service';
 import { StateComponent } from '../../shared/state/state.component';
 import { SkeletonRowsComponent } from '../../shared/skeleton-rows.component';
 import { MexaPagerComponent } from '../../shared/mexa-pager/mexa-pager';
 import { MEXA_TABLE } from '../../shared/table/mexa-table';
-import { TableState } from '../../shared/table/table-state';
+import { BLANK, TableState } from '../../shared/table/table-state';
+
+interface MachineOption { id: number; machine_serial_no: string; }
+interface ShiftOption { id: number; shift_name: string | null; shift_code: string; }
 
 @Component({
   selector: 'app-downtime',
@@ -21,6 +26,8 @@ import { TableState } from '../../shared/table/table-state';
 })
 export class DowntimeComponent implements OnInit, OnDestroy {
   private refreshTimer?: ReturnType<typeof setInterval>;
+  private eventRequest?: Subscription;
+  private filterOptionsRequest?: Subscription;
   activeTab: 'events' | 'reasons' | 'summary' = 'events';
   reasons: any[] = [];
   events: any[] = [];
@@ -28,6 +35,9 @@ export class DowntimeComponent implements OnInit, OnDestroy {
   pagination: any = {};
   loading = false;
   eventsError = false;
+  filterOptionsError = false;
+  machines: MachineOption[] = [];
+  shifts: ShiftOption[] = [];
   reasonsState: 'loading' | 'ready' | 'error' = 'loading';
   summaryState: 'loading' | 'ready' | 'error' = 'loading';
   reasonSearch = '';
@@ -36,7 +46,13 @@ export class DowntimeComponent implements OnInit, OnDestroy {
      filter or search it. Events are paged by the API, which sorts and
      filters them; reason codes and the summary are all here. */
   readonly eventTable = new TableState<any>([
-    { key: 'machine' },
+    { key: 'machine_id', filter: 'list', options: () => this.machines.map(m => ({
+      value: String(m.id), label: m.machine_serial_no
+    })) },
+    { key: 'shift_id', filter: 'list', options: () => [
+      ...this.shifts.map(s => ({ value: String(s.id), label: s.shift_name?.trim() || s.shift_code })),
+      { value: BLANK, label: 'Unassigned' }
+    ] },
     { key: 'reason', filter: 'list', options: () => this.reasons.map(r => ({ value: r.name, label: r.name })) },
     { key: 'category', filter: 'list', options: () => this.categories.map(c => ({ value: c, label: this.categoryLabel(c) })) },
     { key: 'started' },
@@ -66,7 +82,7 @@ export class DowntimeComponent implements OnInit, OnDestroy {
   deleteTarget: any = null;
   deletingReason = false;
   deleteError = '';
-  filter: any = { from_date: '', to_date: '', page: 1, limit: 20 };
+  filter = { from_date: '', to_date: '', page: 1, limit: 20 };
 
   readonly categories = ['UNPLANNED', 'PLANNED', 'QUALITY', 'CHANGEOVER'];
 
@@ -77,17 +93,21 @@ export class DowntimeComponent implements OnInit, OnDestroy {
      listens on document:click) forces a change-detection pass, which is why
      the data appeared to need a second click. */
   constructor(private svc: DowntimeService, public auth: AuthService, private toast: ToastService,
-              private cdr: ChangeDetectorRef) {}
+              private cdr: ChangeDetectorRef, private master: MasterDataService) {}
 
   ngOnInit() {
-    this.loadReasons(); this.loadEvents();
+    this.loadReasons(); this.loadEvents(); this.loadFilterOptions();
     this.refreshTimer = setInterval(() => {
       if (document.hidden) return;
       if (this.activeTab === 'events' && !this.loading) this.loadEvents();
       else if (this.activeTab === 'summary' && this.summaryState !== 'loading') this.loadSummary();
     }, 15000);
   }
-  ngOnDestroy() { clearInterval(this.refreshTimer); }
+  ngOnDestroy() {
+    clearInterval(this.refreshTimer);
+    this.eventRequest?.unsubscribe();
+    this.filterOptionsRequest?.unsubscribe();
+  }
 
   eventDuration(value: unknown): string {
     if (value === null || value === undefined || !Number.isFinite(Number(value))) return '--';
@@ -111,14 +131,32 @@ export class DowntimeComponent implements OnInit, OnDestroy {
   }
   trackReason = (_: number, r: any) => r.id;
 
+  loadFilterOptions() {
+    this.filterOptionsRequest?.unsubscribe();
+    this.filterOptionsError = false;
+    this.cdr.markForCheck();
+    this.filterOptionsRequest = forkJoin({
+      machines: this.master.get('machines'),
+      shifts: this.master.get('masterShifts')
+    }).subscribe({
+      next: ({ machines, shifts }) => {
+        this.machines = machines.data || [];
+        this.shifts = shifts.data || [];
+        this.cdr.markForCheck();
+      },
+      error: () => { this.filterOptionsError = true; this.cdr.markForCheck(); }
+    });
+  }
+
   loadEvents() {
+    this.eventRequest?.unsubscribe();
     this.loading = true;
     this.eventsError = false;
     this.cdr.markForCheck();
 
-    const params: any = { ...this.filter, ...this.eventTable.params() };
+    const params: Record<string, unknown> = { ...this.filter, ...this.eventTable.params() };
     Object.keys(params).forEach(k => !params[k] && delete params[k]);
-    this.svc.getEvents(params).subscribe({
+    this.eventRequest = this.svc.getEvents(params).subscribe({
       next: r => {
         this.events = r.data || [];
         this.pagination = r.pagination || {};
@@ -164,7 +202,7 @@ export class DowntimeComponent implements OnInit, OnDestroy {
 
   openReasonForm(reason?: any) {
     if (this.reasonSaving || this.deletingReason) return;
-    if (reason ? !this.canManageReason(reason, 'edit') : !this.auth.hasAction('downtime', 'create')) return;
+    if (reason ? !this.canManageReason(reason, 'edit') : !this.auth.hasAction('downtime', 'create-reason')) return;
     this.editingReasonId = reason ? reason.id : null;
     this.reasonForm = reason ? { code: reason.code, name: reason.name, category: reason.category } :
       { code: '', name: '', category: 'UNPLANNED' };
@@ -183,7 +221,7 @@ export class DowntimeComponent implements OnInit, OnDestroy {
   saveReason() {
     if (this.reasonSaving) return;
     const id = this.editingReasonId;
-    if (!this.auth.hasAction('downtime', id === null ? 'create' : 'edit')) return;
+    if (!this.auth.hasAction('downtime', id === null ? 'create-reason' : 'edit')) return;
     const code = String(this.reasonForm.code || '').trim();
     const name = String(this.reasonForm.name || '').trim();
     this.reasonMissing = { code: !code, name: !name };

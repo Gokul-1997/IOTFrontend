@@ -5,6 +5,8 @@
   </div>
 </div>
 
+<p *ngIf="loadingMasters" class="ui-hint" role="status">Loading machines and shifts…</p>
+<p *ngIf="mastersError" class="mexa-note mexa-note-bad" role="alert">{{ mastersError }} <button type="button" class="underline" (click)="loadMasters()">Retry</button></p>
 <div class="mexa-card asg-form">
   <form [formGroup]="form">
     <div class="ui-field">
@@ -24,7 +26,7 @@
     <label *ngFor="let s of shifts" class="ms-shift">
       <input type="checkbox" [checked]="selectedShifts.includes(s.id)"
         (change)="toggleShift(s.id, $any($event.target).checked)" />
-      <span>{{ s.shift_name }} <small>({{ s.start_time }} – {{ s.end_time }})</small></span>
+      <span>{{ s.shift_name || s.shift_code }} <small>({{ s.start_time }} – {{ s.end_time }})</small></span>
     </label>
     <p *ngIf="!shifts.length" class="ui-hint">No shifts yet. Add them under Master → Shifts.</p>
     <button type="button" class="ui-btn ui-btn-primary ms-save" (click)="save()">{{ saving ? 'Saving…' : 'Save configuration' }}</button>

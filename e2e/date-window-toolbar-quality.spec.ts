@@ -29,7 +29,6 @@ test.describe('the three-month date window', () => {
   for (const [path, from, to] of [
     ['/alarm-report', '#alFrom', '#alTo'],
     ['/oee-dashboard', '#oeFrom', '#oeTo'],
-    ['/preventive-maintenance', '#pvFrom', '#pvTo'],
     ['/downtime-analysis', '#dtFrom', '#dtTo']
   ]) {
     test(`${path}: no future date, nothing before three months, ends cannot cross`, async ({ page }) => {
@@ -118,7 +117,7 @@ test.describe('one Reports toolbar for every tab', () => {
     const [csv, xlsx] = exports.map(u => u.searchParams);
     expect([csv.get('format'), xlsx.get('format')]).toEqual(['csv', 'xlsx']);
     expect([csv.get('from_date'), csv.get('to_date')]).toEqual([TODAY, TODAY]);
-    expect(csv.get('columns')).toBe('shift_date,machine_serial_no,shift_code,operator_name,oee,availability,performance,quality');
+    expect(csv.get('columns')).toBe('shift_date,machine_serial_no,shift_label,operator_name,oee,availability,performance,quality');
     expect([csv.get('sort_by'), csv.get('sort_order')]).toEqual(['shift_date', 'DESC']);
   });
 

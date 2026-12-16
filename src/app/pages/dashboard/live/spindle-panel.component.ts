@@ -100,21 +100,22 @@ export function niceScale(top: number): { max: number; ticks: number } {
     .sp-card {border-radius: 12px; padding: .75rem .9rem;  min-width: 0; }
     .sp-card-label { display: flex; align-items: center; gap: .25rem; margin: 0; font-size: var(--fs-label, .8125rem); font-weight: 600; color: #232834; }
     .sp-value { margin: .2rem 0 0; font-size: 1.75rem; font-weight: 700; line-height: 1.15; color: var(--mexa-ink); font-variant-numeric: tabular-nums; }
-    .dark .sp-value{color: #000!important}
+    :host-context(.dark) .sp-value { color: #f8fafc !important; }
+    :host-context(.dark) .sp-value small, :host-context(.dark) .sp-scale { color: #e2e8f0; }
     .sp-value small { font-size: .9rem; font-weight: 600; color: var(--mexa-ink-2); margin-left: .3rem; }
     .sp-value.is-missing { color: var(--mexa-ink-3); }
     .sp-band { display: inline-flex; align-items: center; gap: .25rem; margin-left: .4rem; vertical-align: middle; }
     .sp-meter { position: relative; height: 8px; border-radius: 999px; background: var(--mexa-row-alt); margin: .55rem 0 .35rem; overflow: visible; }
     .sp-meter > i { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--bar, #2b3990); max-width: 100%; }
     .sp-mark { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--mark, #94a3b8); }
-    .sp-scale { position: relative; height: 14px; font-size: 11px; color: var(--mexa-ink-3); font-variant-numeric: tabular-nums; }
+    .sp-scale { position: relative; height: 14px; font-size: 11px; color: #394158; font-variant-numeric: tabular-nums; }
     .sp-scale > span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
     .sp-scale > span:first-child { transform: none; }
     .sp-scale > span:last-child { transform: translateX(-100%); }
     .sp-note { margin: .35rem 0 0; font-size: var(--fs-small, .75rem); line-height: 1.45; color:#293142; }
     .sp-at { display: flex; align-items: center; gap: .25rem; margin: .35rem 0 0; font-size: var(--fs-small, .75rem); color: #293142; }
-    .sp-at.is-stale { color: #b45309; font-weight: 600; }
-    :host-context(.dark) .sp-at.is-stale { color: #f7c667; }
+    .sp-at.is-stale { color: #92400e; font-weight: 600; }
+    :host-context(.dark) .sp-at.is-stale { color: #fde68a !important; }
     .sp-at .material-icons { font-size: 14px; }
     .sp-chartbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .25rem; }
     .sp-stats { display: grid; gap: .5rem; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); margin: .5rem 0 0; }

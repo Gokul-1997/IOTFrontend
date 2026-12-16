@@ -42,6 +42,10 @@ test.describe('Reports → OEE Records', () => {
     await expect(rows.getByText('VMC-1-F').first()).toBeVisible({ timeout: 10_000 });
     await expect(rows.getByText('74.10').first()).toBeVisible();
     await expect(rows.getByText('100.00').first()).toBeVisible();
+    // the shift by its name, never its code (7 Dec 2026) — in the table and the filter
+    await expect(rows.getByText('Morning')).toBeVisible();
+    await expect(rows.getByText('MS01')).toHaveCount(0);
+    await expect(page.locator('#orShift option', { hasText: 'Morning' })).toHaveCount(1);
   });
 
   test('shows empty state for date range with no data', async ({ authedPage: page }) => {

@@ -135,6 +135,51 @@ test('unknown readings show no invented charts, but measured zero is rendered as
   await expect(page.getByText('No measured energy in this selection.', { exact: true })).toHaveCount(1); // empty top-consumer card only
 });
 
+test('the two cards show priced readings and matched production without claiming full coverage', async ({ page }) => {
+  const base = energy();
+  await openEnergy(page, url => url.searchParams.has('machine_id') ? base : energy({
+    energy_source: 'canonical_energy_intervals', rate_per_kwh: 10.95,
+    kpis: { ...base.kpis, total_kwh: 2002.27, total_produced: 2175, total_cost: null,
+      measured_cost: 21924.86, kwh_per_part: null, matched: { kwh: 1175.37, produced: 641, kwh_per_part: 1.8337 } },
+    coverage: { ...base.coverage, energy_complete: false, cost_complete: false, reporting: 20, machines: 25 },
+    machines: { ...base.machines, data: [{ ...base.machines.data[0], cost: null, measured_cost: 115.73,
+      energy_complete: false, kwh_per_part: null, matched: { kwh: 8, produced: 10, kwh_per_part: 0.8 } }] }
+  }));
+  await expect(page.locator('#enk2-value')).toHaveText('₹21,924.86');
+  await expect(page.locator('#enk3-value')).toHaveText('1.834Units');
+  await expect(page.getByText('Partial estimate', { exact: true })).toBeVisible();
+  await expect(page.getByText('Matched hours only', { exact: true })).toBeVisible();
+  await expect(page.getByText('1,175.37 Units ÷ 641 parts')).toBeVisible();
+  for (const width of [1551, 768, 390]) {
+    await page.setViewportSize({ width, height: 850 });
+    for (const selector of ['#enk2-value', '#enk3-value']) {
+      await expect.poll(() => page.locator(selector).evaluate(el => {
+        const card = el.closest('.mexa-kpi')!;
+        return card.scrollWidth <= card.clientWidth + 1 && card.scrollHeight <= card.clientHeight + 1;
+      })).toBe(true);
+    }
+  }
+  await page.setViewportSize({ width: 1551, height: 850 });
+  await page.locator('#enk2-value').click();
+  await expect(page.locator('#dashPanel-details tbody')).toContainText('115.73');
+  await expect(page.locator('#dashPanel-details tbody')).toContainText('Matched hours · 10 parts');
+  await chooseMachine(page, 'VMC - 1 - F');
+  await expect(page.locator('#enk2-value')).toHaveText('₹480');
+  await expect(page.locator('#enk3-value')).toHaveText('0.5Units');
+  await expect(page.getByText('Partial estimate', { exact: true })).toHaveCount(0);
+});
+
+test('a partial zero is a value and missing paired production has an explanation', async ({ page }) => {
+  const base = energy();
+  await openEnergy(page, () => energy({
+    kpis: { ...base.kpis, total_kwh: 0, total_cost: null, measured_cost: 0, kwh_per_part: null, matched: null },
+    coverage: { ...base.coverage, energy_complete: false, cost_complete: false, reporting: 1 }
+  }));
+  await expect(page.locator('#enk2-value')).toHaveText('₹0');
+  await expect(page.locator('#enk3-value')).toHaveText('--');
+  await expect(page.getByText('No matching production data')).toBeVisible();
+});
+
 test.describe('plant calendar dates with a browser in California', () => {
   test.use({ timezoneId: 'America/Los_Angeles' });
   test('plant midnight selects the new plant day and does not move chart dates to yesterday', async ({ page }) => {

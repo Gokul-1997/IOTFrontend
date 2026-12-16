@@ -116,8 +116,8 @@ export function metricHelp(topic: string, basis: HelpBasis = 'period'): MetricHe
     case 'target':
       return {
         title: 'Target',
-        what: 'The number of parts planned for the job running on the machine. It is set when the job is started on the Job page.',
-        example: 'Target 250 and 198 made: 52 parts still to make.',
+        what: 'The saved shift goal for the job. On Live, a missing goal can be estimated from the cycle time and the full shift minus scheduled breaks.',
+        example: 'An 8-hour shift with a 30-minute break leaves 450 minutes. At 10 minutes per part, the estimated target is 45 parts.',
         why: 'Comparing parts made with the target shows whether the job will finish on time.'
       };
     case 'accepted':
@@ -199,6 +199,14 @@ export function metricHelp(topic: string, basis: HelpBasis = 'period'): MetricHe
         example: 'Three stops of 20, 25 and 15 minutes recorded: 1 hour of downtime.',
         why: 'Compare it with Idle time. Idle time the machine measured but nobody recorded is shown as "unaccounted" — the stops whose cause is unknown.'
       };
+    case 'downtime_cost':
+      return {
+        title: 'Downtime cost',
+        what: 'What the recorded downtime cost: each stop\'s hours at its own machine\'s rate per hour, set on Master → Machine Hour Rates.',
+        formula: ['Cost = Downtime hours × the machine\'s ₹ per hour', 'Total = the sum over every stop, reason and machine'],
+        example: 'Loading for 2 hours on a machine whose rate is ₹200 an hour: 2 × ₹200 = ₹400.',
+        why: 'Shows which reasons and machines lose the most money, so fixing starts with the costliest. A machine with no rate set is left out and named, never counted as ₹0.'
+      };
     case 'unaccounted':
       return {
         title: 'Unaccounted idle time',
@@ -249,10 +257,10 @@ export function metricHelp(topic: string, basis: HelpBasis = 'period'): MetricHe
     case 'energy_cost':
       return {
         title: 'Total energy cost',
-        what: 'Estimated energy cost at the tariffs currently set on Master → Tariff & Rates. Historical bills may use different rates.',
+        what: 'Estimated energy cost at the tariffs currently set on Master → Energy Tariff. Historical bills may use different rates.',
         formula: ['Energy cost = Units used × ₹ per Unit'],
         example: '1,248.6 Units at ₹10.95 per Unit: ₹13,672.',
-        why: 'Each machine uses its own tariff or the company default. Missing readings, rejected intervals, missing tariffs or different currencies leave the full selection cost unavailable.'
+        why: 'Each machine uses its own tariff or the company default. A partial estimate prices only measured Units and excludes missing readings. Every reporting machine needs a tariff in the same currency.'
       };
     case 'energy_per_part':
       return {
@@ -260,7 +268,7 @@ export function metricHelp(topic: string, basis: HelpBasis = 'period'): MetricHe
         what: 'How much energy each part took, on average, over the period.',
         formula: ['Energy per part = Units used ÷ parts made'],
         example: '1,248.6 Units for 12,560 parts: 0.099 Units per part.',
-        why: 'Lower is better. A rise means the machines used more energy for the same output — idle running, heavier cuts or a fault.'
+        why: 'When readings are incomplete, the dashboard pairs Units and parts from the same machines and completed hours with reliable meter readings. The displayed parts count covers those hours only. Older meters without hourly data use machines with complete readings.'
       };
     case 'avg_voltage':
       return {
@@ -288,7 +296,7 @@ export function metricHelp(topic: string, basis: HelpBasis = 'period'): MetricHe
       return {
         title: 'Overload alerts',
         what: 'Machines whose power went above their overload limit (kW) in the period. The tile names the one furthest over.',
-        formula: ['Overload = peak kW above the limit set on Master → Tariff & Rates'],
+        formula: ['Overload = peak kW above the limit set on Master → Energy Tariff'],
         example: 'A limit of 12 kW and a peak of 15.2 kW: 3.2 kW over.',
         why: 'Repeated overloads strain the motor and the supply. No limit set means no alert.'
       };
@@ -384,6 +392,19 @@ export function metricHelp(topic: string, basis: HelpBasis = 'period'): MetricHe
         what: 'How fast the machine\'s axes move, in millimetres per minute (mm/min), as the controller reports it. It includes rapid moves between cuts, so the highest figure is usually a rapid move.',
         example: 'A cut at 1,200 mm/min moves the tool 1.2 metres in a minute.',
         why: 'The controller does not send the programmed feed or the feed override %, so the screen cannot say whether the operator slowed the feed down.'
+      };
+    /* Keep in step with Backend/src/dashboard/condition-health.js */
+    case 'machine_health':
+      return {
+        title: 'Machine Health Score',
+        what: 'One number for the machine\'s condition at its latest reading, from the checks its controller reports: spindle and servo loads and temperatures, encoder temperatures, insulation resistance, fans and batteries. It describes the condition now; it does not predict a breakdown.',
+        formula: [
+          'Each check: Healthy 100 · Normal 50 · Critical 0',
+          'Score = the average of the checks reported',
+          'Any Critical check keeps the score below 70; an active machine alarm makes it 0'
+        ],
+        example: '14 checks Healthy and 1 Normal: (14 × 100 + 50) ÷ 15 = 97 %.',
+        why: 'Good is 70–100 %, Bad is below 70 %. A check the machine does not report is left out, never counted as healthy. "View all checks" shows which ones pull the score down.'
       };
     default:
       return { title: topic, what: '' };

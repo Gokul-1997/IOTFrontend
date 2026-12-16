@@ -218,7 +218,7 @@ test.describe('Energy: read at a glance', () => {
     await expect(cost.locator('.mexa-kpi-value')).toHaveText('--');
     await expect(cost.getByRole('link', { name: 'Set tariff' })).toHaveAttribute('href', '/energy-tariff');
     await expect(page.getByRole('heading', { name: 'Energy Trend (Units)' })).toBeVisible();
-    await expect(page.locator('.mexa-note')).toHaveCount(0);
+    await expect(page.locator('.mexa-note').filter({hasText:/tariff/i})).toHaveCount(0);
   });
 
   test('no tariff, for someone who cannot set it: said, with no link', async ({ page }) => {
@@ -258,6 +258,7 @@ test.describe('OEE: see the loss, then act on it', () => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto('/oee-dashboard');
 
+    await page.getByRole('tab', {name:'Charts',exact:true}).click();
     const loss = page.getByRole('region', { name: /Where OEE is lost/ });
     await expect(loss.locator('.mexa-loss-verdict')).toContainText('Biggest loss: Availability');
     await loss.getByRole('link', { name: 'See downtime reasons' }).click();
@@ -270,6 +271,7 @@ test.describe('OEE: see the loss, then act on it', () => {
     await page.goto('/oee-dashboard');
     await expect(page.locator('.mexa-note-warn')).toHaveText(/1 of 3 machines has no cycle time\s*— no OEE for it\./);
     await expect(page.locator('.mexa-card-hint')).toHaveCount(0);
+    await page.getByRole('tab', {name:'Charts',exact:true}).click();
     await expect(page.getByRole('button', { name: 'What is OEE trend?' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'What is Where OEE is lost?' })).toBeVisible();
     await expect(page.getByText('Run time over planned time')).toHaveCount(0);

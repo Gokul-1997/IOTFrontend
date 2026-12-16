@@ -111,7 +111,7 @@ test('Energy: view alone hides Export and Tariff settings', async ({ page }) => 
   await expect(page.getByRole('tab', { name: 'Machine Detail' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('#dashPanel-details table')).toBeVisible();
   await expect(page.getByRole('group', { name: 'Download the filtered list' })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Tariff & rates' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Energy tariff' })).toHaveCount(0);
 });
 
 test('Energy: export granted shows Export but still not Tariff settings', async ({ page }) => {
@@ -126,7 +126,7 @@ test('Energy: export granted shows Export but still not Tariff settings', async 
   await page.goto('/energy-dashboard?view=details');
 
   await expect(page.getByRole('group', { name: 'Download the filtered list' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Tariff & rates' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Energy tariff' })).toHaveCount(0);
 });
 
 test('Energy: all three grants show everything', async ({ page }) => {
@@ -141,7 +141,7 @@ test('Energy: all three grants show everything', async ({ page }) => {
   await page.goto('/energy-dashboard?view=details');
 
   await expect(page.getByRole('group', { name: 'Download the filtered list' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Tariff & rates' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Energy tariff' })).toBeVisible();
 });
 
 /* Two things the customer asked to be taken out on 2026-09-21. Both were

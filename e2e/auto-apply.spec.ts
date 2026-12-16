@@ -21,10 +21,9 @@ const day = (back: number) => new Date(Date.now() + 330 * 60000 - back * 86_400_
 type Screen = { path: string; title: string; api: RegExp; select: [label: string, option: string, param: string]; date?: string };
 const screens: Screen[] = [
   { path: '/factory', title: 'Overall Factory Dashboard', api: /\/api\/dashboard\/factory\?/, select: ['Machine', 'CNC-02', 'machine_id=2'], date: 'Date' },
-  { path: '/maintenance-dashboard', title: 'Maintenance Dashboard', api: /\/api\/dashboard\/maintenance\?/, select: ['Machine', 'CNC-02', 'machine_id=2'], date: 'Date' },
-  { path: '/preventive-maintenance', title: 'Breakdown Dashboard', api: /\/api\/dashboard\/preventive\?/, select: ['Machine', 'CNC-02', 'machine_id=2'], date: 'From date' },
+  { path: '/maintenance-dashboard', title: 'Machine Health', api: /\/api\/dashboard\/maintenance\?/, select: ['Machine', 'CNC-02', 'machine_id=2'], date: 'Date' },
   { path: '/periodic-maintenance', title: 'Schedule Dashboard', api: /\/api\/dashboard\/periodic\?/, select: ['Machine', 'CNC-02', 'machine_id=2'] },
-  { path: '/alarm-report', title: 'Alarm Report Dashboard', api: /\/api\/dashboard\/alarms\?/, select: ['Shift', 'Shift 2', 'shift_id=11'], date: 'From date' },
+  { path: '/alarm-report', title: 'Alarms', api: /\/api\/dashboard\/alarms\?/, select: ['Shift', 'Shift 2', 'shift_id=11'], date: 'From date' },
   { path: '/downtime-analysis', title: 'Downtime Reason Analysis', api: /\/api\/dashboard\/downtime\?/, select: ['Machine', 'CNC-02', 'machine_id=2'], date: 'From date' },
   { path: '/operator-performance', title: 'Operator Performance Dashboard', api: /\/api\/dashboard\/operators\?/, select: ['Shift', 'Shift 2', 'shift_id=11'], date: 'From date' },
   { path: '/oee-dashboard', title: 'OEE Dashboard', api: /\/api\/dashboard\/oee\?/, select: ['Shift', 'Shift 2', 'shift_id=11'], date: 'From date' },
@@ -102,7 +101,7 @@ test('while it loads, the title bar says Updating…', async ({ authedPage: page
   await page.goto('/oee-dashboard');
   const bar = page.locator('form.mexa-titlebar');
   await bar.getByLabel('Shift', { exact: true }).selectOption({ label: 'Shift 2' });
-  await expect(bar.locator('.mexa-updated')).toContainText('Updating…');
+  await expect(page.locator('.last-updated-vertical .updated-time')).toContainText('Updating…');
   release();
-  await expect(bar.locator('.mexa-updated')).not.toContainText('Updating…');
+  await expect(page.locator('.last-updated-vertical .updated-time')).not.toContainText('Updating…');
 });

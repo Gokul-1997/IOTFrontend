@@ -1,0 +1,163 @@
+/* ── My Profile (pages/profile) ──────────────────────────────────────────
+   7 Dec 2026, the user: "profile page more professional, high-level
+   industrial standard". The page reads like an account record on the STM
+   field: who (avatar, name, role, company, plant), the details as a record
+   sheet, sign-in and security, and the company picture for its admin.
+   Keyed to the page's element, loaded last (styles.scss), so the MEXA card,
+   button and dialog classes keep their look and only the layout is the page's. */
+
+app-profile {
+  display: block;
+  --pf-line: #e4e6ee;
+  --pf-tile: #eef0fb;
+  --pf-tile-ink: #2f3fae;
+  --pf-chip: #eceffd;
+  --pf-chip-ink: #24318a;
+  --pf-quiet: #f3f4f8;
+  --pf-quiet-ink: #4b5262;
+  --pf-skel: #eceef4;
+  --pf-good: #047857;
+  --pf-caps: #b45309;
+}
+.dark app-profile,
+:root[data-theme="dark"] app-profile {
+  --pf-line: rgba(160, 170, 205, .2);
+  --pf-tile: rgba(185, 182, 255, .12);
+  --pf-tile-ink: #c9c7ff;
+  --pf-chip: rgba(185, 182, 255, .15);
+  --pf-chip-ink: #dddcff;
+  --pf-quiet: rgba(255, 255, 255, .06);
+  --pf-quiet-ink: #c3c9d6;
+  --pf-skel: rgba(255, 255, 255, .07);
+  --pf-good: #6ee7b7;
+  --pf-caps: #fbbf24;
+}
+
+app-profile {
+  .pf-page, .pf-stack { display: grid; gap: 1rem; width: 100%; max-width: 68rem; margin: 0 auto; }
+  .pf-card { margin: 0; padding: 1.25rem 1.5rem; }
+  .pf-num { font-variant-numeric: tabular-nums; }
+
+  /* ── who ── */
+  .pf-hero { display: flex; flex-wrap: wrap; align-items: center; gap: 1.25rem; padding: 1.5rem; }
+  .pf-avatar, .pf-picture-frame {
+    flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 50%;
+    /* the STM field in miniature: navy at the bottom left, crimson at the top right */
+    background: linear-gradient(to top right, #2b3990 0%, #3f3a8c 30%, #6e3b78 65%, #b8404f 100%);
+    color: #fff; font-weight: 700; letter-spacing: .03em; line-height: 1;
+  }
+  .pf-avatar { width: 5.5rem; height: 5.5rem; font-size: 1.85rem; box-shadow: 0 0 0 4px var(--pf-tile); }
+  /* a logo sits on a white plate in both themes, as it does in the top bar's photo frame */
+  .pf-avatar.has-picture, .pf-picture-frame.has-picture { background: #fff; }
+  .pf-avatar img, .pf-picture-frame img { width: 100%; height: 100%; object-fit: cover; }
+  .pf-who { flex: 1 1 16rem; min-width: 0; display: grid; justify-items: start; gap: .5rem; }
+  .pf-name { margin: 0; font-size: 1.375rem; line-height: 1.25; font-weight: 700; color: var(--mexa-ink); overflow-wrap: anywhere; }
+  .pf-chip {
+    display: inline-flex; align-items: center; gap: .3rem; padding: .22rem .7rem .22rem .5rem; border-radius: 999px;
+    background: var(--pf-chip); color: var(--pf-chip-ink); font-size: .75rem; font-weight: 600; line-height: 1.35; white-space: nowrap;
+  }
+  .pf-chip .material-icons { font-size: 1rem; }
+  .pf-readonly { background: var(--pf-quiet); color: var(--pf-quiet-ink); font-weight: 500; }
+  .pf-readonly .material-icons { font-size: .9rem; }
+  .pf-meta { display: flex; flex-wrap: wrap; gap: .35rem 1.25rem; margin: 0; padding: 0; list-style: none; color: var(--mexa-ink-2); font-size: .85rem; }
+  .pf-meta li { display: inline-flex; align-items: center; gap: .35rem; min-width: 0; overflow-wrap: anywhere; }
+  .pf-meta .material-icons { font-size: 1.05rem; color: var(--mexa-ink-3); }
+  /* the header's key facts, as an object page has them: when you last signed in, since when the account exists */
+  .pf-facts { display: flex; margin: 0 0 0 auto; }
+  .pf-facts > div { padding: .2rem 0 .2rem 1.5rem; border-left: 1px solid var(--pf-line); }
+  .pf-facts > div + div { margin-left: 1.5rem; }
+  .pf-facts dt { font-size: .6875rem; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--mexa-ink-3); }
+  .pf-facts dd { margin: .4rem 0 0; font-size: .95rem; font-weight: 600; color: var(--mexa-ink); white-space: nowrap; }
+
+  /* ── the sections ── */
+  .pf-grid { display: grid; gap: 1rem; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: start; }
+  .pf-side { display: grid; gap: 1rem; min-width: 0; }
+  .pf-card-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 2.65rem; padding-bottom: .85rem; border-bottom: 1px solid var(--pf-line); }
+  .pf-card-head h2 { margin: 0; font-size: var(--fs-card-title, .9375rem); font-weight: 700; line-height: 1.35; color: var(--mexa-ink); }
+
+  /* the record sheet: a label column and the value, one line each */
+  .pf-rows { margin: 0; }
+  .pf-row { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: 1rem; padding: .78rem 0; border-bottom: 1px solid var(--pf-line); }
+  .pf-row dt { font-size: .8125rem; line-height: 1.45; color: var(--mexa-ink-3); }
+  .pf-row dd { margin: 0; font-size: .9rem; line-height: 1.45; font-weight: 600; color: var(--mexa-ink); overflow-wrap: anywhere; }
+  .pf-row dd small { display: block; margin-top: .1rem; font-size: .75rem; font-weight: 400; color: var(--mexa-ink-3); }
+  .pf-none { font-weight: 500; color: var(--mexa-ink-3); }
+  .pf-note { display: flex; align-items: flex-start; gap: .5rem; margin: .9rem 0 0; font-size: .8rem; line-height: 1.5; color: var(--mexa-ink-2); }
+  .pf-note .material-icons { flex: none; font-size: 1.05rem; margin-top: .05rem; color: var(--mexa-ink-3); }
+
+  /* a setting: what it is, what it needs, and the one action */
+  .pf-setting { display: flex; align-items: flex-start; gap: .9rem; padding-top: 1rem; }
+  .pf-tile { flex: none; width: 2.5rem; height: 2.5rem; border-radius: 12px; display: grid; place-items: center; background: var(--pf-tile); color: var(--pf-tile-ink); }
+  .pf-tile .material-icons { font-size: 1.3rem; }
+  .pf-setting-text { flex: 1; min-width: 0; }
+  .pf-setting-text h3 { margin: 0; font-size: .9rem; font-weight: 600; color: var(--mexa-ink); }
+  .pf-setting-text p { margin: .2rem 0 0; font-size: .8rem; line-height: 1.5; color: var(--mexa-ink-3); }
+  .pf-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
+
+  /* the company picture */
+  .pf-picture { display: flex; align-items: flex-start; gap: .9rem; padding-top: 1rem; }
+  .pf-picture-frame { width: 4.5rem; height: 4.5rem; font-size: 1.6rem; box-shadow: 0 0 0 1px var(--pf-line); }
+  .pf-setting-text p.pf-picture-hint { margin: 0; }
+  .pf-pick { position: relative; cursor: pointer; }
+  .pf-pick input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+  .pf-pick:focus-within { outline: 2px solid #2b3990; outline-offset: 2px; }
+  .pf-pick.is-disabled { opacity: .6; pointer-events: none; }
+  .pf-saved { display: flex; align-items: center; gap: .3rem; }
+  .pf-saved .material-icons { font-size: 1rem; color: var(--pf-good); }
+
+  /* loading: the page's own shape, no figures */
+  .pf-stack .mexa-skel { display: block; background: var(--pf-skel); }
+  .pf-skel-avatar { flex: none; width: 5.5rem; height: 5.5rem; border-radius: 50% !important; }
+  .pf-skel-name { width: 14rem; max-width: 70%; height: 1.4rem; }
+  .pf-skel-chip { width: 8rem; height: 1.35rem; border-radius: 999px !important; }
+  .pf-skel-meta { width: 18rem; max-width: 85%; height: .85rem; }
+  .pf-skel-title { width: 9rem; height: 1rem; margin-bottom: 1rem; }
+  .pf-skel-row { height: .95rem; margin-top: 1.15rem; }
+  .pf-skel-row:nth-child(odd) { width: 82%; }
+  .pf-skel-row:nth-child(even) { width: 64%; }
+
+  /* the change-password dialog: room between the fields, so each label sits with its own box */
+  .ui-dialog-body .ui-field + .ui-field { margin-top: .9rem; }
+  .ui-dialog-body .ui-label { margin-bottom: .3rem; }
+  .pf-pass { position: relative; }
+  .pf-pass .ui-input { padding-right: 2.75rem; }
+  .pf-eye {
+    position: absolute; top: 50%; right: .3rem; transform: translateY(-50%); width: 2rem; height: 2rem;
+    display: grid; place-items: center; border: 0; border-radius: 6px; background: none; color: var(--mexa-ink-3); cursor: pointer;
+  }
+  .pf-eye:hover { color: var(--mexa-ink); background: var(--mexa-row-alt); }
+  .pf-eye:focus-visible { outline: 2px solid #2b3990; outline-offset: 1px; }
+  .pf-eye .material-icons { font-size: 1.2rem; }
+  .pf-checks { display: grid; gap: .2rem; margin: .45rem 0 0; padding: 0; list-style: none; font-size: .75rem; color: var(--mexa-ink-3); }
+  .pf-checks li { display: flex; align-items: center; gap: .35rem; }
+  .pf-checks .material-icons { font-size: 1rem; }
+  .pf-checks li.is-met { color: var(--pf-good); }
+  .pf-caps { display: flex; align-items: center; gap: .35rem; margin: 0; font-size: .78rem; font-weight: 600; color: var(--pf-caps); }
+  .pf-caps:not(:empty) { margin-top: .75rem; }
+  .pf-caps .material-icons { font-size: 1.05rem; }
+
+  /* from 1600 px every card is drawn at 1.2 × (_responsive.scss): the column widens to match */
+  @media (min-width: 1600px) {
+    .pf-page, .pf-stack { max-width: 82rem; }
+  }
+  @media (max-width: 1023px) {
+    .pf-grid { grid-template-columns: minmax(0, 1fr); }
+  }
+  /* too narrow for the facts beside the name: they go under it, across the card */
+  @media (max-width: 899px) {
+    .pf-facts { flex: 1 0 100%; margin: 0; padding-top: .9rem; border-top: 1px solid var(--pf-line); }
+    .pf-facts > div { flex: 1; padding: 0; border: 0; }
+    .pf-facts > div + div { margin: 0; padding-left: 1rem; border-left: 1px solid var(--pf-line); }
+  }
+  @media (max-width: 767px) {
+    .pf-card { padding: 1rem 1.05rem; }
+    .pf-hero { gap: .9rem; padding: 1.1rem 1.05rem; }
+    .pf-avatar, .pf-skel-avatar { width: 4.25rem; height: 4.25rem; font-size: 1.45rem; }
+    .pf-who { flex-basis: 11rem; }
+    .pf-name { font-size: 1.15rem; }
+    .pf-row { grid-template-columns: 6.75rem minmax(0, 1fr); gap: .75rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pf-eye { transition: none; }
+  }
+}

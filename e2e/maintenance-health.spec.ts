@@ -34,9 +34,9 @@ async function serve(page: any, score: any = health) {
 test('health card clearly shows the score, status, check counts and breakdown at phone and desktop widths', async ({ authedPage: page }, info) => {
   await serve(page);
   const card = page.locator('app-machine-health-card');
-  await expect(card.getByRole('img')).toHaveAttribute('aria-label', /75 percent, Good/);
+  await expect(card.getByRole('img', { name: /health score/ })).toHaveAttribute('aria-label', /75 percent, Good/);
   await expect(card.locator('.mh-status')).toHaveText('Good');
-  await expect(card.locator('dd')).toHaveText(['3', '3', '0']);
+  await expect(card.locator('.mh-legend b')).toHaveText(['3', '3', '0']);
   for (const width of [390, 820, 1280, 1600]) {
     await page.setViewportSize({ width, height: 1000 });
     await card.scrollIntoViewIfNeeded();
@@ -45,8 +45,9 @@ test('health card clearly shows the score, status, check counts and breakdown at
     if (width === 390) await expect(page.locator('.last-updated-vertical')).toHaveCSS('position', 'static');
     if (width === 390 || width === 1600) await card.screenshot({ path: info.outputPath('health-' + width + '.png') });
   }
-  await card.getByText('View score breakdown', { exact: true }).click();
-  await expect(card.getByText('Spindle insulation resistance', { exact: true })).toBeVisible();
+  await card.getByRole('button', { name: 'View all 6 checks' }).click();
+  await expect(page.getByRole('dialog', { name: 'Score breakdown' }).getByText('Spindle insulation resistance', { exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
   await page.evaluate(() => document.documentElement.classList.add('dark'));
   await expect(card.locator('.mh-status')).toHaveCSS('color', 'rgb(167, 243, 208)');
 });
@@ -54,7 +55,7 @@ test('health card clearly shows the score, status, check counts and breakdown at
 test('zero is a real bad score; missing health is unavailable; stale results say last recorded', async ({ authedPage: page }) => {
   const api = await serve(page, { ...health, score: 0, status: 'Bad', stale: true });
   const card = page.locator('app-machine-health-card');
-  await expect(card.getByRole('img')).toHaveAttribute('aria-label', /0 percent, Bad/);
+  await expect(card.getByRole('img', { name: /health score/ })).toHaveAttribute('aria-label', /0 percent, Bad/);
   await expect(card.locator('.mh-status')).toHaveClass(/is-bad/);
   await expect(card.getByText(/Last recorded/)).toBeVisible();
   api.health = null;
@@ -81,3 +82,62 @@ test('load and spindle temperature share 60/80 bands; IR keeps low resistance cr
     await expect(page.locator('.mt-gauge').filter({ has: page.getByText('Spindle IR', { exact: true }) }).locator('.mt-word')).toHaveText(word);
   }
 });
+
+/* 5 Dec 2026, the user: "View score breakdown" opened inside the card and stretched it far below the cards
+   beside it. The card keeps one height; the full list opens in the dialog every page uses. */
+test('the card stays one height: worst checks on it, the full list in a dialog with filters', async ({ authedPage: page }, info) => {
+  await serve(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const card = page.locator('app-machine-health-card');
+  const section = page.locator('section[aria-labelledby="mtHealth"]');
+  const trend = page.locator('section[aria-labelledby="mtTrend"]');
+  // three need a look, worst first then by name; the rest are healthy
+  await expect(card.locator('.mh-attn h3')).toHaveText('Needs a look');
+  await expect(card.locator('.mh-attn li')).toHaveText([/Servo Y load\s*Normal/, /Servo Z load\s*Normal/, /Spindle temperature\s*Normal/]);
+  await expect(card.getByRole('img', { name: '3 healthy, 3 normal, 0 critical' })).toBeVisible();
+  const before = (await section.boundingBox())!.height;
+  expect(before).toBeLessThanOrEqual((await trend.boundingBox())!.height + 1);     // no taller than the chart beside it
+
+  // how the score is worked out: behind the (i)
+  await card.getByRole('button', { name: 'What is Machine Health Score?' }).click();
+  await expect(page.getByRole('dialog', { name: 'Machine Health Score' })).toContainText('Each check: Healthy 100 · Normal 50 · Critical 0');
+  await page.keyboard.press('Escape');
+
+  // a count opens the list of that band
+  await card.getByRole('button', { name: 'Show the 3 normal checks' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Score breakdown' });
+  await expect(dialog).toContainText('VMC - 19 - F · 75 % Good · observed');
+  await expect(dialog.getByRole('button', { name: 'Normal 3' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(dialog.locator('.mh-rows li')).toHaveCount(3);
+  await dialog.getByRole('button', { name: 'All 6' }).click();
+  await expect(dialog.locator('.mh-rows li')).toHaveText([/Servo Y load\s*Normal/, /Servo Z load\s*Normal/, /Spindle temperature\s*Normal/,
+    /Servo X load\s*Healthy/, /Spindle insulation resistance\s*Healthy/, /Spindle load\s*Healthy/]);
+  await dialog.getByRole('button', { name: 'Critical 0' }).click();
+  await expect(dialog).toContainText('No critical checks — nothing here needs action.');
+  await expect(dialog).toContainText('Good: 70–100 % · Bad: below 70 %');
+  await dialog.screenshot({ path: info.outputPath('breakdown.png') });
+  expect((await section.boundingBox())!.height).toBe(before);                      // the card did not grow
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(card.getByRole('button', { name: 'Show the 3 normal checks' })).toBeFocused();
+
+  // a click outside closes it; on a phone it fits the screen
+  await card.getByRole('button', { name: /^View all 6 checks$/ }).click();
+  await page.mouse.click(10, 10);
+  await expect(dialog).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await card.getByRole('button', { name: /^View all 6 checks$/ }).click();
+  const box = (await dialog.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(391);
+  await expect(dialog.getByRole('button', { name: 'Close', exact: true })).toBeInViewport();
+});
+
+test('all checks healthy: the card says so instead of a list', async ({ authedPage: page }) => {
+  await serve(page, { ...health, score: 100, checks: health.checks.map(c => ({ ...c, score: 100 })) });
+  const card = page.locator('app-machine-health-card');
+  await expect(card.getByText('All 6 checks reported are healthy.')).toBeVisible();
+  await expect(card.locator('.mh-attn li')).toHaveCount(0);
+  await expect(card.locator('.mh-legend span.mh-count')).toHaveCount(2);           // Normal 0 and Critical 0 open nothing
+});
+

@@ -1,6 +1,7 @@
 import { Component, OnInit, OnDestroy, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { NgApexchartsModule } from 'ng-apexcharts';
 import { Subject, Subscription, takeUntil, catchError, of, Subject as RxSubject, debounceTime, distinctUntilChanged } from 'rxjs';
@@ -20,6 +21,7 @@ import { SearchSelectDirective } from '../../shared/search-select.directive';
 import { MEXA_TABLE } from '../../shared/table/mexa-table';
 import { TableState, codes } from '../../shared/table/table-state';
 import { MultiOption, MultiSelectComponent } from '../../shared/multi-select/multi-select.component';
+import { PreventiveDashboardComponent } from '../preventive-dashboard/preventive-dashboard.component';
 
 /** Charts | Maintenance Details (upcoming, by type, the tickets and the plan), under the tiles both share. */
 const TABS: DashTab[] = [
@@ -42,19 +44,28 @@ const TABS: DashTab[] = [
 @Component({
   selector: 'app-periodic-dashboard',
   standalone: true,
-  imports: [DashViewTabsComponent, MexaPagerComponent, AutoApplyDirective, FilterPanelDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent, SearchSelectDirective, MultiSelectComponent, ...MEXA_TABLE],
+  imports: [DashViewTabsComponent, MexaPagerComponent, AutoApplyDirective, FilterPanelDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent, SearchSelectDirective, MultiSelectComponent, PreventiveDashboardComponent, ...MEXA_TABLE],
   templateUrl: './periodic-dashboard.component.html'
 })
 export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHooks {
   /** "Are you sure?" in the app's own dialog, not the browser's confirm() box. */
   private readonly confirm = inject(ConfirmService);
+  private readonly auth = inject(AuthService);
+  private readonly route = inject(ActivatedRoute);
+  readonly canViewSchedule = this.auth.hasAction('analytics-periodic', 'view');
+  private readonly tabs: DashTab[] = [
+    ...(this.canViewSchedule ? TABS : []),
+    ...(this.auth.hasAction('analytics-preventive', 'view')
+      ? [{ key: 'breakdown', label: 'Breakdown', icon: 'build', parts: [] }]
+      : [])
+  ];
 
 
   /* ── Charts | Maintenance Details ──
      Each part of the page is asked for only while it is on screen and out
      of date (shared/dash-view). */
-  private url = viewInUrl(TABS);
-  readonly views = new DashViews(this, TABS, this.url.initial);
+  private url = viewInUrl(this.tabs);
+  readonly views = new DashViews(this, this.tabs, this.url.initial);
 
   /** Chart options keep the same reference until apply() bumps this. */
   private charts = new ChartMemo();
@@ -153,12 +164,17 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
   constructor(
     private svc: PeriodicDashboardService,
     private toast: ToastService,
-    private cdr: ChangeDetectorRef,
-    private auth: AuthService
+    private cdr: ChangeDetectorRef
   ) {}
 
   /** Export is its own grant — a company can have this page without being able to take data off it. */
   get canExport(): boolean { return this.auth.hasAction('analytics-periodic', 'export'); }
+  get canEditSchedule(): boolean { return this.canViewSchedule && this.auth.hasAction('analytics-periodic', 'edit'); }
+  get canStopSchedule(): boolean { return this.canViewSchedule && this.auth.hasAction('analytics-periodic', 'delete'); }
+  get canRunSchedules(): boolean {
+    return this.canViewSchedule && this.auth.hasAction('analytics-periodic', 'generate') &&
+      (this.auth.isCompanyAdmin() || !this.auth.getUser().plant_id);
+  }
 
   /** Upcoming Maintenance: the design's Today | This Week | This Month. */
   upcomingWindow: 'today' | 'week' | 'month' = 'week';
@@ -174,6 +190,8 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
   }
 
   ngOnInit(): void {
+    const linkedMachine = Number(this.route.snapshot.queryParamMap.get('machine_id'));
+    if (Number.isSafeInteger(linkedMachine) && linkedMachine > 0) this.selectedMachine = linkedMachine;
     this.svc.getMeta()
       .pipe(takeUntil(this.destroy$), catchError(() => of(null)))
       .subscribe(res => {
@@ -209,6 +227,7 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
 
   /** Create Ticket — the title bar's button, or the "no plan yet" note's: a new schedule, in the dialog. */
   openSchedule(): void {
+    if (!this.canEditSchedule) return;
     this.scheduleForm = this.blankSchedule();
     this.scheduleTried = false;
     this.scheduleError = '';
@@ -381,6 +400,7 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
   }
 
   editSchedule(s: any): void {
+    if (!this.canEditSchedule) return;
     this.scheduleForm = {
       ...s,
       next_due_at: s.next_due_at ? String(s.next_due_at).slice(0, 10) : this.todayStr()
@@ -405,7 +425,7 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
   }
 
   saveSchedule(): void {
-    if (this.savingSchedule) return;
+    if (!this.canEditSchedule || this.savingSchedule) return;
     this.scheduleTried = true;
     this.scheduleError = '';
     const missing = this.scheduleMissing;
@@ -446,12 +466,13 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
   }
 
   async deleteSchedule(s: any): Promise<void> {
+    if (!this.canStopSchedule) return;
     const yes = await this.confirm.ask({
       title: `Stop scheduling "${s.title}"?`,
       message: 'No new tickets are raised for it. Its next ticket goes if nobody has started it; the others are kept.',
       confirmText: 'Stop scheduling'
     });
-    if (!yes) return;
+    if (!yes || !this.canStopSchedule) return;
     this.svc.deleteSchedule(s.id)
       .pipe(takeUntil(this.destroy$))
       .subscribe({
@@ -461,6 +482,7 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
   }
 
   runEngine(): void {
+    if (!this.canRunSchedules || this.running) return;
     this.running = true;
     this.cdr.markForCheck();
     this.svc.runEngine()

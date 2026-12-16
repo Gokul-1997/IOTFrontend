@@ -114,7 +114,7 @@
                       [attr.aria-describedby]="invalid('shift_id') ? 'opShiftErr' : null">
                 <option [ngValue]="null">Select a shift</option>
                 <option *ngFor="let s of shifts" [ngValue]="s.id">
-                  {{ s.shift_name }} ({{ s.start_time }} – {{ s.end_time }})
+                  {{ s.shift_name || s.shift_code }} ({{ s.start_time }} – {{ s.end_time }})
                 </option>
               </select>
               <p *ngIf="invalid('shift_id')" id="opShiftErr" class="ui-error" role="alert">

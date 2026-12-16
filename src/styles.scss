@@ -594,7 +594,7 @@ h4 {
   }
 }
 .page-wrapper{
-  // @apply min-h-screen bg-wrapper xl:px-8 mx-auto pb-6
+  // Spacing is supplied by the shell, matching the deployed layout.
 }
 
 // ── shared enterprise variables ────────────────────────────────────────────
@@ -897,9 +897,10 @@ $radius: 10px;
 
 /* The red border still marks the alarm; the flashing stops for anyone who
    has asked their system for less motion (WCAG 2.3.3). */
-// @media (prefers-reduced-motion: reduce) {
-//   .alarm-blink, .dark .alarm-blink { animation: none; }
-// }
+@media (prefers-reduced-motion: reduce) {
+  .alarm-blink, .dark .alarm-blink,
+  .alarm-blink::after, .dark .alarm-blink::after { animation: none; }
+}
 
 
 // .dark .alarm-blink .menu-default {
@@ -1295,15 +1296,6 @@ html.dark [class~="bg-blue-600"][class~="text-white"] { color: #fff; }
   }
 }
 
-.txt-card {
-  background: var(--mexa-card);
-  border: 1px solid #e1e1e1;
-  border-radius: 18px;
-  padding: .8rem;
-  /* On the STM field the card is lifted by a soft shadow, as in the design */
-  // box-shadow: var(--mexa-card-shadow);
-  min-width: 0;
-}
 .\!text-base {
     font-size: 1rem !important;
     line-height: 1.2rem !important;
@@ -1339,7 +1331,7 @@ html.dark [class~="bg-blue-600"][class~="text-white"] { color: #fff; }
 .downtime-empty .empty-text {
   margin: 5px 0 0;
   font-size: 13px;
-  color: #6B778C;
+  color: #566176;
 }
 .mat-mdc-row, .mat-mdc-row{
   height: 35px!important;
@@ -1634,6 +1626,7 @@ html.dark [class~="bg-blue-600"][class~="text-white"] { color: #fff; }
 
 .mp-section-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
@@ -1653,15 +1646,30 @@ html.dark [class~="bg-blue-600"][class~="text-white"] { color: #fff; }
   font-size: 0.78rem;
 }
 
-.mp-section-icon {
-  display: grid;
-  width: 38px;
-  height: 38px;
-  place-items: center;
-  color: #4f7fd9;
+/* when the meter last read its totals; amber once it has gone quiet */
+.mp-totals-at {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
   background: #edf3ff;
-  border-radius: 10px;
+  color: #1c3d6f;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+
+  .material-icons { font-size: 15px; color: #4f7fd9; }
+
+  &.is-stale { background: #fff4df; color: #8a4b06; }
+  &.is-stale .material-icons { color: #b45309; }
 }
+.dark .mp-totals-at { background: #14243d; color: #c9d8f5; }
+.dark .mp-totals-at .material-icons { color: #8fb8f5; }
+.dark .mp-totals-at.is-stale { background: #362a10; color: #f7c667; }
+.dark .mp-totals-at.is-stale .material-icons { color: #f7c667; }
 
 .mp-totals {
   display: grid;
@@ -2047,21 +2055,6 @@ html.dark [class~="bg-blue-600"][class~="text-white"] { color: #fff; }
 * {
   scrollbar-width: thin;
   scrollbar-color: #94a3b8 #f8fafc;
-}
-.prof-icon {
-    width: 50px;
-    height: 50px;
-    background: #eff2ff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50px;
-    padding: 10px;
-    color: #2b3990;
-}
-.prof-dl .txt-card{
-  display: flex;
-  gap:10px;
 }
 /* Removes the focus ring on click, but preserves accessibility flags */
 img:focus-visible,
@@ -2458,8 +2451,8 @@ transition: transform 0.3s ease;
 .sp-card.yellow {
     background: #665232;
 }
-.sp-note[_ngcontent-ng-c1176516227] {
-    color: #b3b3b3;
+app-spindle-panel .sp-note {
+    color: #e2e8f0;
 }
 .sp-stat.one, .phase.one {
     background: #474d7c;
@@ -2479,8 +2472,8 @@ transition: transform 0.3s ease;
 .sp-stat dt {
     color: #fbfbfb!important;
 }
-.sp-at{
-  color: #878787 !important;
+app-spindle-panel .sp-at{
+  color: #dbeafe !important;
 }
 .rep-kpis .mexa-kpi.repcard:nth-child(1) {
     background: rgb(29 47 98) !important;
@@ -2493,13 +2486,6 @@ transition: transform 0.3s ease;
 }
 .rep-kpis .mexa-kpi.repcard:nth-child(4) {
     background: rgb(35 61 118) !important;
-}
-.txt-card {
-    border: 1px solid rgb(63 62 126);
-}
-.prof-icon {
-    background: rgb(27 32 86);
-    color: rgb(151 155 189);
 }
 .mexa-table thead th {
   background: #23306c;
@@ -2529,6 +2515,9 @@ transition: transform 0.3s ease;
 /* The Machine Alarms page's rules, keyed to the page (styles/_alarms.scss) */
 @include meta.load-css('styles/alarms');
 
+/* The Shift Timeline's tooltip and alarm names, keyed to the component (styles/_timeline.scss) */
+@include meta.load-css('styles/timeline');
+
 /* The MEXA table header: sort and filter in every column (styles/_table.scss) */
 @include meta.load-css('styles/table');
 
@@ -2537,6 +2526,12 @@ transition: transform 0.3s ease;
 
 /* One maintenance ticket in its dialog (styles/_ticket.scss) */
 @include meta.load-css('styles/ticket');
+
+/* My Profile's page rules, keyed to the page (styles/_profile.scss) */
+@include meta.load-css('styles/profile');
+
+/* Settings' page rules, keyed to the page and built like My Profile's (styles/_settings.scss) */
+@include meta.load-css('styles/settings');
 .btn-primary{
     display: inline-flex;
     align-items: center;

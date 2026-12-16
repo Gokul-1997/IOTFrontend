@@ -225,7 +225,8 @@ export class MachineSwitcherComponent implements OnInit, OnDestroy {
 
   choose(m: MachineChoice): void {
     this.close(true);
-    if (m.machine_id !== this.machineId) this.router.navigate(['/dashboard/live', m.machine_id]);
+    // another machine takes this one's place in the history: Back still goes where the person came from
+    if (m.machine_id !== this.machineId) this.router.navigate(['/dashboard/live', m.machine_id], { replaceUrl: true });
   }
 
   onQuery(value: string): void {

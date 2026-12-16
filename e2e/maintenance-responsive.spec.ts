@@ -97,6 +97,6 @@ test('maintenance replaces cycle time with the selected machine health score', a
   await mockApi(page);
   await page.goto('/maintenance-dashboard');
   await expect(page.getByRole('heading', { name: 'Machine Health Score' })).toBeVisible();
-  await expect(page.getByText('Health score unavailable.', { exact: false })).toBeVisible();
+  await expect(page.getByText('Health score unavailable', { exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: /Cycle Time/ })).toHaveCount(0);
 });

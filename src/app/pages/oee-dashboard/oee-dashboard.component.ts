@@ -297,11 +297,13 @@ setTab(tab: 'oee' | 'charts'): void {
   /* ── view helpers ── */
 
   /** Unknown shows as a dash, never 0% — they are different claims. */
-  /* Idle time in rupees, at each machine's hour rate (Master → Tariff & Rates). */
+  /* Idle time in rupees, at each machine's hour rate (Master → Machine Hour
+     Rates) — where S&T gave the company that page (8 Dec 2026). */
   readonly costHint = LOST_COST_HINT;
+  get pricesTime(): boolean { return this.auth.companyHas('page:hour-rates'); }
   get idleCostLine(): string {
     const k = this.data?.kpis;
-    return k ? lostCostLine(k.idle_cost, k.machines_priced, k.machines_total) : '';
+    return k && this.pricesTime ? lostCostLine(k.idle_cost, k.machines_priced, k.machines_total) : '';
   }
   rupees(v: number | null | undefined): string { return '₹' + qty(v, 0); }
 

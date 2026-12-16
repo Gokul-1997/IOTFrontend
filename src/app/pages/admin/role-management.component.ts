@@ -1,4 +1,4 @@
-import { Component, OnInit, ChangeDetectorRef, ChangeDetectionStrategy, inject } from '@angular/core';
+import { Component, OnInit, OnDestroy, ChangeDetectorRef, ChangeDetectionStrategy, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
@@ -8,6 +8,15 @@ import { AdminTabsComponent } from './admin-tabs.component';
 import { ConfirmService } from '../../shared/confirm/confirm.service';
 import { MEXA_TABLE } from '../../shared/table/mexa-table';
 import { TableState } from '../../shared/table/table-state';
+import { AuthService } from '../../core/services/auth.service';
+import { forkJoin, Subscription } from 'rxjs';
+
+interface RoleMember {
+  id: number;
+  username: string;
+  email: string;
+  role_ids: number[];
+}
 
 @Component({
   selector: 'app-role-management',
@@ -16,7 +25,7 @@ import { TableState } from '../../shared/table/table-state';
   templateUrl: './role-management.component.html',
   changeDetection: ChangeDetectionStrategy.Default
 })
-export class RoleManagementComponent implements OnInit {
+export class RoleManagementComponent implements OnInit, OnDestroy {
   /** The table's header (shared/table, 29 Oct 2026): sort by role or by how many pages it opens. */
   readonly roleTable = new TableState<any>([
     { key: 'role_name' },
@@ -25,6 +34,15 @@ export class RoleManagementComponent implements OnInit {
 
   /** "Are you sure?" in the app's own dialog, not the browser's confirm() box. */
   private readonly confirm = inject(ConfirmService);
+  readonly isSuperAdmin = inject(AuthService).isSntSuper();
+  companies: { id: number; company_name: string }[] = [];
+  companyId?: number;
+  scopeError = '';
+  private scopeRequest?: Subscription;
+  members: RoleMember[] = [];
+  memberId: number | null = null;
+  memberRoles = new Set<number>();
+  savingAssignments = false;
 
   roles: any[] = [];
   permissionModules: any[] = [];  // [{module, label, group, permissions: [{id, permission_key, action}]}]
@@ -50,14 +68,95 @@ export class RoleManagementComponent implements OnInit {
   ) {}
 
   ngOnInit() {
-    this.loadRoles();
-    this.loadPermissions();
+    if (this.isSuperAdmin) {
+      this.loadCompanies();
+    } else {
+      this.loadRoles();
+      this.loadPermissions();
+    }
   }
 
-  /* The roles model: S&T creates the company and its admin and sets what it
-     can use (Manage Access); the company starts with its own copy of the
-     default roles, and its admin manages every one of them. Only a company
-     admin reaches this page (companyRolesGuard). */
+  ngOnDestroy() { this.scopeRequest?.unsubscribe(); }
+
+  loadCompanies(): void {
+    this.loading = true;
+    this.scopeError = '';
+    this.scopeRequest = this.adminService.getCompanies().subscribe({
+      next: companies => { this.companies = companies; this.loading = false; this.cdr.markForCheck(); },
+      error: () => this.scopeFailed('Could not load companies.')
+    });
+  }
+
+  selectCompany(companyId?: number): void {
+    this.scopeRequest?.unsubscribe();
+    this.companyId = companyId;
+    this.roles = [];
+    this.setPermissions([]);
+    this.members = [];
+    this.selectMember(null);
+    this.scopeError = '';
+    this.loading = companyId !== undefined;
+    if (companyId === undefined) return;
+    this.scopeRequest = forkJoin({
+      roles: this.adminService.getRoles(companyId),
+      permissions: this.adminService.getPagePermissions(companyId),
+      members: this.adminService.getRoleMembers(companyId)
+    }).subscribe({
+      next: ({ roles, permissions, members }) => {
+        this.roles = roles;
+        this.setPermissions(permissions);
+        this.members = members;
+        this.loading = false;
+        this.cdr.markForCheck();
+      },
+      error: () => this.scopeFailed('Could not load roles and permissions for this company.')
+    });
+  }
+
+  private scopeFailed(message: string): void {
+    this.scopeError = message;
+    this.loading = false;
+    this.cdr.markForCheck();
+  }
+
+  get assignableRoles(): any[] { return this.roles.filter(role => !role.is_system); }
+
+  selectMember(id: number | null): void {
+    this.memberId = id;
+    this.memberRoles = new Set(this.members.find(member => member.id === id)?.role_ids ?? []);
+  }
+
+  toggleMemberRole(roleId: number, checked: boolean): void {
+    if (checked) this.memberRoles.add(roleId);
+    else this.memberRoles.delete(roleId);
+  }
+
+  get assignmentsChanged(): boolean {
+    const current = this.members.find(member => member.id === this.memberId)?.role_ids ?? [];
+    return this.assignableRoles.some(role => this.memberRoles.has(role.id) !== current.includes(role.id));
+  }
+
+  saveAssignments(): void {
+    if (!this.companyId || !this.memberId || this.savingAssignments || !this.assignmentsChanged) return;
+    const member = this.members.find(user => user.id === this.memberId);
+    if (!member) return;
+    const ids = this.assignableRoles.filter(role => this.memberRoles.has(role.id)).map(role => role.id);
+    this.savingAssignments = true;
+    this.adminService.assignRolesToUser(member.id, ids, this.companyId).subscribe({
+      next: () => {
+        member.role_ids = ids;
+        this.selectMember(member.id);
+        this.savingAssignments = false;
+        this.toastService.success('User roles updated');
+        this.cdr.markForCheck();
+      },
+      error: err => {
+        this.savingAssignments = false;
+        this.toastService.error(err.error?.message || 'Could not update user roles');
+        this.cdr.markForCheck();
+      }
+    });
+  }
 
   /** Any company role can be copied; Company Admin's access is Manage Access, not pages. */
   canCopy(role: any): boolean {
@@ -69,7 +168,7 @@ export class RoleManagementComponent implements OnInit {
   loadRoles() {
     this.loading = true;
     this.cdr.detectChanges();
-    this.adminService.getRoles().subscribe({
+    this.adminService.getRoles(this.companyId).subscribe({
       next: res => {
         this.roles = [...res];
         this.loading = false;
@@ -84,14 +183,18 @@ export class RoleManagementComponent implements OnInit {
   }
 
   loadPermissions() {
-    this.adminService.getPagePermissions().subscribe({
+    this.adminService.getPagePermissions(this.companyId).subscribe({
       next: res => {
-        this.permissionModules = [...res];
-        this.permissionGroups = [...new Set(res.map((m: any) => m.group))] as string[];
+        this.setPermissions(res);
         this.cdr.detectChanges();
       },
       error: () => this.toastService.error('Failed to load permissions')
     });
+  }
+
+  private setPermissions(permissions: any[]): void {
+    this.permissionModules = permissions;
+    this.permissionGroups = [...new Set(permissions.map(module => module.group))];
   }
 
   getModulesByGroup(group: string): any[] {
@@ -117,7 +220,7 @@ export class RoleManagementComponent implements OnInit {
     }
     this.loading = true;
     this.cdr.detectChanges();
-    this.adminService.createRole({ role_name: this.createForm.role_name.trim() }).subscribe({
+    this.adminService.createRole({ role_name: this.createForm.role_name.trim() }, this.companyId).subscribe({
       next: () => {
         this.toastService.success('Role created. Now choose what it can open.');
         this.closeCreateModal();
@@ -209,7 +312,7 @@ export class RoleManagementComponent implements OnInit {
     const pageIds = Array.from(this.selectedPermIds);
     this.loading = true;
     this.cdr.detectChanges();
-    this.adminService.assignPermissionsToRole(this.selectedRole.id, pageIds).subscribe({
+    this.adminService.assignPermissionsToRole(this.selectedRole.id, pageIds, this.companyId).subscribe({
       next: () => {
         this.toastService.success('Permissions updated successfully');
         this.closePagesModal();
@@ -247,7 +350,7 @@ export class RoleManagementComponent implements OnInit {
     }
     this.copying = true;
     this.cdr.detectChanges();
-    this.adminService.copyRole(this.copySource.id, { role_name: name }).subscribe({
+    this.adminService.copyRole(this.copySource.id, { role_name: name }, this.companyId).subscribe({
       next: (res: any) => {
         this.copying = false;
         // say what was left out, and why, rather than letting it look complete
@@ -270,16 +373,17 @@ export class RoleManagementComponent implements OnInit {
   // ── Delete ──
   async deleteRole(role: any) {
     if (role.is_system) return;
+    const companyId = this.companyId;
     const yes = await this.confirm.ask({
       title: `Delete the role "${role.role_name}"?`,
       message: 'This cannot be undone.',
       confirmText: 'Delete role',
       icon: 'delete_forever'
     });
-    if (!yes) return;
+    if (!yes || companyId !== this.companyId) return;
     this.loading = true;
     this.cdr.detectChanges();
-    this.adminService.deleteRole(role.id).subscribe({
+    this.adminService.deleteRole(role.id, companyId).subscribe({
       next: () => {
         this.toastService.success('Role deleted');
         this.loadRoles();

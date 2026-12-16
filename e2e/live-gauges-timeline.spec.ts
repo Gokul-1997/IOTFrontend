@@ -75,6 +75,13 @@ async function open(page: any, live: any, tl: any = timeline(), sp: (range: stri
 
 const card = (page: any, name: string) => page.getByRole('article', { name: new RegExp(name) });
 
+/** A picture of the timeline card with its tooltip, which may stand out above or below the card. */
+async function shotWithTip(page: any, card: any, path: string) {
+  const c = (await card.boundingBox())!, t = (await page.locator('.tl-tip').boundingBox())!;
+  const top = Math.max(0, Math.min(c.y, t.y) - 8), bottom = Math.max(c.y + c.height, t.y + t.height) + 8;
+  await page.screenshot({ path, clip: { x: Math.max(0, c.x - 8), y: top, width: c.width + 16, height: bottom - top } });
+}
+
 test.describe('spindle and feed', () => {
   test('spindle load says its value, unit and band in words', async ({ authedPage: page }) => {
     await open(page, {});
@@ -146,7 +153,9 @@ test.describe('shift timeline', () => {
   test('draws the periods and breaks, with totals by state', async ({ authedPage: page }) => {
     await open(page, {});
     const card = page.getByRole('region', { name: /Shift Timeline/ });
-    await expect(card).toContainText('Shift 1 (8:00 am – 8:00 pm)');
+    // the shift by its name, never its code (7 Dec 2026)
+    await expect(card).toContainText('Morning (8:00 am – 8:00 pm)');
+    await expect(card).not.toContainText('Shift 1');
     await expect(card).toContainText('Elapsed : 4h 0m 0s');
     await expect(card).toContainText('Break : 15m 0s');
     await expect(card.locator('.tl-seg')).toHaveCount(4);
@@ -186,7 +195,7 @@ test.describe('shift timeline', () => {
     await open(page, {}, timeline({ breaks: [], totals: { ...timeline().data.totals, breaks: 0 } }));
     const card = page.getByRole('region', { name: /Shift Timeline/ });
     await expect(card).toContainText('Break : none set');
-    await expect(card).toContainText('No break times entered for Shift 1');
+    await expect(card).toContainText('No break times entered for Morning');
   });
 
   test('before the break table exists, the timeline still works', async ({ authedPage: page }) => {
@@ -194,6 +203,203 @@ test.describe('shift timeline', () => {
     const card = page.getByRole('region', { name: /Shift Timeline/ });
     await expect(card.locator('.tl-seg')).toHaveCount(4);
     await expect(card).toContainText('Break times will show here once they are set up.');
+  });
+
+  /* The downtime reasons booked this shift (7 Dec 2026): a reason entered on
+     the controller reached the banner and the Downtime page, never this bar. */
+  const withReasons = () => timeline({
+    reasons: [
+      { from: T('10:00'), to: T('10:40'), open: false, code: '31', name: 'Quality check', category: 'QUALITY', source: 'controller', by: null },
+      { from: T('11:00'), to: T('12:00'), open: true, code: 'TC', name: 'Tool change', category: 'PLANNED', source: 'manual', by: 'Ravi' }
+    ],
+    totals: { ...timeline().data.totals,
+      reasons: [{ code: 'TC', name: 'Tool change', category: 'PLANNED', ms: 60 * 60e3, count: 1 },
+                { code: '31', name: 'Quality check', category: 'QUALITY', ms: 40 * 60e3, count: 2 }],
+      idle_without_reason: 20 * 60e3 }
+  });
+
+  test('downtime reasons sit under the bar, named, with the time on each and the idle time nobody explained', async ({ authedPage: page }) => {
+    await open(page, {}, withReasons());
+    const card = page.getByRole('region', { name: /Shift Timeline/ });
+    const lane = card.getByTestId('timeline-reasons');
+    await expect(lane.locator('.tl-why')).toHaveCount(2);
+    await expect(lane).toContainText('Quality check');
+    await expect(lane).toContainText('Tool change');
+    const summary = card.getByTestId('timeline-reason-summary');
+    await expect(summary).toContainText('Reasons: Tool change 1h 00m · Quality check 40m (2 stops)');
+    await expect(summary).toContainText('Idle with no reason: 20m');
+    await expect(summary.getByRole('link', { name: 'Record reasons' })).toHaveAttribute('href', '/downtime');
+    await expect(card).toContainText('Downtime reason');               // its key, beside the states'
+  });
+
+  test('hovering a reason says what it was, how long, and who or what entered it', async ({ authedPage: page }) => {
+    await open(page, {}, withReasons());
+    const lane = page.getByTestId('timeline-reasons');
+    const box = (await lane.boundingBox())!;
+    // 10:20: (10:20 − 08:00) / 12 h of the width
+    await page.mouse.move(box.x + box.width * (140 / 720), box.y + box.height / 2);
+    const tip = page.locator('.tl-tip');
+    await expect(tip).toContainText('Quality check');
+    await expect(tip).toContainText('40m');
+    await expect(tip).toContainText('10:00 am – 10:40 am');
+    await expect(tip).toContainText('Quality · from the machine, code 31');
+    // the one still open runs to now, and says who entered it
+    await page.mouse.move(box.x + box.width * (210 / 720), box.y + box.height / 2);
+    await expect(tip).toContainText('Tool change');
+    await expect(tip).toContainText('11:00 am – now');
+    await expect(tip).toContainText('Planned · entered by Ravi · still stopped');
+  });
+
+  test('a stopped period names the reason it was booked under', async ({ authedPage: page }) => {
+    await open(page, {}, withReasons());
+    const bar = page.locator('.tl-bar');
+    const box = (await bar.boundingBox())!;
+    await page.mouse.move(box.x + box.width * (140 / 720), box.y + box.height / 2);
+    await expect(page.locator('.tl-tip')).toContainText('Idle');
+    await expect(page.locator('.tl-tip')).toContainText('Reason: Quality check');
+    // a running period never borrows one
+    await page.mouse.move(box.x + box.width * (60 / 720), box.y + box.height / 2);
+    await expect(page.locator('.tl-tip')).toContainText('Running');
+    await expect(page.locator('.tl-tip')).not.toContainText('Reason');
+  });
+
+  test('no reasons entered while the machine sat idle: says so, and where to enter them', async ({ authedPage: page }) => {
+    await open(page, {}, timeline({ reasons: [], totals: { ...timeline().data.totals, reasons: [], idle_without_reason: 45 * 60e3 } }));
+    const card = page.getByRole('region', { name: /Shift Timeline/ });
+    await expect(card.getByTestId('timeline-reasons')).toHaveCount(0);
+    await expect(card.getByTestId('timeline-reason-summary')).toContainText('No downtime reason entered this shift');
+    await expect(card.getByTestId('timeline-reason-summary')).toContainText('Idle with no reason: 45m');
+  });
+
+  test('an API from before the reasons came shows the timeline as it was', async ({ authedPage: page }) => {
+    await open(page, {});
+    const card = page.getByRole('region', { name: /Shift Timeline/ });
+    await expect(card.locator('.tl-seg')).toHaveCount(4);
+    await expect(card.getByTestId('timeline-reasons')).toHaveCount(0);
+    await expect(card.getByTestId('timeline-reason-summary')).toHaveCount(0);
+    await expect(card.getByTestId('timeline-alarms')).toHaveCount(0);
+    await expect(card.getByTestId('timeline-alarm-summary')).toHaveCount(0);
+  });
+
+  /* The alarms the machine named (10 Dec 2026, the user: "the downtime reason
+     shows, but the alarm's name does not"). */
+  const withAlarms = () => timeline({
+    alarms: [{ from: T('11:00'), to: T('12:00'), alarms: [
+      { code: 'SV0401', name: 'SERVO V-READY OFF', detail: null, severity: 'CRITICAL', from: T('11:00') - 15e3, to: T('12:00'), open: true },
+      { code: 'EX1046', name: 'SPINDLE ORIENTATION', detail: 'Check the orientation sensor', severity: 'NORMAL', from: T('11:20'), to: T('11:35'), open: false }
+    ] }],
+    totals: { ...timeline().data.totals,
+      alarms: [{ code: 'SV0401', name: 'SERVO V-READY OFF', severity: 'CRITICAL', ms: 60 * 60e3, count: 1 },
+               { code: 'EX1046', name: 'SPINDLE ORIENTATION', severity: 'NORMAL', ms: 15 * 60e3, count: 1 }],
+      alarm_unnamed: 0 }
+  });
+
+  test('the alarms the machine named sit under the bar, with the time on each and a link to their details', async ({ authedPage: page }, info) => {
+    await open(page, {}, withAlarms());
+    const card = page.getByRole('region', { name: /Shift Timeline/ });
+    const lane = card.getByTestId('timeline-alarms');
+    await expect(lane.locator('.tl-alarm')).toHaveText(['SERVO V-READY OFF +1']);
+    await expect(card).toContainText('Alarm name');                   // its key, beside the states'
+    const summary = card.getByTestId('timeline-alarm-summary');
+    await expect(summary).toContainText('Alarms: SERVO V-READY OFF (SV0401) 1h 00m · SPINDLE ORIENTATION (EX1046) 15m');
+    await expect(summary.getByRole('link', { name: 'Alarm details' }))
+      .toHaveAttribute('href', '/alarm-report?view=details&from=2026-09-24&to=2026-09-24&machine_id=25');
+
+    // the red period on the bar names them too
+    const bar = page.locator('.tl-bar');
+    const box = (await bar.boundingBox())!;
+    await page.mouse.move(box.x + box.width * (210 / 720), box.y + box.height / 2);     // 11:30
+    const tip = page.locator('.tl-tip');
+    await expect(tip).toContainText('Alarm');
+    await expect(tip).toContainText('SV0401 · SERVO V-READY OFF · Critical');
+    await expect(tip).toContainText('EX1046 · SPINDLE ORIENTATION · 11:20 am – 11:35 am · Check the orientation sensor');
+    await shotWithTip(page, card, info.outputPath('shift-timeline-alarm-hover.png'));
+
+    // and so does the lane
+    const laneBox = (await lane.boundingBox())!;
+    await page.mouse.move(laneBox.x + laneBox.width * (190 / 720), laneBox.y + laneBox.height / 2);   // 11:10
+    await expect(tip).toContainText('SV0401 · SERVO V-READY OFF · Critical');
+    await page.mouse.move(0, 0);
+    await expect(tip).toHaveCount(0);
+    await card.screenshot({ path: info.outputPath('shift-timeline-alarms.png') });
+  });
+
+  /* Alarms at power-on and at the shift's end: their tooltip, wide with alarms, stays on the card
+     at either end of the bar; with the bar scrolled up under the top bar it opens below it. */
+  test('an alarm at either end of the bar: its tooltip stays on the card, and opens under the bar near the top of the window', async ({ authedPage: page }, info) => {
+    const named = (code: string, name: string, from: number, to: number, detail: string | null = null) =>
+      ({ code, name, detail, severity: 'CRITICAL', from, to, open: false });
+    await open(page, {}, timeline({
+      now: T('20:00'),
+      segments: [
+        { state: 'ALARM', from: T('08:00'), to: T('08:20') },
+        { state: 'RUNNING', from: T('08:20'), to: T('19:40') },
+        { state: 'ALARM', from: T('19:40'), to: T('20:00') }
+      ],
+      alarms: [
+        { from: T('08:00'), to: T('08:20'), alarms: [named('SV0401', 'SERVO V-READY OFF', T('08:00'), T('08:20')),
+          named('EX1046', 'SPINDLE ORIENTATION', T('08:05'), T('08:15'), 'Check the orientation sensor')] },
+        { from: T('19:40'), to: T('20:00'), alarms: [named('EX1046', 'SPINDLE ORIENTATION', T('19:40'), T('20:00'), 'Check the orientation sensor'),
+          named('SV0401', 'SERVO V-READY OFF', T('19:45'), T('19:50'))] }
+      ],
+      totals: { ...timeline().data.totals, elapsed: 12 * 3600e3, RUNNING: 680 * 60e3, IDLE: 0, ALARM: 40 * 60e3, OFF: 0,
+        alarms: [{ code: 'EX1046', name: 'SPINDLE ORIENTATION', severity: 'CRITICAL', ms: 30 * 60e3, count: 2 },
+                 { code: 'SV0401', name: 'SERVO V-READY OFF', severity: 'CRITICAL', ms: 25 * 60e3, count: 2 }],
+        alarm_unnamed: 0 }
+    }));
+    const card = page.getByRole('region', { name: /Shift Timeline/ });
+    const bar = page.locator('.tl-bar');
+    const tip = page.locator('.tl-tip');
+    const overBar = async () => {
+      const b = (await bar.boundingBox())!, t = (await tip.boundingBox())!;
+      expect(t.x).toBeGreaterThanOrEqual(b.x - 1);
+      expect(t.x + t.width).toBeLessThanOrEqual(b.x + b.width + 1);
+    };
+
+    let box = (await bar.boundingBox())!;
+    await page.mouse.move(box.x + 3, box.y + box.height / 2);                          // 8 am, power-on
+    await expect(tip).toContainText('SV0401 · SERVO V-READY OFF · Critical');
+    await expect(tip).not.toHaveClass(/is-below/);
+    await overBar();
+    await shotWithTip(page, card, info.outputPath('shift-timeline-alarm-start.png'));
+    await page.mouse.move(box.x + box.width - 3, box.y + box.height / 2);              // 8 pm, the shift's end
+    await expect(tip).toContainText('EX1046 · SPINDLE ORIENTATION · Critical · Check the orientation sensor');
+    await overBar();
+
+    // scrolled up until the bar sits near the top of the window: no room above, so it opens below
+    await page.addStyleTag({ content: 'body { padding-bottom: 1600px; }' });
+    await page.evaluate((dy: number) => window.scrollBy(0, dy), box.y - 60);
+    box = (await bar.boundingBox())!;
+    expect(box.y).toBeLessThan(80);
+    await page.mouse.move(box.x + 3, box.y + box.height / 2);
+    await expect(tip).toHaveClass(/is-below/);
+    await expect(tip).toContainText('SV0401 · SERVO V-READY OFF · Critical');
+    const t = (await tip.boundingBox())!;
+    const head = (await page.locator('app-header header').boundingBox())!;             // the app's top bar
+    expect(t.y).toBeGreaterThan(box.y + box.height);                                     // under the bar…
+    expect(t.y).toBeGreaterThanOrEqual(Math.max(0, head.y + head.height));               // …clear of the top bar
+    expect(t.y + t.height).toBeLessThanOrEqual(page.viewportSize()!.height);             // …and all on screen
+    await overBar();
+    await shotWithTip(page, card, info.outputPath('shift-timeline-alarm-below.png'));
+
+    // with room above again, it opens above
+    await page.evaluate(() => window.scrollBy(0, -400));
+    box = (await bar.boundingBox())!;
+    await page.mouse.move(box.x + 4, box.y + box.height / 2);
+    await expect(tip).not.toHaveClass(/is-below/);
+    expect((await tip.boundingBox())!.y).toBeGreaterThanOrEqual(0);
+  });
+
+  test('the machine named no alarm: no lane, and the summary says how long it was in alarm without one', async ({ authedPage: page }) => {
+    await open(page, {}, timeline({ alarms: [{ from: T('11:00'), to: T('12:00'), alarms: [] }],
+      totals: { ...timeline().data.totals, alarms: [], alarm_unnamed: 60 * 60e3 } }));
+    const card = page.getByRole('region', { name: /Shift Timeline/ });
+    await expect(card.getByTestId('timeline-alarms')).toHaveCount(0);
+    await expect(card.getByTestId('timeline-alarm-summary')).toContainText('In alarm with no alarm name sent: 1h 00m');
+    const bar = page.locator('.tl-bar');
+    const box = (await bar.boundingBox())!;
+    await page.mouse.move(box.x + box.width * (210 / 720), box.y + box.height / 2);
+    await expect(page.locator('.tl-tip')).toContainText('The machine did not send which alarm');
   });
 
   test('no shift running', async ({ authedPage: page }) => {

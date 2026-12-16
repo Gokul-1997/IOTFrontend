@@ -299,6 +299,26 @@ export class EnergyDashboardComponent implements OnInit, OnDestroy, DashViewHook
     return this.data?.coverage?.machines > 0 && this.data?.coverage?.reporting === 0;
   }
 
+  // Use server-priced, scoped values only. The machine table can be paged
+  // independently and the company rate may have machine-specific overrides.
+  get partialCost(): boolean {
+    const k = this.data?.kpis;
+    return k?.total_cost == null && k?.measured_cost != null;
+  }
+
+  get matchedParts(): { kwh: number; produced: number; kwh_per_part: number } | null {
+    const k = this.data?.kpis;
+    return k?.kwh_per_part == null && k?.matched?.kwh_per_part != null ? k.matched : null;
+  }
+
+  get costUnavailableReason(): string {
+    const c = this.data?.coverage;
+    if (!c?.reporting) return 'No measured energy';
+    if (c.currency_consistent === false) return 'Different tariff currencies';
+    if (c.missing_tariffs > 0) return 'Some machines need a tariff';
+    return 'Cost unavailable for the full selection';
+  }
+
   /** Unknown shows as a dash, never 0 — they are different claims. */
   num(v: number | null | undefined, unit = ''): string {
     return this.measured(v) === null ? '--' : `${qty(v, 3)}${unit}`;

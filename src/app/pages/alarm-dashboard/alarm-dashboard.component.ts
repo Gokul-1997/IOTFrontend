@@ -62,7 +62,7 @@ export class AlarmDashboardComponent implements OnInit, OnDestroy, DashViewHooks
    *  the alarms; Severity, Status and Shift can be filtered. */
   readonly tbl = new TableState<any>([
     { key: 'machine_serial_no' }, { key: 'shift_name', filter: 'list', options: () => [
-      ...this.shifts.map((s: any) => ({ value: s.shift_name, label: s.shift_name })), { value: 'Unassigned', label: 'Unassigned' }] },
+      ...this.shifts.map((s: any) => ({ value: s.shift_name || s.shift_code, label: s.shift_name || s.shift_code })), { value: 'Unassigned', label: 'Unassigned' }] },
     { key: 'alarm_code' }, { key: 'message' },
     { key: 'severity', filter: 'list', options: [{ value: 'CRITICAL', label: 'Critical' }, { value: 'NORMAL', label: 'Non-critical' }] },
     { key: 'status', filter: 'list', options: [{ value: 'open', label: 'Open' }, { value: 'closed', label: 'Closed' }] },

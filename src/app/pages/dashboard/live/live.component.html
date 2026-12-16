@@ -7,7 +7,7 @@
             flex flex-wrap items-center justify-between">
 
     <!-- Left: machine serial (a dropdown of the other machines) + status dot + status word -->
-    <div class="flex items-center gap-3">
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
         <span class="material-icons" aria-hidden="true">sensors</span>
       <app-machine-switcher [machineId]="machineId" [name]="machine?.machine_serial_no || machine?.name || ''"
                             [status]="liveStatus" [alarm]="liveAlarm"></app-machine-switcher>
@@ -20,6 +20,18 @@
                 'bg-gray-400':   liveStatus === 'OFFLINE' || liveStatus === 'UNKNOWN'
               }"></span>
         <span class="text-white font-medium text-sm">{{ liveStatus }}</span>
+      </span>
+      <!-- why it is stopped, small, beside the status (7 Dec 2026): the reason the
+           machine reports now, else the last one booked this shift -->
+      <span *ngIf="stopReason as why" data-testid="live-stop-reason" [attr.title]="why.detail"
+            class="inline-flex min-w-0 max-w-full items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5
+                   text-xs font-semibold text-white ring-1 ring-white/45">
+        <span class="material-icons text-[16px] shrink-0" aria-hidden="true">{{ why.current ? 'pause_circle' : 'history' }}</span>
+        <span class="sr-only">{{ why.current ? 'Stopped for' : 'Last downtime reason' }}:</span>
+        <span *ngIf="!why.current" class="shrink-0 font-normal text-white/80" aria-hidden="true">Last:</span>
+        <span class="min-w-0 truncate max-w-[16rem]">{{ why.name }}</span>
+        <span class="shrink-0 whitespace-nowrap font-normal text-white/85">· {{ why.when }}</span>
+        <span class="sr-only">({{ why.detail }})</span>
       </span>
       <!-- the alarm is a separate flag, as on the machine list: IDLE + ALARM is normal -->
       <span *ngIf="liveAlarm"
@@ -36,7 +48,7 @@
       <!-- {{ shift?.shift_code || '--' }} | {{ currentDate | date:'d MMM y' }} | {{ currentDate | date:'h:mm:ss a' }} -->
     
     <div class="flex  border_status pr-2">
-        <div class="text-sm font-medium ml-1"> {{ shift?.shift_code || '--' }}</div>
+        <div class="text-sm font-medium ml-1"> {{ shift?.shift_name || shift?.shift_code || '--' }}</div>
       </div>
       <span class="material-icons text-white text-[22px]" aria-hidden="true">calendar_today</span>
       <div class="flex border_status px-2">
@@ -49,8 +61,8 @@
     
     </div>
 
-    <!-- Right: Back button -->
-    <a routerLink="/dashboard" class="mexa-submit">
+    <!-- Right: Back — to the page before, as the browser's Back (8 Dec 2026); the Live Dashboard when there is none -->
+    <a href="/dashboard" class="mexa-submit" (click)="goBack($event)" data-testid="machine-back">
       <span class="material-icons text-[18px]" aria-hidden="true">arrow_back</span>
       Back
     </a>
@@ -80,11 +92,14 @@
     </p>
   </div>
 
-  <div *ngIf="controllerDowntimeSignal as signal" role="status"
+  <!-- A code the machine reports with no reason set up: a setup gap to close.
+       A code with a reason is named in the chip beside the status instead. -->
+  <div *ngIf="controllerDowntimeSignal !== null && !controllerDowntimeReason" role="status"
        class="mb-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950
               dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-100">
-    <p class="font-semibold">Controller downtime: {{ controllerDowntimeReason || ('Code ' + signal) }}</p>
-    <p class="mt-1">{{ controllerDowntimeReason ? 'Reason code ' + signal : 'Reason not configured' }}</p>
+    <p class="font-semibold">The machine reports downtime code {{ controllerDowntimeSignal }}, which has no reason set up.</p>
+    <p class="mt-1">Add a downtime reason with code {{ controllerDowntimeSignal }} so it is named here and on the Downtime page.<ng-container
+      *ngIf="auth.hasPermission('page:downtime')"> <a routerLink="/downtime" class="underline font-semibold">Add the reason code</a></ng-container></p>
   </div>
 
   <!-- TOP GRID -->
@@ -140,18 +155,18 @@
           class="bg-white dark:bg-[#383772] rounded-lg p-2 flex flex-1 min-w-0 justify-between items-center"
         >
 
-          <div class="min-w-0">
+          <div class="min-w-0 flex-1">
             <p class="text-sm ">
-              <span class="text-gray-500">Operator:</span> <span class="font-bold truncate">
+              <span class="text-gray-500">Operator:</span> <span class="font-bold block [overflow-wrap:anywhere]">
               {{ operator?.operator_name || '--' }}
             </span>
             </p>
 
             
 
-            <div class="flex">
-              <span class="text-gray-500">ID:</span>
-              <p class="font-bold ml-1 truncate">
+            <div class="flex min-w-0">
+              <span class="text-gray-500 shrink-0">ID:</span>
+              <p class="font-bold ml-1 min-w-0 [overflow-wrap:anywhere]">
                 {{ operator?.employee_id || '--' }}
               </p>
             </div>
@@ -181,7 +196,7 @@
       <div class="flex gap-2">
 
         <div class="bg-white bg-inner-inner rounded-lg p-2 flex flex-1 min-w-0 flex-col">
-          <span class="text-gray-700 dark:text-[#939393]">
+          <span class="text-gray-700 dark:text-[#cbd5e1]">
             Part Name
           </span>
 
@@ -195,7 +210,7 @@
 
         <div class="bg-white bg-inner-inner rounded-lg p-2 flex flex-1 min-w-0 flex-col">
           <!-- Part No, as on the Live Dashboard card -->
-          <span class="text-gray-700 dark:text-[#939393]">
+          <span class="text-gray-700 dark:text-[#cbd5e1]">
             Part No
           </span>
 
@@ -215,16 +230,19 @@
       <div class="flex gap-2">
 
         <div class="bg-white bg-inner-inner rounded-lg p-2 flex flex-1 min-w-0 flex-col">
-          <span class="text-gray-700 dark:text-[#939393]">
+          <span class="text-gray-700 dark:text-[#cbd5e1]">
             Plan
           </span>
           <span class="font-bold">
-            {{ job?.target_qty || 0 }}
+            {{ job?.target_basis === null ? '—' : (job?.target_qty ?? 0) }}
+          </span>
+          <span *ngIf="job?.target_basis === 'first_cycle_after_setting' || job?.target_basis === 'standard_cycle'" class="text-xs">
+            {{ job?.target_basis === 'first_cycle_after_setting' ? 'Estimated from the first cycle after Setting' : 'Estimated from the configured cycle time' }}
           </span>
         </div>
 
         <div class="bg-white bg-inner-inner rounded-lg p-2 flex flex-1 min-w-0 flex-col">
-          <span class="text-gray-700 dark:text-[#939393]">
+          <span class="text-gray-700 dark:text-[#cbd5e1]">
             Actual
           </span>
           <span class="font-bold">
@@ -239,7 +257,7 @@
     <div class="flex items-center justify-between gap-3 text-sm mt-2">
 
       <div class="flex items-center gap-2 min-w-0">
-        <span class="text-gray-700 dark:text-[#939393] shrink-0">
+        <span class="text-gray-700 dark:text-[#cbd5e1] shrink-0">
           Mode
         </span>
 
@@ -256,7 +274,7 @@
       </div>
 
       <div class="flex items-center gap-1 shrink-0">
-        <span class="text-gray-700 dark:text-[#939393]">
+        <span class="text-gray-700 dark:text-[#cbd5e1]">
           Setup
         </span>
 
@@ -290,14 +308,14 @@
         <div class="flex items-center gap-2">
           <span class="w-2 h-full rounded-md bg-green-500 flex-shrink-0"></span>
           <div>
-            <p class="text-sm text-gray-700 dark:text-[#939393]">Running Time <app-metric-help topic="run_time" basis="shift"></app-metric-help></p>
+            <p class="text-sm text-gray-700 dark:text-[#cbd5e1]">Running Time <app-metric-help topic="run_time" basis="shift"></app-metric-help></p>
             <p class="font-semibold text-md leading-tight">{{ formatDuration(runTime) }}</p>
           </div>
         </div>
         <div class="flex items-center gap-2">
           <span class="w-2 h-full rounded-md yellow flex-shrink-0"></span>
           <div>
-            <p class="text-sm text-gray-700 dark:text-[#939393]">Idle Time <app-metric-help topic="idle_time" basis="shift"></app-metric-help></p>
+            <p class="text-sm text-gray-700 dark:text-[#cbd5e1]">Idle Time <app-metric-help topic="idle_time" basis="shift"></app-metric-help></p>
             <p class="font-semibold text-md leading-tight">{{ formatDuration(idleTime) }}</p>
           </div>
         </div>
@@ -312,21 +330,21 @@
         </p>
         <div class="grid grid-cols-2 gap-2">
           <div class="bg-[#c5ccff] bg-inner-inner rounded-xl flex items-center gap-2 px-3 py-2 justify-center">
-            <div class="text-sm text-gray-700  dark:text-[#939393] leading-tight">
-              <span class="font-medium">{{shift?.shift_code}}</span><br>
+            <div class="text-sm text-gray-700  dark:text-[#cbd5e1] leading-tight">
+              <span class="font-medium">{{ shift?.shift_name || shift?.shift_code }}</span><br>
             </div>
             <span class="text-gray-400 font-medium">›</span>
             <div class="flex flex-col justify-center items-center gap-0">
               <span class="text-sm font-bold text-gray-900 dark:text-white">{{ power?.shift_kwh == null ? '--' : (power.shift_kwh | number:'1.3-3') }}</span>
-              <span class="text-xs text-gray-700 dark:text-[#939393] ml-0.5 -mt-1">kWh</span>
+              <span class="text-xs text-gray-700 dark:text-[#cbd5e1] ml-0.5 -mt-1">kWh</span>
             </div>
           </div>
           <div class="bg-[#bceaff] bg-inner-inner rounded-xl flex items-center gap-2 px-3 py-2 justify-center">
-            <div class="text-sm text-gray-700 dark:text-[#939393] leading-tight font-medium">Total</div>
+            <div class="text-sm text-gray-700 dark:text-[#cbd5e1] leading-tight font-medium">Total</div>
             <span class="text-gray-400 font-medium">›</span>
             <div class="flex flex-col justify-center items-center">
               <span class="text-sm font-bold text-gray-900 dark:text-white">{{ power?.total_kwh == null ? '--' : (power.total_kwh | number:'1.3-3') }}</span>
-              <span class="text-xs text-gray-700 dark:text-[#939393] ml-0.5 -mt-1">kWh</span>
+              <span class="text-xs text-gray-700 dark:text-[#cbd5e1] ml-0.5 -mt-1">kWh</span>
             </div>
           </div>
         </div>
@@ -360,7 +378,7 @@
             <span class="text-sm font-bold" style="color:#3B4CCA">
               {{ oee?.oee || 0 }}%
             </span>
-            <span class="text-base text-gray-800  dark:text-[#939393] -mt-1 font-bold">OEE</span>
+            <span class="text-base text-gray-800  dark:text-[#cbd5e1] -mt-1 font-bold">OEE</span>
           </div>
         </div>
 
@@ -369,21 +387,21 @@
           <div class="flex items-center gap-2">
             <span class="w-3 h-3 rounded-full flex-shrink-0" style="background:#22c55e"></span>
             <div>
-              <p class="text-sm text-gray-700 dark:text-[#939393] leading-none">Availability <app-metric-help topic="availability" basis="shift"></app-metric-help></p>
+              <p class="text-sm text-gray-700 dark:text-[#cbd5e1] leading-none">Availability <app-metric-help topic="availability" basis="shift"></app-metric-help></p>
               <p class="font-bold text-base leading-tight">{{ oee?.availability || 0 }}%</p>
             </div>
           </div>
           <div class="flex items-center gap-2">
             <span class="w-3 h-3 rounded-full flex-shrink-0" style="background:#60a5fa"></span>
             <div>
-              <p class="text-sm text-gray-700 dark:text-[#939393] leading-none">Performance <app-metric-help topic="performance" basis="shift"></app-metric-help></p>
+              <p class="text-sm text-gray-700 dark:text-[#cbd5e1] leading-none">Performance <app-metric-help topic="performance" basis="shift"></app-metric-help></p>
               <p class="font-bold text-base leading-tight">{{ oee?.performance || 0 }}%</p>
             </div>
           </div>
           <div class="flex items-center gap-2">
             <span class="w-3 h-3 rounded-full flex-shrink-0" style="background:#a855f7"></span>
             <div>
-              <p class="text-sm text-gray-700 dark:text-[#939393] leading-none">Quality <app-metric-help topic="quality" basis="shift"></app-metric-help></p>
+              <p class="text-sm text-gray-700 dark:text-[#cbd5e1] leading-none">Quality <app-metric-help topic="quality" basis="shift"></app-metric-help></p>
               <p class="font-bold text-base leading-tight">{{ oee?.quality || 0 }}%</p>
             </div>
           </div>
@@ -409,7 +427,7 @@
           <div class="bg-[#dbffe8] bg-inner-inner rounded-xl flex flex-1 items-center gap-2 px-3 py-2 justify-center">
             <span class="flex items-center justify-center w-7 h-7 rounded-full bg-green-500 flex-shrink-0 text-white"><span class="material-icons text-[20px]" aria-hidden="true">check</span></span>
             <div>
-              <p class="text-sm text-gray-700 dark:text-[#939393] leading-none flex">Accepted <app-metric-help topic="accepted" basis="shift"></app-metric-help></p>
+              <p class="text-sm text-gray-700 dark:text-[#cbd5e1] leading-none flex">Accepted <app-metric-help topic="accepted" basis="shift"></app-metric-help></p>
               <p class="text-lg font-bold text-gray-900 dark:text-white leading-tight">{{ quality?.accepted || 0 }}</p>
             </div>
           </div>
@@ -417,7 +435,7 @@
           <div class="bg-[#ffdada] bg-inner-inner rounded-xl flex flex-1 items-center gap-2 px-3 py-2 justify-center">
             <span class="flex items-center justify-center w-7 h-7 rounded-full bg-red-500 flex-shrink-0 text-white"><span class="material-icons text-[20px]" aria-hidden="true">block</span></span>
             <div>
-              <p class="text-sm text-gray-700 dark:text-[#939393] leading-none flex">Rejected <app-metric-help topic="rejected" basis="shift"></app-metric-help></p>
+              <p class="text-sm text-gray-700 dark:text-[#cbd5e1] leading-none flex">Rejected <app-metric-help topic="rejected" basis="shift"></app-metric-help></p>
               <p class="text-lg font-bold text-gray-900 dark:text-white leading-tight">{{ quality?.rejected || 0 }}</p>
             </div>
           </div>

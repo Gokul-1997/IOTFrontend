@@ -78,16 +78,16 @@
       <!-- ACCOUNT (desktop) -->
       <div class="user-menu-wrap hidden xl:block relative">
         <button (click)="toggleUserMenu()" type="button" aria-haspopup="true" [attr.aria-expanded]="showUserMenu"
-          aria-controls="account-menu" [attr.aria-label]="'Account menu for ' + userName" #acctBtn
+          aria-controls="account-menu" aria-labelledby="account-user-name account-user-role account-menu-action" #acctBtn
           class="flex items-center gap-2 px-2 py-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition">
           <!-- the company's picture when it has one, else the first letter -->
           <span class="h-9 w-9 rounded-full bg-[#2b3990] flex items-center justify-center text-white font-semibold text-sm overflow-hidden shrink-0" aria-hidden="true">
             <img *ngIf="companyLogo; else letter" [appStoredImage]="companyLogo" [imageFallback]="noPerson" alt="" class="h-full w-full object-cover hdr-company-picture" />
-            <ng-template #letter>{{ userName.charAt(0).toUpperCase() }}</ng-template>
+            <ng-template #letter><span class="account-initial" [attr.data-initial]="userName.charAt(0).toUpperCase()"></span></ng-template>
           </span>
           <span class="text-left">
-            <span class="block text-sm font-medium dark:text-white leading-none">{{ userName }}</span>
-            <span class="block text-xs text-gray-600 dark:text-gray-400 leading-none mt-0.5">{{ userRole }}</span>
+            <span id="account-user-name" class="block text-sm font-medium dark:text-white leading-none">{{ userName + ' ' }}</span>
+            <span id="account-user-role" class="block text-xs text-gray-600 dark:text-gray-400 leading-none mt-0.5">{{ userRole + ' ' }}</span><span id="account-menu-action" class="sr-only">Account menu</span>
           </span>
           <span class="material-icons nav-chevron text-gray-500" [style.transform]="showUserMenu ? 'rotate(180deg)' : null" aria-hidden="true">expand_more</span>
         </button>

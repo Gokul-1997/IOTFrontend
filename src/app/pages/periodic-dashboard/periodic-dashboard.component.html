@@ -27,13 +27,13 @@
   </div>
   <!-- a new schedule, in the dialog every page uses; the plan's list is on Maintenance Details.
        Outside the filters, so a phone shows it without opening them. -->
-  <button type="button" class="mexa-submit" (click)="openSchedule()" aria-haspopup="dialog">
+  <button *ngIf="canEditSchedule && views.tab !== 'breakdown'" type="button" class="mexa-submit" (click)="openSchedule()" aria-haspopup="dialog">
     <span class="ui-tab-icon material-icons" aria-hidden="true">sticky_note_2</span>
     Create Ticket
   </button>
 </form>
 
-<div class="last-updated-vertical">
+<div *ngIf="views.tab !== 'breakdown'" class="last-updated-vertical">
   <svg
     class="refresh-icon"
     xmlns="http://www.w3.org/2000/svg"
@@ -66,13 +66,13 @@
   <app-skeleton kind="kpis" [count]="5" label="Loading dashboard"></app-skeleton>
 </ng-container>
 
-<ng-container *ngIf="views.has('kpis')">
+<ng-container *ngIf="views.tab !== 'breakdown' && views.has('kpis')">
 
   <!-- No plan means no tickets are ever generated. A setup gap, not an
        empty result, so it is said in words with the fix attached. -->
   <p *ngIf="isUnconfigured" class="mexa-note mexa-note-warn" role="status">
     <strong>No maintenance plan yet</strong> — tickets come from the schedules in the plan.
-    <button type="button" class="mexa-note-action" (click)="openSchedule()" aria-haspopup="dialog">Add a schedule</button>
+    <button *ngIf="canEditSchedule" type="button" class="mexa-note-action" (click)="openSchedule()" aria-haspopup="dialog">Add a schedule</button>
   </p>
 
   <!-- ══════════ KPI TILES ══════════
@@ -149,6 +149,9 @@
                     label="Schedule views"></app-dash-view-tabs>
 
 <div class="ui-tab-content">
+  <div *ngIf="views.tab === 'breakdown'" id="dashPanel-breakdown" role="tabpanel" aria-labelledby="dashTab-breakdown">
+    <app-preventive-dashboard [machines]="machines" [selectedMachine]="selectedMachine"></app-preventive-dashboard>
+  </div>
   <div *ngIf="views.tab === 'charts'" id="dashPanel-charts" role="tabpanel" aria-labelledby="dashTab-charts" class="mexa-card">
   <div *ngIf="loading && !views.has('charts')" class="mexa-grid lg:grid-cols-3">
     <section class="mexa-card" *ngFor="let i of [1, 2, 3]"><app-skeleton kind="chart" label="Loading the charts"></app-skeleton></section>
@@ -300,7 +303,7 @@
               </td>
               <td class="num whitespace-nowrap">
                 {{ u.due_date | date:'d MMM y' }}
-                <span class="mexa-rank-sub" [style.color]="u.is_overdue ? 'var(--mexa-bad)' : null">
+                <span class="mexa-rank-sub" [style.color]="u.is_overdue ? 'var(--mexa-bad-ink)' : null">
                   {{ dueLabel(u.due_date, u.is_overdue) }}
                 </span>
               </td>
@@ -369,7 +372,7 @@
               <td class="strong">{{ frequencyLabel(f.frequency) }}</td>
               <td class="num qty">{{ f.open }}</td>
               <td class="num qty">{{ f.completed }}</td>
-              <td class="num qty" [style.color]="f.overdue ? 'var(--mexa-bad)' : null">{{ f.overdue }}</td>
+              <td class="num qty" [style.color]="f.overdue ? 'var(--mexa-bad-ink)' : null">{{ f.overdue }}</td>
               <td class="num whitespace-nowrap col-md">
                 {{ f.next_due_at ? (f.next_due_at | date:'d MMM y') : '--' }}
               </td>
@@ -439,7 +442,7 @@
             <span class="material-icons" aria-hidden="true">picture_as_pdf</span>{{ exporting === 'pdf' ? 'Preparing…' : 'PDF' }}
           </button>
         </span>
-        <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="runEngine()" [disabled]="running">
+        <button *ngIf="canRunSchedules" type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="runEngine()" [disabled]="running">
           <span class="material-icons" aria-hidden="true">playlist_add_check</span>{{ running ? 'Generating…' : 'Generate due tickets' }}
         </button>
         <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="reset()"><span class="material-icons" aria-hidden="true">restart_alt</span>Reset filters</button>
@@ -480,7 +483,7 @@
             <td class="col-lg">{{ frequencyLabel(t.frequency) }}</td>
             <td class="num whitespace-nowrap">
               {{ t.due_date | date:'d MMM y' }}
-              <span *ngIf="t.is_overdue" class="mexa-rank-sub" style="color:var(--mexa-bad)">overdue</span>
+              <span *ngIf="t.is_overdue" class="mexa-rank-sub" style="color:var(--mexa-bad-ink)">overdue</span>
             </td>
             <td><span class="mexa-badge" [ngClass]="statusBadge(t.status)">{{ statusWord(t.status) }}</span></td>
             <td class="num whitespace-nowrap col-lg">
@@ -549,6 +552,7 @@
             <th class="col-lg" scope="col" mexaCol="grace_days">Grace</th>
             <th class="col-md" scope="col" mexaCol="assigned_to_name">Assignee</th>
             <th scope="col" mexaCol="active">Active</th>
+            <th *ngIf="canEditSchedule || canStopSchedule" scope="col">Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -567,9 +571,13 @@
                 {{ s.is_active ? 'Active' : 'Off' }}
               </span>
             </td>
+            <td *ngIf="canEditSchedule || canStopSchedule">
+              <button *ngIf="canEditSchedule && s.is_active" type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="editSchedule(s)">Edit</button>
+              <button *ngIf="canStopSchedule && s.is_active" type="button" class="ui-btn ui-btn-danger-ghost ui-btn-sm" (click)="deleteSchedule(s)">Stop</button>
+            </td>
           </tr>
           <tr *ngIf="!schedules.length">
-            <td colspan="7" class="mexa-empty">
+            <td [attr.colspan]="canEditSchedule || canStopSchedule ? 8 : 7" class="mexa-empty">
 
               <div class="mexa-empty">
         
