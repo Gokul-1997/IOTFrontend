@@ -57,17 +57,19 @@ test('expired invitation shows a usable way to request another link', async ({ p
   await expect(page).toHaveURL(/\/forgot-password$/);
 });
 
-test('forgot password explains the email and shows the generic response', async ({ page }) => {
+test('forgot password explains the email and says where the link went', async ({ page }) => {
   await page.route('**/api/auth/forgot-password', async route => {
     expect(route.request().postDataJSON()).toEqual({ email: 'admin@example.test' });
-    await route.fulfill({ json: { success: true, message: 'If the account exists, a reset link has been sent' } });
+    await route.fulfill({ json: { success: true, email: 'admin@example.test', delivery: 'sent',
+      message: 'We sent a password reset link to admin@example.test. It works for 15 minutes. If it is not in your inbox, check the spam folder.' } });
   });
   await page.goto('/forgot-password');
   await expect(page.getByText(/The link is valid for 15 minutes/)).toBeVisible();
   await page.getByLabel('Email', { exact: true }).fill('admin@example.test');
   await page.getByRole('button', { name: 'Send Reset Link' }).click();
-  await expect(page.getByRole('status')).toContainText('If the account exists');
-  await expect(page.getByRole('status')).toContainText('inbox or spam');
+  await expect(page.getByRole('status')).toContainText('Check your email');
+  await expect(page.getByRole('status')).toContainText('We sent a password reset link to admin@example.test');
+  await expect(page.getByRole('status')).toContainText('check the spam folder');
 });
 
 test('setup form fits a phone and password visibility controls remain independent', async ({ page }) => {
