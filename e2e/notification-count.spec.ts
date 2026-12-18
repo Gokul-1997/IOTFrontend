@@ -38,8 +38,14 @@ test('moving between pages, opening the bell and re-rendering ask for the count 
   await page.goto('/profile');
   await expect(bell(page)).toHaveAttribute('aria-label', 'Notifications, 2 unread');
 
+  const account = page.getByRole('button', { name: /Account menu$/ });
+  await account.click();
+  await page.getByRole('button', { name: 'Get the desktop app' }).click();
+  await page.getByRole('button', { name: 'Continue in browser' }).click();
+  await expect(bell(page)).toHaveAttribute('aria-label', 'Notifications, 2 unread');
+
   for (const link of ['Settings', 'Notifications', 'My Profile']) {
-    await page.getByRole('button', { name: /^Account menu/ }).click();
+    await account.click();
     await page.getByRole('link', { name: link }).click();
     await expect(bell(page)).toHaveAttribute('aria-label', 'Notifications, 2 unread');
   }
