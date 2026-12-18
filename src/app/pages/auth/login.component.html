@@ -57,7 +57,7 @@ hover:scale-105 transition">
     </div>
   </div>
   <!-- RIGHT SIDE LOGIN -->
-  <div class="flex flex-1 items-center justify-center px-6">
+  <div class="flex flex-1 items-center justify-center px-6 pt-20 pb-6 lg:py-20">
     <div class="w-full max-w-md">
       <!-- Logo -->
        <!-- <div class="flex justify-center">
@@ -159,6 +159,13 @@ hover:scale-105 transition">
         </button>
       </form>
       </div>
+      @if (installer.available()) {
+        <button type="button" aria-haspopup="dialog" (click)="installer.open()"
+                class="mx-auto mt-4 flex items-center justify-center gap-2 rounded-lg py-3 px-4 text-sm font-semibold text-[#2b3990] hover:bg-[#f2f4ff] dark:text-[#bccaff] dark:hover:bg-[#162d4e]">
+          <span class="material-icons text-xl" aria-hidden="true">{{ installer.mobile ? 'add_to_home_screen' : 'desktop_windows' }}</span>
+          {{ installer.label }}
+        </button>
+      }
     </div>
   </div>
 </div>

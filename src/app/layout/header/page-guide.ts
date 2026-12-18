@@ -65,6 +65,7 @@ const actions: [RegExp, string][] = [
   [/^charts?$/i, 'Compare the current selection graphically.'],
   [/details|history|view record/i, 'Inspect the records and time periods behind a summary.'],
   [/^reset (password|link)|send reset|forgot password/i, 'Use the email recovery flow to set a new password.'],
+  [/get the desktop app|add to home screen/i, 'See optional ways to install MEXA or continue in this browser.'],
   [/change password/i, 'Verify your current password and choose a new one.'],
   [/password/i, 'Show or hide the characters in this password field.'],
   [/^sign in|^log in/i, 'Verify your account and open your permitted pages.'],
@@ -134,7 +135,7 @@ export function buildGuide(url: string, root: Element): GuideStep[] {
     steps.push({ title: 'Around MEXA', items: [
       { label: 'Logo and menus', text: 'The logo opens your first available page. Open a menu to see the pages enabled for your role.' },
       { label: 'Theme and alerts', text: 'The sun or moon switches the theme. The bell, when available, opens your notifications.' },
-      { label: 'Account', text: 'Open your picture or initials for profile settings and sign out. On small screens, use the menu button.' },
+      { label: 'Account', text: 'Open your picture or initials for profile settings, installation options when available and sign out. On small screens, use the menu button.' },
     ] });
   }
   return steps;

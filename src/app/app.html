@@ -1,2 +1,7 @@
 
 <router-outlet />
+@defer (when installer.opened()) {
+  @if (installer.opened()) {
+    <app-install-dialog />
+  }
+}

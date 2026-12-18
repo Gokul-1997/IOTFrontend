@@ -1,0 +1,47 @@
+<dialog #dialog aria-labelledby="install-title" aria-describedby="install-detail" (close)="app.opened.set(false)">
+  <div class="top">
+    <img width="94" height="34" src="/images/logo/STM_Mexa_logo.svg" alt="STM MEXA">
+    <button type="button" aria-label="Close install options" (click)="dialog.close()">
+      <span class="material-icons" aria-hidden="true">close</span>
+    </button>
+  </div>
+  <h2 id="install-title">{{ app.mobile ? 'MEXA on your home screen' : 'MEXA on your desktop' }}</h2>
+  <p id="install-detail">Open your dashboard in its own window. Use your usual MEXA account and stay connected for live readings.</p>
+  <div role="status">{{ app.message() }}</div>
+  @if (!app.installed()) {
+    <section>
+      <h3><span aria-hidden="true" class="material-icons">{{ app.mobile ? 'smartphone' : 'desktop_windows' }}</span>
+        {{ app.mobile ? 'Home screen shortcut' : 'Install from your browser' }}
+      </h3>
+      @if (app.canPrompt() || app.busy()) {
+        <button type="button" class="primary" (click)="app.install()" [disabled]="app.busy()">
+          {{ app.busy() ? 'Waiting for your browser…' : 'Install MEXA' }}
+        </button>
+      } @else if (app.mobile && apple) {
+        <p>In Safari, tap <b>Share</b>, then <b>Add to Home Screen</b> and <b>Add</b>.</p>
+      } @else if (app.mobile) {
+        <p>Open the Chrome menu, tap <b>Add to Home screen</b> and follow the instructions.</p>
+      } @else if (edge) {
+        <p>Choose the <b>App available</b> icon in the address bar, then select <b>Install</b>.</p>
+      } @else if (chrome) {
+        <p>Open the Chrome menu, choose <b>Cast, save, and share</b>, then <b>Install page as app</b>.</p>
+      } @else if (apple) {
+        <p>In Safari, choose <b>File</b> → <b>Add to Dock</b>, then select <b>Add</b>.</p>
+      } @else {
+        <p>Open this site in Chrome or Edge and choose the install icon in the address bar when available.</p>
+      }
+    </section>
+    @if (windows(); as setup) {
+      <section>
+        <h3><span aria-hidden="true" class="material-icons">download</span>Windows installer</h3>
+        <p>Windows x64 · Version {{ setup.version }} · {{ (setup.bytes / 1048576).toFixed(1) }} MB</p>
+        @if (setup.channel === 'test') {
+          <p class="notice">Unsigned build for internal testing only.</p>
+        }
+        <a class="download" [href]="'/downloads/' + setup.file" [download]="setup.file">Download for Windows (.exe)</a>
+        <details><summary>Verify download</summary>SHA-256<code>{{ setup.sha256 }}</code></details>
+      </section>
+    }
+  }
+  <button type="button" class="continue" (click)="dialog.close()">Continue in browser</button>
+</dialog>

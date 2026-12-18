@@ -50,6 +50,9 @@ test('sign-in help describes recovery and completes on a small screen', async ({
   await expect(dialog).toContainText('recovery link');
   await dialog.getByRole('button', { name: 'Next' }).click();
   await expect(dialog).toContainText('Show password');
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await expect(dialog).toContainText('Get the desktop app');
+  await expect(dialog).toContainText('continue in this browser');
   await dialog.getByRole('button', { name: 'Done' }).click();
   await expect(dialog).toHaveCount(0);
 });

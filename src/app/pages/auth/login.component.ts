@@ -1,5 +1,6 @@
+import { AppInstallService } from '../../shared/app-install/app-install.service';
 import { PageGuideComponent } from '../../layout/header/page-guide.component';
-import { Component, OnInit, OnDestroy, ChangeDetectorRef } from '@angular/core';
+import { Component, inject, OnInit, OnDestroy, ChangeDetectorRef } from '@angular/core';
 import { FormBuilder, Validators, ReactiveFormsModule, FormGroup } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
 import { CommonModule } from '@angular/common';
@@ -27,6 +28,7 @@ import { AuthService } from '../../core/services/auth.service';
 
 export class LoginComponent
     implements OnInit, OnDestroy {
+  readonly installer = inject(AppInstallService);
 
 
     // LOGIN

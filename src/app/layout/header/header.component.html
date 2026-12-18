@@ -110,6 +110,12 @@
           <a *ngIf="!isSntSuper" routerLink="/notifications" (click)="closeUserMenu()" class="acct-item">
             <span class="material-icons" aria-hidden="true">notifications_none</span> Notifications
           </a>
+          @if (installer.available()) {
+            <button type="button" class="acct-item" aria-haspopup="dialog" (click)="closeUserMenu(); acctBtn.focus(); installer.open()">
+              <span class="material-icons" aria-hidden="true">{{ installer.mobile ? 'add_to_home_screen' : 'desktop_windows' }}</span>
+              {{ installer.label }}
+            </button>
+          }
           <div class="border-t border-gray-100 dark:border-gray-700 my-1"></div>
           <button type="button" (click)="logout()" class="acct-item is-danger">
             <span class="material-icons" aria-hidden="true">logout</span> Sign Out
@@ -162,6 +168,12 @@
       <a *ngIf="!isSntSuper" routerLink="/notifications" (click)="toggleMobileMenu()" class="mm-item">
         <span class="material-icons" aria-hidden="true">notifications_none</span><span class="mm-label">Notifications</span>
       </a>
+      @if (installer.available()) {
+        <button type="button" class="mm-item" aria-haspopup="dialog" (click)="toggleMobileMenu(); menuBtn.focus(); installer.open()">
+          <span class="material-icons" aria-hidden="true">{{ installer.mobile ? 'add_to_home_screen' : 'desktop_windows' }}</span>
+          <span class="mm-label">{{ installer.label }}</span>
+        </button>
+      }
       <button type="button" (click)="logout()" class="mm-item is-danger">
         <span class="material-icons" aria-hidden="true">logout</span><span class="mm-label">Sign Out</span>
       </button>

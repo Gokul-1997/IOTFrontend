@@ -1,5 +1,6 @@
+import { AppInstallService } from '../../shared/app-install/app-install.service';
 import { PageGuideComponent } from './page-guide.component';
-import { Component, HostListener, OnInit, OnDestroy, ChangeDetectorRef } from '@angular/core';
+import { Component, inject, HostListener, OnInit, OnDestroy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { NavigationEnd, Router, RouterModule } from '@angular/router';
 import { Subscription, filter } from 'rxjs';
@@ -35,6 +36,7 @@ import { roleLabel } from '../../shared/account-role';
   `],
 })
 export class HeaderComponent implements OnInit, OnDestroy {
+  readonly installer = inject(AppInstallService);
 
   private grantsSub?: Subscription;
 

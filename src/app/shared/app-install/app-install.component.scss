@@ -1,0 +1,61 @@
+dialog {
+  --brand: #293c98;
+  --ink: #131d39;
+  --muted: #4c5870;
+  --border: #dfe4f1;
+  --surface: #f5f7fd;
+  --warning: #945000;
+  margin: auto;
+  width: min(448px, calc(100vw - 28px));
+  max-height: 92dvh;
+  padding: clamp(16px, 5vw, 26px);
+  border-radius: 20px;
+  background: white;
+  border: 0;
+  color: var(--ink);
+  box-shadow: 0 20px 80px #0c143751;
+  font-size: 15px;
+  line-height: 1.5;
+  overscroll-behavior: contain;
+}
+dialog::backdrop { background: #08103399; }
+:host-context(.dark) dialog {
+  --brand: #bdccff;
+  --ink: #f4f6ff;
+  --muted: #c8d0e1;
+  --border: #394562;
+  --surface: #172644;
+  --warning: #ffd99e;
+  background: #0f1c36;
+}
+.top, h3 { display: flex; align-items: center; gap: 10px; }
+.top { justify-content: space-between; margin-bottom: 14px; }
+.top img { background: white; border-radius: 6px; padding: 5px; }
+.top button { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; }
+.top button:hover { background: var(--surface); }
+button, summary, a { cursor: pointer; color: var(--brand); }
+:is(button, a, summary):focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+h2 { font-size: 24px; line-height: 1.24; font-weight: 750; }
+h3 { font-size: 16px; font-weight: 650; }
+h3 .material-icons { color: var(--brand); }
+p { margin-top: 7px; color: var(--muted); }
+[role=status]:not(:empty) { margin-top: 14px; color: var(--brand); }
+section { margin-top: 16px; background: var(--surface); border-radius: 13px; padding: 16px; border: 1px solid var(--border); }
+section p { font-size: 14px; }
+.primary, .download, .continue {
+  display: block;
+  text-align: center;
+  width: 100%;
+  border-radius: 10px;
+  margin-top: 14px;
+  padding: 10px;
+  font-weight: 600;
+}
+.primary { background: #2b3990; color: white; }
+.primary:hover { background: #1c296e; }
+.download { border: 1px solid var(--brand); }
+.download:hover, .continue:hover { text-decoration: underline; }
+.notice { color: var(--warning); }
+details { font-size: 13px; margin-top: 12px; color: var(--muted); }
+summary { margin-bottom: 4px; }
+code { display: block; overflow-wrap: anywhere; }

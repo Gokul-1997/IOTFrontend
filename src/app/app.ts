@@ -1,4 +1,6 @@
-import { Component } from '@angular/core';
+import { AppInstallService } from './shared/app-install/app-install.service';
+import { AppInstallComponent } from './shared/app-install/app-install.component';
+import { Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { AuthService } from './core/services/auth.service';
 import { ThemeService } from './core/services/theme.service';
@@ -8,11 +10,12 @@ import { startDialogA11y } from './core/ui/dialog-a11y';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet],
+  imports: [RouterOutlet, AppInstallComponent],
   templateUrl: './app.html',
   styleUrl: './app.scss'
 })
 export class App {
+  readonly installer = inject(AppInstallService);
   /* ThemeService applies the saved light/dark choice when it is created. The
      header's theme button used to create it on every signed-in page; the
      button is gone (the choice lives in Settings), so the app creates it —

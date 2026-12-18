@@ -20,6 +20,41 @@ Browser integration checks use mocked API fixtures; see the isolated Playwright
 configurations before running checks against a live environment. Auth fixture
 tokens never open live WebSocket connections.
 
+## Optional installation from the website
+
+Sign in normally to use MEXA in the browser. **Get the desktop app** is below
+Sign In and in the account menu. On phones use **Add to Home Screen**.
+The menu shows the browser's installation prompt when available, or instructions
+for the current platform. **Continue in browser** leaves the current page in place.
+Installed windows use the normal sign-in and permission checks. Live data needs
+a connection. MEXA does not cache operational records for offline use.
+
+Serve the site at the HTTPS origin root. Serve /manifest.webmanifest and /icons/
+as static assets. Keep the SPA fallback for application routes. The manifest starts
+at / so the user lands on the first authorized page. A normal web build includes
+browser installation and ships an empty downloads/windows.json.
+
+### Optional Windows x64 file
+
+Only Windows browsers on the hosted STM site or loopback check the file when the
+user opens the options. The client checks the file name, version, channel and
+HEAD response before showing the download link. No streaming through the API.
+
+1. Build the Windows setup with npm run package:win. Use a trusted code signing
+   certificate for a customer release. The input is the versioned EXE in electron-dist.
+2. For local testing, run npm run stage:windows -- --test. This copies the current
+   site into electron-dist/web-test and adds the test installer there only. Serve
+   the copy on localhost. Never deploy the test directory.
+3. For release, run npm run build on Windows. Set MEXA_SIGNER_THUMBPRINT to the
+   approved signing certificate thumbprint and run npm run stage:windows.
+   The script verifies Authenticode before adding the EXE and metadata to
+   dist/FrontendIOT/browser/downloads. A new web build resets the download offer.
+4. Deploy the site over HTTPS. Upload the versioned installer before its JSON
+   metadata. Allow GET and HEAD, preserve Content-Length, serve the EXE as a
+   binary attachment and windows.json as application/json. Exclude /downloads/
+   from the SPA rewrite and avoid caching the JSON. To disable the offer, publish
+   {} as windows.json. Remove old files from the host when retiring a version.
+
 ## Desktop packages
 
 ```sh
@@ -33,6 +68,18 @@ Install it, then use the MEXA Dashboard shortcut and sign in with a company acco
 Windows opens `https://stmmexa.stmcnc.com/dashboard` with the website's access checks
 and requires a connection. Changes to the hosted dashboard appear after web deployment.
 The Windows client restricts navigation to that HTTPS origin and provides no native bridge.
+
+### Updating existing Windows installations
+
+For dashboard and API changes, deploy the compatible backend first and then the
+web assets. Keep index.html revalidating and keep hashed chunks available for
+existing sessions during the rollout. Users can reopen the app after saving
+their work. There is no need to reinstall for those changes.
+
+For Electron security updates or changes to the desktop shell, bump the package
+version and rebuild and sign the installer. Test installing over the previous
+version on Windows and stage it with the steps above. Version 1.0.0 has no
+native auto-updater. Users need to run the newer installer for shell changes.
 
 For a customer rollout, verify the publisher signature and test on a Windows PC.
 Check the sign-in flow, permitted pages, live updates, reconnect, PDF/CSV downloads

@@ -11,7 +11,7 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "test:ci": "ng test --watch=false",
-    "test:desktop": "node --test electron/*.test.cjs",
+    "test:desktop": "node --test electron/*.test.cjs tools/desktop/*.test.cjs",
     "e2e": "playwright test",
     "e2e:ui": "playwright test --ui",
     "e2e:install": "playwright install --with-deps chromium",
@@ -20,7 +20,8 @@
     "package:mac": "ng build --configuration production && electron-builder --mac",
     "package:all": "ng build --configuration production && electron-builder --win --x64 --mac",
     "e2e:audit": "playwright test --config=playwright.audit.config.ts",
-    "audit:screens": "node tools/ui-audit/run.cjs"
+    "audit:screens": "node tools/ui-audit/run.cjs",
+    "stage:windows": "node tools/desktop/stage.cjs"
   },
   "build": {
     "appId": "com.stmcnc.iotdashboard",
