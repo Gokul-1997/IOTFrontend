@@ -326,6 +326,7 @@ async function mockApi(page: any) {
   await page.route('**/api/charts/meta*', json(meta));
   await page.route('**/api/dashboard/maintenance*', json(maintenance));
   await page.route('**/api/dashboard/preventive*',  json(preventive));
+  await page.route('**/api/dashboard/preventive/breakdowns?*', json(ok({ total: 3 })));
   // schedules/thresholds share the prefix, so the dashboard route is set last
   await page.route('**/api/dashboard/periodic/schedules*', json(ok([])));
   await page.route('**/api/dashboard/periodic*',    json(periodic));
@@ -340,8 +341,8 @@ async function mockApi(page: any) {
 /** Every screen must show the field, a title bar and at least one KPI tile. */
 const screens: { path: string; title: string; kpis: number; file: string }[] = [
   // the design's Maintenance screen has no KPI row: machine card, gauges, fans
-  { path: '/maintenance-dashboard',  title: 'Machine Health',             kpis: 0, file: 'mexa-02-maintenance.png' },
-  { path: '/periodic-maintenance',   title: 'Schedule Dashboard',    kpis: 5, file: 'mexa-04-periodic.png' },
+  { path: '/maintenance-dashboard',  title: 'Health',             kpis: 0, file: 'mexa-02-maintenance.png' },
+  { path: '/periodic-maintenance',   title: 'Schedule Dashboard',    kpis: 6, file: 'mexa-04-periodic.png' },
   { path: '/alarm-report',           title: 'Alarms',            kpis: 5, file: 'mexa-05-alarms.png' },
   { path: '/downtime-analysis',      title: 'Downtime Reason Analysis',          kpis: 6, file: 'mexa-06-downtime.png' },
   { path: '/operator-performance',   title: 'Operator Performance Dashboard',    kpis: 5, file: 'mexa-07-operator.png' },

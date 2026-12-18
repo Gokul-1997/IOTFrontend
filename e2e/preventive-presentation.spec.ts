@@ -5,6 +5,7 @@ async function mock(page: Page) {
   const breakdown: URL[] = [];
   const rules: URL[] = [];
   const schedule: URL[] = [];
+  const snapshots: URL[] = [];
   const today = new Date().toISOString();
   await page.route('**/api/**', route => route.fulfill({ json: { status: 'success', success: true, data: [] } }));
   await page.route('**/api/charts/meta*', route => route.fulfill({ json: { success: true, data: {
@@ -29,8 +30,60 @@ async function mock(page: Page) {
       { id: 1, alarm_type: 'SERVO OVERLOAD', threshold_count: 3, window_hours: 24, due_hours: 48, priority: 'HIGH', is_active: true }
     ] } });
   });
-  return { breakdown, rules, schedule };
+  await page.route('**/api/dashboard/preventive/breakdowns?*', route => {
+    const url = new URL(route.request().url());
+    snapshots.push(url);
+    const machine = Number(url.searchParams.get('machine_id'));
+    const rows = [
+      { machine_id: 1, machine_serial_no: 'CNC-01', ticket_count: 1, ticket_id: 70, title: 'Motor', status: 'ASSIGNED' },
+      { machine_id: 2, machine_serial_no: 'CNC-02', alarm_count: 1, alarm_id: 12, alarm_type: 'Pressure low' },
+      { machine_id: 3, machine_serial_no: 'CNC-03', ticket_count: 1, ticket_id: 72, title: 'Pump', status: 'OPEN',
+        alarm_count: 2, alarm_id: 40, alarm_type: 'No coolant', started_at: today }
+    ].filter(row => !machine || machine === row.machine_id);
+    const data = url.searchParams.has('count') ? { total: rows.length } :
+      { total: rows.length, data: rows, page: 1, totalPages: 1 };
+    return route.fulfill({ json: { status: 'success', data } });
+  });
+  return { breakdown, rules, schedule, snapshots };
 }
+
+test('Breakdown Count opens ticket-only, alarm-only and combined machines and follows the machine filter', async ({ authedPage: page }) => {
+  const { snapshots } = await mock(page);
+  await page.goto('/periodic-maintenance');
+  const count = page.getByRole('button', { name: /Breakdown Count/ });
+  await expect(count).toHaveText('3');
+  expect(snapshots.map(u => u.search)).toEqual(['?count=true']);
+  await count.click();
+  await expect(page.getByRole('heading', { name: /Current breakdowns/ })).toBeFocused();
+  const rows = page.getByRole('region', { name: 'Current breakdowns by machine' }).locator('tbody tr');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText('#70 · Motor (ASSIGNED)');
+  await expect(rows.nth(1)).toContainText('Pressure low');
+  await expect(rows.nth(2)).toContainText('#72 · Pump (OPEN)');
+  await expect(rows.nth(2)).toContainText('No coolant');
+  expect(snapshots[1].searchParams.get('page')).toBe('1');
+  await page.locator('#peMachine').selectOption({ label: 'CNC-02' });
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('Pressure low');
+  await page.getByRole('tab', { name: 'Charts', exact: true }).click();
+  await expect(count).toHaveText('1');
+  expect(snapshots.at(-1)?.searchParams.get('machine_id')).toBe('2');
+});
+
+test('a failed breakdown request can be retried and never reports a false zero', async ({ authedPage: page }) => {
+  await mock(page);
+  let attempts = 0;
+  await page.route('**/api/dashboard/preventive/breakdowns?*', route => ++attempts < 3
+    ? route.fulfill({ status: 503, json: { status: 'error' } })
+    : route.fulfill({ json: { status: 'success', data: { total: 0, data: [], totalPages: 1 } } }));
+  await page.goto('/periodic-maintenance');
+  const count = page.getByRole('button', { name: /Breakdown Count/ });
+  await expect(count).toHaveText('—');
+  await count.click();
+  await expect(page.getByText('Could not load current breakdowns.')).toBeVisible();
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByText('No current breakdowns.')).toBeVisible();
+});
 
 test('Schedule loads Breakdown on demand and retains machine, ticket and alarm-rule controls', async ({ authedPage: page }) => {
   const { breakdown, schedule, rules } = await mock(page);
@@ -81,10 +134,13 @@ test('legacy Breakdown link works for a Breakdown-only role and fits a phone', a
 test('Schedule editing is independent of manual ticket generation and general Maintenance', async ({ page }) => {
   await seedAuth(page, { user_type: 'company_user', roles: ['SCHEDULE EDITOR'],
     permissions: ['page:analytics-periodic:view', 'page:analytics-periodic:edit'] });
-  await mock(page);
+  const { snapshots } = await mock(page);
   await page.goto('/periodic-maintenance');
-  await expect(page.getByRole('button', { name: 'Create Ticket', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Create Ticket', exact: true })).toHaveCount(0);
+  await expect(page.getByText('Breakdown Count')).toHaveCount(0);
   await page.getByRole('tab', { name: 'Maintenance Details' }).click();
   await expect(page.getByRole('heading', { name: 'Schedule Tickets' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add schedule', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Generate due tickets' })).toHaveCount(0);
+  expect(snapshots).toHaveLength(0);
 });

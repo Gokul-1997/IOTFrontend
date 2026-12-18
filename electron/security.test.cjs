@@ -29,3 +29,15 @@ test('external links permit web URLs without launching local or executable proto
     assert.equal(externalUrl(value), null, value);
   }
 });
+
+test('Windows desktop stays on the MEXA HTTPS origin through login and redirects', () => {
+  const { dashboardNavigation, dashboardUrl } = require('./security');
+  assert.equal(dashboardUrl, 'https://stmmexa.stmcnc.com/dashboard');
+  assert.ok(dashboardNavigation(dashboardUrl));
+  assert.ok(dashboardNavigation('https://stmmexa.stmcnc.com/login?next=%2Fdashboard'));
+  for (const url of ['http://stmmexa.stmcnc.com', 'https://stmmexa.stmcnc.com.attacker.test/',
+    'https://stmmexa.stmcnc.com:8888/', 'https://other@stmmexa.stmcnc.com/', 'app://localhost/',
+    'file:///tmp/index.html', 'blob:https://stmmexa.stmcnc.com/b', 'garbage']) {
+    assert.equal(dashboardNavigation(url), false, url);
+  }
+});

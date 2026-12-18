@@ -21,6 +21,7 @@ import { DashPart, DashTab, DashViewHooks, DashViews, revealWhenShown, viewInUrl
 import { DashViewTabsComponent } from '../../shared/dash-view/dash-view-tabs.component';
 import { SearchSelectDirective } from '../../shared/search-select.directive';
 import { MEXA_TABLE } from '../../shared/table/mexa-table';
+import { ResolveAlarmComponent } from '../../shared/resolve-alarm/resolve-alarm.component';
 import { TableState } from '../../shared/table/table-state';
 
 /** Charts | Alarms Details, under the cards both share. */
@@ -41,7 +42,7 @@ const TABS: DashTab[] = [
 @Component({
   selector: 'app-alarm-dashboard',
   standalone: true,
-  imports: [DashViewTabsComponent, AutoApplyDirective, FilterPanelDirective, ReportDateDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent, MexaPagerComponent, SearchSelectDirective, ...MEXA_TABLE],
+  imports: [ResolveAlarmComponent, DashViewTabsComponent, AutoApplyDirective, FilterPanelDirective, ReportDateDirective, CommonModule, FormsModule, MatIconModule, NgApexchartsModule, SkeletonComponent, MexaPagerComponent, SearchSelectDirective, ...MEXA_TABLE],
   templateUrl: './alarm-dashboard.component.html'
 })
 export class AlarmDashboardComponent implements OnInit, OnDestroy, DashViewHooks {
@@ -177,6 +178,13 @@ export class AlarmDashboardComponent implements OnInit, OnDestroy, DashViewHooks
 
   /** Export is its own grant — a company can have this page without being able to take data off it. */
   get canExport(): boolean { return this.auth.hasAction('analytics-alarms', 'export'); }
+  get canResolve(): boolean { return this.auth.hasAction('alarms', 'resolve'); }
+
+  alarmResolved(): void {
+    this.views.cancel();
+    this.views.stale();
+    this.load();
+  }
 
   ngOnInit(): void {
     this.svc.getMeta()

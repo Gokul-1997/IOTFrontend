@@ -140,7 +140,7 @@
                 </button>
               </ng-template>
               <!-- resolving is its own permission (page:alarms:resolve); the API refuses it otherwise -->
-              <button *ngIf="canResolve" type="button" class="al-resolve" (click)="openResolve(alarm)">
+              <button *ngIf="canResolve" type="button" class="al-resolve" (click)="resolveDialog.open(alarm, durationText(alarm))">
                 <span class="material-icons" aria-hidden="true">done_all</span>Resolve
               </button>
             </div>
@@ -155,45 +155,7 @@
                   (pageChange)="filter.page = $event; load()" (limitChange)="filter.limit = $event; filter.page = 1; load()"></app-mexa-pager>
 </div>
 
-<!-- ── RESOLVE ── -->
-<div *ngIf="resolving" class="ui-overlay">
-  <div class="ui-dialog ui-dialog-sm" role="dialog" aria-modal="true" aria-labelledby="alResolveTitle">
-    <div class="ui-dialog-header">
-      <div>
-        <h2 id="alResolveTitle" class="ui-dialog-title">Resolve alarm</h2>
-        <p class="ui-dialog-subtitle">{{ resolving.machine_serial_no }}<ng-container *ngIf="resolving.alarm_code"> · {{ resolving.alarm_code }}</ng-container></p>
-      </div>
-      <button type="button" class="ui-close" (click)="closeResolve()" aria-label="Close without saving" [disabled]="resolveSaving">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5" aria-hidden="true">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
-        </svg>
-      </button>
-    </div>
-
-    <form (ngSubmit)="resolve()" class="contents" novalidate>
-      <div class="ui-dialog-body">
-        <div *ngIf="resolveError" class="ui-alert ui-alert-error mb-4" role="alert">{{ resolveError }}</div>
-        <div class="al-quote" [ngClass]="'al-' + sevOf(resolving.severity)">
-          <span class="al-sev" [ngClass]="'is-' + sevOf(resolving.severity)">
-            <span class="material-icons" aria-hidden="true">{{ SEV[sevOf(resolving.severity)].icon }}</span>{{ SEV[sevOf(resolving.severity)].label }}
-          </span>
-          <p>{{ alarmText(resolving) || 'No description from the machine' }}</p>
-          <p class="al-sub">Started {{ resolving.started_at | date:dateFormat(resolving.started_at) }}<ng-container *ngIf="durationText(resolving) as span">, {{ span }}</ng-container></p>
-        </div>
-        <label class="ui-label" for="al-note">What was done <span class="font-normal text-[var(--mexa-ink-3)]">(optional)</span></label>
-        <textarea id="al-note" name="note" rows="3" class="ui-input" maxlength="500" [(ngModel)]="resolveNote"></textarea>
-      </div>
-
-      <div class="ui-dialog-footer">
-        <button type="button" class="ui-btn ui-btn-ghost" (click)="closeResolve()" [disabled]="resolveSaving">Cancel</button>
-        <button type="submit" class="ui-btn ui-btn-primary" [disabled]="resolveSaving">
-          <span *ngIf="resolveSaving" class="ui-spinner" aria-hidden="true"></span>
-          {{ resolveSaving ? 'Resolving…' : 'Mark resolved' }}
-        </button>
-      </div>
-    </form>
-  </div>
-</div>
+<app-resolve-alarm #resolveDialog (resolved)="load()"></app-resolve-alarm>
 
 <!-- ── RAISE A TICKET ── -->
 <div *ngIf="ticketFor" class="ui-overlay">

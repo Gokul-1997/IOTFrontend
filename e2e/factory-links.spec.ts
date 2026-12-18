@@ -1,7 +1,7 @@
 import { test, expect, seedAuth } from './fixtures/auth';
 
 /*
- * Factory Overall: every tile and card opens the page with the records
+ * Factory 360°: every tile and card opens the page with the records
  * behind it, on the Factory's own day, shift and machine (21 Oct 2026 —
  * "redirect possible, other screens almost done"). The pages take the
  * filters from the address once and drop them, so their own filters are in
@@ -42,7 +42,7 @@ async function mock(page: any) {
 async function openFactory(page: any) {
   await page.setViewportSize({ width: 1400, height: 1000 });
   await page.goto('/factory');
-  await expect(page.getByRole('heading', { name: 'Overall Factory Dashboard' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Factory 360°' })).toBeVisible();
   await page.locator('#fShift').selectOption({ label: 'Morning' });
   await page.locator('#fMachine').selectOption({ label: 'VMC-2-F' });
   return page.locator('#fDate').inputValue();

@@ -63,7 +63,7 @@ test('factory dashboard renders in the MEXA design', async ({ authedPage: page }
 
   // the gradient field and the title bar are the design's two anchors
   await expect(page.locator('.mexa-shell')).toBeVisible();
-  await expect(page.locator('.mexa-titlebar')).toContainText('Overall Factory Dashboard');
+  await expect(page.locator('.mexa-titlebar')).toContainText('Factory 360°');
 
   // six tiles, in the order the design puts them
   await expect(page.locator('.mexa-kpi')).toHaveCount(6);

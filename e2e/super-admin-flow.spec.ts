@@ -717,8 +717,8 @@ test('Manage Access: if the current grants cannot be loaded, nothing is editable
  * Tariff settings carry those as their own boxes.
  */
 const analytics = [
-  ['factory', 'Factory Overall', ['view']],
-  ['maintenance', 'Machine Health', ['view']],
+  ['factory', 'Factory 360°', ['view']],
+  ['maintenance', 'Health', ['view']],
   ['preventive', 'Schedule · Breakdown', ['view']],
   ['periodic', 'Schedule', ['view', 'export']],
   ['alarms', 'Alarms Dashboard', ['view', 'export']],
@@ -768,7 +768,7 @@ test('Manage Access: the nine dashboards are separate modules under Analytics, e
   const energy = page.locator('.ui-dialog-lg .border', { has: page.getByText('Energy Dashboard', { exact: true }) }).last();
   await expect(energy.getByText('Export', { exact: true })).toBeVisible();
   await expect(energy.getByText('Tariff Settings', { exact: true })).toBeVisible();
-  const factory = page.locator('.ui-dialog-lg .border', { has: page.getByText('Factory Overall', { exact: true }) }).last();
+  const factory = page.locator('.ui-dialog-lg .border', { has: page.getByText('Factory 360°', { exact: true }) }).last();
   await expect(factory.getByText('Export', { exact: true })).toHaveCount(0);
 
   await expect(page.getByText('5 permission(s) selected')).toBeVisible();

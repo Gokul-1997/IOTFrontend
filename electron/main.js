@@ -1,7 +1,7 @@
-const { app, BrowserWindow, protocol, net, shell } = require('electron');
+const { app, BrowserWindow, protocol, net, shell, dialog } = require('electron');
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { appUrl, externalUrl, appFile } = require('./security');
+const { appUrl, externalUrl, appFile, dashboardUrl, dashboardNavigation } = require('./security');
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { secure: true, standard: true, supportFetchAPI: true, corsEnabled: true } }
@@ -20,7 +20,8 @@ function createWindow() {
       sandbox: true,
     },
     autoHideMenuBar: true,
-    title: 'IOT Dashboard',
+    title: 'MEXA Dashboard',
+    icon: path.join(__dirname, 'icon.png'),
     show: false,
   });
 
@@ -32,14 +33,42 @@ function createWindow() {
     if (external) shell.openExternal(external).catch(() => {});
     return { action: 'deny' };
   });
-  win.webContents.on('will-navigate', (event, url) => {
-    if (!appUrl(url)) event.preventDefault();
-  });
+  // Use the production origin for the Windows client so session cookies,
+  // live updates and access checks work exactly as in the website.
+  const hosted = app.isPackaged && process.platform === 'win32';
+  const guard = event => {
+    const url = event.url;
+    if (!(hosted ? dashboardNavigation(url) : appUrl(url))) event.preventDefault();
+  };
+  win.webContents.on('will-navigate', guard);
+  win.webContents.on('will-redirect', guard);
+  win.webContents.session.setPermissionRequestHandler((_wc, _permission, reply) => reply(false));
+  win.webContents.session.setPermissionCheckHandler(() => false);
 
-  win.loadURL('app://localhost/');
+  async function openDashboard() {
+    try {
+      await win.loadURL(hosted ? dashboardUrl : 'app://localhost/');
+    } catch (error) {
+      if (win.isDestroyed() || error.code === 'ERR_ABORTED') return;
+      const { response } = await dialog.showMessageBox(win, {
+        type: 'warning', title: 'MEXA Dashboard', message: 'Cannot connect to MEXA',
+        detail: 'Check your internet connection and try again.',
+        buttons: ['Retry', 'Close'], cancelId: 1, defaultId: 0,
+      });
+      if (win.isDestroyed()) return;
+      if (response === 0) void openDashboard();
+      else win.close();
+    }
+  }
+  void openDashboard();
 }
 
 app.whenReady().then(() => {
+  // A hosted Windows renderer never needs access to the local site.
+  if (app.isPackaged && process.platform === 'win32') {
+    createWindow();
+    return;
+  }
   const distPath = path.join(app.getAppPath(), 'dist', 'FrontendIOT', 'browser');
 
   protocol.handle('app', (request) => {

@@ -26,8 +26,8 @@ export const NAV_MENUS: NavItem[] = [
     label: 'Dashboards', icon: 'dashboard',
     children: [
       { label: 'Live Dashboard', path: '/dashboard', icon: 'sensors', permission: 'page:dashboard', hint: 'Every machine, right now' },
-      { label: 'Factory Overall', path: '/factory', icon: 'factory', permission: 'page:analytics-factory', hint: 'Whole factory at a glance' },
-      { label: 'Machine Health', path: '/maintenance-dashboard', icon: 'build_circle', permission: 'page:analytics-maintenance', hint: 'Machine condition and health' },
+      { label: 'Factory 360°', path: '/factory', icon: 'factory', permission: 'page:analytics-factory', hint: 'Whole factory at a glance' },
+      { label: 'Health', path: '/maintenance-dashboard', icon: 'build_circle', permission: 'page:analytics-maintenance', hint: 'Machine condition and health' },
       { label: 'Schedule', path: '/periodic-maintenance', icon: 'update', permission: ['page:analytics-periodic:view', 'page:analytics-preventive:view'], hint: 'Scheduled service and breakdown tickets' },
       { label: 'Alarms', path: '/alarm-report', icon: 'notifications_active', permission: 'page:analytics-alarms', hint: 'Alarm counts and trends' },
       { label: 'Downtime', path: '/downtime-analysis', icon: 'timer_off', permission: 'page:analytics-downtime', hint: 'Why machines stopped' },

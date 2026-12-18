@@ -5,7 +5,7 @@ import { ActivatedRoute } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { NgApexchartsModule } from 'ng-apexcharts';
 import { Subject, Subscription, takeUntil, catchError, of, Subject as RxSubject, debounceTime, distinctUntilChanged } from 'rxjs';
-import { PeriodicDashboardService } from './periodic-dashboard.service';
+import { BreakdownSnapshot, PeriodicDashboardService } from './periodic-dashboard.service';
 import { ToastService } from '../../core/services/toast.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ChartMemo } from '../../shared/chart-memo';
@@ -14,7 +14,7 @@ import { FilterPanelDirective } from '../../shared/filter-panel.directive';
 import { AutoApplyDirective } from '../../shared/auto-apply.directive';
 import { updatedLabel } from '../../shared/updated-label';
 import { MexaPagerComponent } from '../../shared/mexa-pager/mexa-pager';
-import { DashPart, DashTab, DashViewHooks, DashViews, viewInUrl, TileDrill } from '../../shared/dash-view/dash-view';
+import { DashPart, DashTab, DashViewHooks, DashViews, revealWhenShown, viewInUrl, TileDrill } from '../../shared/dash-view/dash-view';
 import { DashViewTabsComponent } from '../../shared/dash-view/dash-view-tabs.component';
 import { ConfirmService } from '../../shared/confirm/confirm.service';
 import { SearchSelectDirective } from '../../shared/search-select.directive';
@@ -53,9 +53,10 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   readonly canViewSchedule = this.auth.hasAction('analytics-periodic', 'view');
+  readonly canViewBreakdown = this.auth.hasAction('analytics-preventive', 'view');
   private readonly tabs: DashTab[] = [
     ...(this.canViewSchedule ? TABS : []),
-    ...(this.auth.hasAction('analytics-preventive', 'view')
+    ...(this.canViewBreakdown
       ? [{ key: 'breakdown', label: 'Breakdown', icon: 'build', parts: [] }]
       : [])
   ];
@@ -72,7 +73,7 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
 
   /* ── filters ── */
   machines: any[] = [];
-  /** The machines as the Create Ticket dialog's many-machines field offers them. */
+  /** The machines offered by the schedule dialog. */
   machineOptions: MultiOption[] = [];
   selectedMachine: number | null = null;
   search = '';
@@ -89,6 +90,10 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
   get dueFilter(): string { return this.drill.kind; }
   page = 1;
   readonly limit = 10;
+  breakdowns: BreakdownSnapshot | null = null;
+  breakdownError = false;
+  private breakdownSub = Subscription.EMPTY;
+  private breakdownKey = '';
 
   /* ── state ── */
   /** The page's data, each part merged in as it arrives. */
@@ -139,9 +144,7 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
   /** The machine the plan's schedules were asked for; null until Maintenance Details is opened. */
   private plansFor: string | null = null;
   private plansSub = Subscription.EMPTY;
-  /* Create Ticket opens its form in the dialog every page uses (30 Nov 2026,
-     the user: "all pages use a modal, but this one shows in the page —
-     why?"). The plan's list stays on Maintenance Details. */
+  /* Create and edit schedules from the Maintenance Plan. */
   scheduleOpen = false;
   /** Save was pressed: what is missing is said under its field. */
   scheduleTried = false;
@@ -222,10 +225,11 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
     this.views.show(tab);
     this.url.write(tab);
     this.ensureSchedules();
+    this.ensureBreakdowns();
     this.cdr.markForCheck();
   }
 
-  /** Create Ticket — the title bar's button, or the "no plan yet" note's: a new schedule, in the dialog. */
+  /** Open the new schedule dialog from the plan or its empty state. */
   openSchedule(): void {
     if (!this.canEditSchedule) return;
     this.scheduleForm = this.blankSchedule();
@@ -265,6 +269,11 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
 
   clearTile(): void { this.drill.clear(); this.page = 1; this.load(); }
 
+  openBreakdowns(): void {
+    this.setView('breakdown');
+    revealWhenShown('dashPanel-breakdown', 'peBreakdownTitle');
+  }
+
   changePage(delta: number): void {
     const next = this.page + delta;
     if (next < 1 || next > (this.data?.tickets?.totalPages || 1)) return;
@@ -277,7 +286,37 @@ export class PeriodicDashboardComponent implements OnInit, OnDestroy, DashViewHo
     this.errorMsg = '';
     this.views.load();
     this.ensureSchedules();
+    this.ensureBreakdowns();
     this.cdr.markForCheck();
+  }
+
+  /** Fetch just the count until Breakdown opens. Ticket filters do not change this snapshot. */
+  private ensureBreakdowns(): void {
+    const key = JSON.stringify([this.selectedMachine, this.views.tab === 'breakdown']);
+    if (!this.canViewBreakdown || key === this.breakdownKey) return;
+    this.breakdownKey = key;
+    this.loadBreakdowns();
+  }
+
+  loadBreakdowns(page = 1): void {
+    if (!this.canViewBreakdown) return;
+    this.breakdownSub.unsubscribe();
+    this.breakdowns = null;
+    this.breakdownError = false;
+    const details = this.views.tab === 'breakdown';
+    this.breakdownSub = this.svc.getBreakdowns(this.selectedMachine, details ? page : null, this.limit)
+      .pipe(takeUntil(this.destroy$), catchError(() => of(null)))
+      .subscribe(res => {
+        const snapshot = res?.data;
+        if (!snapshot || !Number.isInteger(snapshot.total) || (details && !Array.isArray(snapshot.data))) {
+          this.breakdownError = true;
+        } else if (details && page > (snapshot.totalPages ?? 1)) {
+          this.loadBreakdowns();
+        } else {
+          this.breakdowns = snapshot;
+        }
+        this.cdr.markForCheck();
+      });
   }
 
   /** Something changed the tickets or the plan (saved, stopped, generated): every part loads again. */

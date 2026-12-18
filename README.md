@@ -28,10 +28,25 @@ npm run package:win
 npm run package:mac
 ```
 
-The Electron shell loads the same Angular production assets. Signed release
-packages and real-device acceptance are separate deployment steps.
-The API server's `CORS_ORIGINS` must include `app://localhost` for desktop
-requests, alongside the configured web origin. The desktop scheme enforces CORS.
+The Windows x64 installer is in `electron-dist/MEXA-Dashboard-1.0.0-x64-Setup.exe`.
+Install it, then use the MEXA Dashboard shortcut and sign in with a company account.
+Windows opens `https://stmmexa.stmcnc.com/dashboard` with the website's access checks
+and requires a connection. Changes to the hosted dashboard appear after web deployment.
+The Windows client restricts navigation to that HTTPS origin and provides no native bridge.
+
+For a customer rollout, verify the publisher signature and test on a Windows PC.
+Check the sign-in flow, permitted pages, live updates, reconnect, PDF/CSV downloads
+and signing out before switching users. macOS and development use bundled assets
+and require the API to allow `app://localhost` in `CORS_ORIGINS`.
+
+## Dashboard and help
+
+Select the info icon on any page to read the guide. Use Next or Back to move
+between steps and Escape or Done to return. The guide does not perform actions.
+In Schedule, Breakdown Count counts a machine once even when several active
+faults and repair tickets apply. Open the card to inspect the matching machines.
+In Alarms Details, Resolve records a human response. Only controller data ends
+the alarm. A resolved alarm can therefore still appear in Breakdown.
 
 ## Assets and guides
 

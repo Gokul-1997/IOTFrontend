@@ -1,3 +1,4 @@
+import { PageGuideComponent } from '../../layout/header/page-guide.component';
 import { CommonModule } from "@angular/common";
 import { ChangeDetectorRef, Component, OnDestroy } from "@angular/core";
 import { AbstractControl, FormControl, FormGroup, ReactiveFormsModule, ValidationErrors, Validators } from "@angular/forms";
@@ -23,7 +24,7 @@ function passwordPolicyValidator(control: AbstractControl): ValidationErrors | n
   standalone: true,
   selector: 'app-reset-password',
   templateUrl: './reset-password.component.html',
-  imports: [CommonModule, ReactiveFormsModule, RouterModule, PasswordStrengthComponent],
+  imports: [PageGuideComponent, CommonModule, ReactiveFormsModule, RouterModule, PasswordStrengthComponent],
   styleUrls: ['./reset-password.component.scss']
 })
 export class ResetPasswordComponent implements OnDestroy {

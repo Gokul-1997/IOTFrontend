@@ -30,4 +30,14 @@ function appFile(root, value) {
     !path.isAbsolute(relative) ? file : null;
 }
 
-module.exports = { appUrl, externalUrl, appFile };
+const dashboardUrl = 'https://stmmexa.stmcnc.com/dashboard';
+
+function dashboardNavigation(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && url.origin === new URL(dashboardUrl).origin &&
+      !url.username && !url.password;
+  } catch { return false; }
+}
+
+module.exports = { appUrl, externalUrl, appFile, dashboardUrl, dashboardNavigation };

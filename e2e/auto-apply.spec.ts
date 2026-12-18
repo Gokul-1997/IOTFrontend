@@ -20,8 +20,8 @@ const day = (back: number) => new Date(Date.now() + 330 * 60000 - back * 86_400_
 
 type Screen = { path: string; title: string; api: RegExp; select: [label: string, option: string, param: string]; date?: string };
 const screens: Screen[] = [
-  { path: '/factory', title: 'Overall Factory Dashboard', api: /\/api\/dashboard\/factory\?/, select: ['Machine', 'CNC-02', 'machine_id=2'], date: 'Date' },
-  { path: '/maintenance-dashboard', title: 'Machine Health', api: /\/api\/dashboard\/maintenance\?/, select: ['Machine', 'CNC-02', 'machine_id=2'], date: 'Date' },
+  { path: '/factory', title: 'Factory 360°', api: /\/api\/dashboard\/factory\?/, select: ['Machine', 'CNC-02', 'machine_id=2'], date: 'Date' },
+  { path: '/maintenance-dashboard', title: 'Health', api: /\/api\/dashboard\/maintenance\?/, select: ['Machine', 'CNC-02', 'machine_id=2'], date: 'Date' },
   { path: '/periodic-maintenance', title: 'Schedule Dashboard', api: /\/api\/dashboard\/periodic\?/, select: ['Machine', 'CNC-02', 'machine_id=2'] },
   { path: '/alarm-report', title: 'Alarms', api: /\/api\/dashboard\/alarms\?/, select: ['Shift', 'Shift 2', 'shift_id=11'], date: 'From date' },
   { path: '/downtime-analysis', title: 'Downtime Reason Analysis', api: /\/api\/dashboard\/downtime\?/, select: ['Machine', 'CNC-02', 'machine_id=2'], date: 'From date' },

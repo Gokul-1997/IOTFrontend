@@ -45,7 +45,7 @@ test('menu offers only the dashboards the company was granted', async ({ page })
   await expect(menu.getByRole('link', { name: 'Alarms' })).toBeVisible();
 
   // every other dashboard is gone — including Live, which is a different grant
-  for (const label of ['Live Dashboard', 'Factory Overall', 'Maintenance', 'Breakdown',
+  for (const label of ['Live Dashboard', 'Factory 360°', 'Health',
                        'Schedule', 'Downtime', 'Operators', 'Energy']) {
     await expect(menu.getByRole('link', { name: label, exact: true }), `${label} must be hidden`).toHaveCount(0);
   }
@@ -92,7 +92,7 @@ test('a company with no grants at all is unrestricted, as before', async ({ page
   await page.setViewportSize({ width: 1500, height: 900 });
   await page.goto('/oee-dashboard');
   const menu = await openDashboardsMenu(page);
-  for (const label of ['Live Dashboard', 'Factory Overall', 'Operators', 'Energy']) {
+  for (const label of ['Live Dashboard', 'Factory 360°', 'Operators', 'Energy']) {
     await expect(menu.getByRole('link', { name: label, exact: true })).toBeVisible();
   }
 });

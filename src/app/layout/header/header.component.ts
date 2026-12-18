@@ -1,3 +1,4 @@
+import { PageGuideComponent } from './page-guide.component';
 import { Component, HostListener, OnInit, OnDestroy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { NavigationEnd, Router, RouterModule } from '@angular/router';
@@ -12,9 +13,26 @@ import { roleLabel } from '../../shared/account-role';
 @Component({
   standalone: true,
   selector: 'app-header',
-  imports: [CommonModule, RouterModule, NotificationBellComponent, StoredImageDirective],
+  imports: [PageGuideComponent, CommonModule, RouterModule, NotificationBellComponent, StoredImageDirective],
   templateUrl: './header.component.html',
-  styles: [`.account-initial::before { content: attr(data-initial); }`],
+  styles: [`
+    .account-initial::before { content: attr(data-initial); }
+    .user-menu-wrap .text-left { max-width: 148px; }
+    .user-menu-wrap .text-left > span { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+    /* Keep dropdowns outside the nav bounds. Reduce decoration before labels. */
+    header .nav-scroll { container-type: inline-size; }
+    @media (max-width: 1870px) { header { zoom: 1; } }
+    @container (max-width: 980px) {
+      .nav-scroll .nav-btn { padding-inline: 8px; font-size: 14px !important; }
+    }
+    @container (max-width: 820px) {
+      .nav-scroll .nav-btn > .material-icons:not(.nav-chevron) { display: none; }
+    }
+    @media (max-width: 360px) {
+      .header_inner { padding-inline: 8px; gap: 4px; }
+      .logo_top { width: 78px; }
+    }
+  `],
 })
 export class HeaderComponent implements OnInit, OnDestroy {
 

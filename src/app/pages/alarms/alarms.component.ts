@@ -19,6 +19,7 @@ import { EnumLabelPipe } from '../../shared/enum-label.pipe';
 import { alarmText, isOpenTicket } from '../../shared/alarm-text';
 import { RouterLink } from '@angular/router';
 import { MEXA_TABLE } from '../../shared/table/mexa-table';
+import { ResolveAlarmComponent } from '../../shared/resolve-alarm/resolve-alarm.component';
 import { TableState } from '../../shared/table/table-state';
 
 /** The same alarms counted without the severity filter (GET /api/alarms → summary). */
@@ -49,7 +50,7 @@ interface AlarmSummary { total: number; critical: number; still_on: number; mach
 @Component({
   selector: 'app-alarms',
   standalone: true,
-  imports: [FilterPanelDirective, CommonModule, FormsModule, RouterLink, MexaPagerComponent, SkeletonRowsComponent, StateComponent, SearchSelectDirective, EnumLabelPipe, ...MEXA_TABLE],
+  imports: [ResolveAlarmComponent, FilterPanelDirective, CommonModule, FormsModule, RouterLink, MexaPagerComponent, SkeletonRowsComponent, StateComponent, SearchSelectDirective, EnumLabelPipe, ...MEXA_TABLE],
   templateUrl: './alarms.component.html'
 })
 export class AlarmsComponent implements OnInit {
@@ -85,12 +86,6 @@ export class AlarmsComponent implements OnInit {
   }
   /** When the rows were read: "for 2 h" is measured to it, and stays put between renders. */
   now = Date.now();
-
-  /** The alarm whose Resolve dialog is open. */
-  resolving: any = null;
-  resolveNote = '';
-  resolveSaving = false;
-  resolveError = '';
 
   /*
    * Raising a ticket (29 Oct 2026, the user: "the ticket flow is not working
@@ -279,44 +274,6 @@ export class AlarmsComponent implements OnInit {
   /** The ticket still being worked on for this alarm, if there is one. */
   openTicketOf(alarm: any): number | null {
     return alarm.ticket_id && isOpenTicket(alarm.ticket_status) ? Number(alarm.ticket_id) : null;
-  }
-
-  /* ── resolve, in THE dialog ── */
-
-  openResolve(alarm: any): void {
-    this.resolving = alarm;
-    this.resolveNote = '';
-    this.resolveError = '';
-    this.cdr.markForCheck();
-  }
-
-  closeResolve(): void {
-    if (this.resolveSaving) return;
-    this.resolving = null;
-    this.cdr.markForCheck();
-  }
-
-  resolve(): void {
-    const alarm = this.resolving;
-    if (!alarm || this.resolveSaving) return;
-    this.resolveSaving = true;
-    this.resolveError = '';
-    this.cdr.markForCheck();
-    this.alarmService.resolveAlarm(alarm.id, this.resolveNote.trim()).subscribe({
-      next: () => {
-        this.resolveSaving = false;
-        this.resolving = null;
-        this.toast.success(`Alarm on ${alarm.machine_serial_no} resolved`);
-        this.load();
-      },
-      /* A failure used to leave the resolve box open forever with no hint
-         that nothing had happened. It says why, in the dialog. */
-      error: err => {
-        this.resolveSaving = false;
-        this.resolveError = err?.error?.message || 'Could not resolve this alarm. Try again.';
-        this.cdr.markForCheck();
-      }
-    });
   }
 
   /* ── raise a ticket, in THE dialog, filled in from the alarm ── */

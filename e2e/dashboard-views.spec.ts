@@ -184,7 +184,7 @@ test('on a phone the open tab is in view and nothing is pushed sideways', async 
 /*
  * Landing asks for the filter lists and the tiles and charts — nothing that
  * only the details tab shows: not its table, and not the lists behind its
- * Alarm rules and Create Ticket buttons, which load when those are opened.
+ * Alarm rules and Add schedule buttons, which load when those are opened.
  */
 const detailsOnly = /\/api\/dashboard\/preventive\/thresholds|\/api\/dashboard\/periodic\/schedules|\/api\/downtime\/reasons/;
 
@@ -213,13 +213,7 @@ test('Periodic: the plan is asked for when Maintenance Details is shown, and fol
   await page.waitForTimeout(300);
   expect(plans).toHaveLength(0);
 
-  // Create Ticket is a dialog (30 Nov 2026): it asks for no list
-  await page.getByRole('button', { name: 'Create Ticket' }).click();
-  await expect(page.getByRole('dialog', { name: 'Create Ticket' })).toBeVisible();
-  await page.getByRole('dialog', { name: 'Create Ticket' }).getByRole('button', { name: 'Cancel' }).click();
-  await page.waitForTimeout(300);
-  expect(plans).toHaveLength(0);
-
+  await expect(page.getByRole('button', { name: 'Create Ticket' })).toHaveCount(0);
   await page.getByRole('tab', { name: 'Maintenance Details' }).click();
   await expect(page.getByRole('heading', { name: 'Maintenance Plan' })).toBeVisible();
   await expect.poll(() => plans.length).toBe(1);

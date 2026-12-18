@@ -4,6 +4,25 @@ import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 
+export interface BreakdownSnapshot {
+  total: number;
+  page?: number;
+  totalPages?: number;
+  data?: Array<{
+    machine_id: number;
+    machine_serial_no: string;
+    ticket_count: number;
+    ticket_id: string | null;
+    title: string | null;
+    status: string | null;
+    alarm_count: number;
+    alarm_id: string | null;
+    alarm_type: string | null;
+    alarm_code: string | null;
+    started_at: string | null;
+  }>;
+}
+
 /* Phase 2 · Screen 4 — Periodic Maintenance.
    Shares charts/meta with Screens 1–3 so every dashboard offers the same
    machine list rather than four subtly different ones. */
@@ -41,6 +60,12 @@ export class PeriodicDashboardService {
     // which parts of the dashboard: the tiles, the charts, the tables (Backend dashboard/parts.js)
     if (params.part)       query.part       = params.part;
     return this.http.get<any>(`${this.api}/dashboard/periodic`, { params: query });
+  }
+
+  getBreakdowns(machine: number | null, page: number | null, limit: number) {
+    const params: Record<string, string | number> = page ? { page, limit } : { count: 'true' };
+    if (machine) params['machine_id'] = machine;
+    return this.http.get<{ data: BreakdownSnapshot }>(`${this.api}/dashboard/preventive/breakdowns`, { params });
   }
 
   /* ── the plan itself ── */

@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, OnChanges, SimpleChanges, Input, ChangeDetectorRef, inject } from '@angular/core';
+import { Component, OnInit, OnDestroy, OnChanges, SimpleChanges, Input, ChangeDetectorRef, inject, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -33,6 +33,7 @@ export class PreventiveDashboardComponent implements OnInit, OnDestroy, OnChange
   readonly views = new DashViews(this, TABS);
   @Input() machines: any[] = [];
   @Input() selectedMachine: number | null = null;
+  readonly rulesEvaluated = output<void>();
   readonly fromDate = this.istDate(-6);
   readonly toDate = this.istDate(0);
   search       = '';
@@ -298,6 +299,7 @@ export class PreventiveDashboardComponent implements OnInit, OnDestroy, OnChange
       next: res => {
         this.runningRules = false;
         this.toast.success(res?.message || 'Alarm rules evaluated');
+        this.rulesEvaluated.emit();
         this.reloadRules();
         this.reloadAll();
         this.cdr.markForCheck();

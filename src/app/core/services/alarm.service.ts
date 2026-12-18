@@ -14,7 +14,7 @@ export class AlarmService {
   constructor(private http: HttpClient) {}
 
   getAlarms(params: any = {}) { return this.http.get<any>(this.api, { params }); }
-  resolveAlarm(id: number, note: string) { return this.http.patch(`${this.api}/${id}/resolve`, { resolution_note: note }); }
+  resolveAlarm(id: number | string, note: string) { return this.http.patch(`${this.api}/${id}/resolve`, { resolution_note: note }); }
   getPreferences() { return this.http.get<any>(`${this.api}/preferences`); }
   updatePreferences(prefs: any) { return this.http.put<any>(`${this.api}/preferences`, prefs); }
 

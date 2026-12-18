@@ -323,6 +323,7 @@
       <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="drill('all')">Show all</button>
     </p>
 
+    <p class="mexa-card-hint">Open means the machine is still reporting the alarm. Marking it resolved records the repair without changing the machine status.</p>
     <div class="mexa-tablewrap is-scroll" tabindex="0" role="region" aria-label="Alarms — scroll to see every row and column">
 
       <table class="mexa-table" [mexaTable]="tbl">
@@ -331,6 +332,7 @@
           <tr>
             <th scope="col">#</th>
             <th scope="col" *ngFor="let c of columns" [ngClass]="c.cls || ''" [mexaCol]="c.key">{{ c.label }}</th>
+            <th scope="col" class="actions">Resolution</th>
           </tr>
         </thead>
         <tbody>
@@ -354,9 +356,19 @@
             <td class="qty">{{ hms(a.duration_seconds) }}</td>
             <td class="num whitespace-nowrap">{{ a.started_at | date:'d MMM y, h:mm:ss a' }}</td>
             <td class="num whitespace-nowrap">{{ a.ended_at ? (a.ended_at | date:'d MMM y, h:mm:ss a') : '-' }}</td>
+            <td class="actions">
+              <span *ngIf="a.is_resolved" class="mexa-badge mexa-badge-good">Resolved</span>
+              <ng-container *ngIf="!a.is_resolved">
+                <button *ngIf="canResolve && a.id; else pending" type="button" class="ui-btn ui-btn-ghost ui-btn-sm"
+                        (click)="resolveDialog.open(a)" aria-haspopup="dialog" [disabled]="loading">
+                  <mat-icon aria-hidden="true">done_all</mat-icon>Resolve
+                </button>
+                <ng-template #pending>Unresolved</ng-template>
+              </ng-container>
+            </td>
           </tr>
           <tr *ngIf="!data.alarms.data.length">
-            <td colspan="10">
+            <td colspan="11">
               
               <div class="mexa-empty">
               <div class="downtime-empty">
@@ -399,3 +411,4 @@
 </ng-container>
   </div>
 </div>
+<app-resolve-alarm #resolveDialog (resolved)="alarmResolved()"></app-resolve-alarm>

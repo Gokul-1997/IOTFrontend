@@ -1,3 +1,4 @@
+import { PageGuideComponent } from '../../layout/header/page-guide.component';
 import { Component, OnInit, OnDestroy, ChangeDetectorRef } from "@angular/core";
 import { CommonModule } from "@angular/common";
 import { ReactiveFormsModule, FormGroup, FormControl, Validators } from "@angular/forms";
@@ -28,6 +29,7 @@ export function forgotSentText(reply: ForgotReply | null | undefined, typed: str
     standalone: true,
 
     imports: [
+        PageGuideComponent,
         CommonModule,
         ReactiveFormsModule,
         RouterModule

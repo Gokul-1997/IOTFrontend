@@ -6,7 +6,7 @@
    - one quiet Resolve button and a ticket icon instead of two grey buttons;
    - the All | Critical | Non-critical switch with its counts above the table. */
 
-app-alarms {
+:is(app-alarms, app-resolve-alarm) {
   --al-critical: #dc2626;
   --al-noncritical: #d97706;
   --al-info: #2563eb;
@@ -143,7 +143,7 @@ app-alarms {
   }
 }
 
-:is(.dark, :root[data-theme="dark"]) app-alarms {
+:is(.dark, :root[data-theme="dark"]) :is(app-alarms, app-resolve-alarm) {
   --al-info-ink: #8fb8f5;
   .al-n { background: rgba(255, 255, 255, .08); }
   .al-seg button[aria-pressed="true"] { box-shadow: 0 0 0 1px var(--mexa-rule); }

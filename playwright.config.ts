@@ -32,7 +32,9 @@ export default defineConfig({
   webServer: process.env.BASE_URL
     ? undefined
     : {
-        command: 'npm start',
+        // Auth fixtures block all WebSockets. Disable Vite's development
+        // connection so console checks only see errors from the application.
+        command: 'npm start -- --no-hmr --no-live-reload',
         url: 'http://localhost:4200',
         reuseExistingServer: !process.env.CI,
         timeout: 120_000

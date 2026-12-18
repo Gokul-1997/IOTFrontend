@@ -25,12 +25,6 @@
       </select>
     </span>
   </div>
-  <!-- a new schedule, in the dialog every page uses; the plan's list is on Maintenance Details.
-       Outside the filters, so a phone shows it without opening them. -->
-  <button *ngIf="canEditSchedule && views.tab !== 'breakdown'" type="button" class="mexa-submit" (click)="openSchedule()" aria-haspopup="dialog">
-    <span class="ui-tab-icon material-icons" aria-hidden="true">sticky_note_2</span>
-    Create Ticket
-  </button>
 </form>
 
 <div *ngIf="views.tab !== 'breakdown'" class="last-updated-vertical">
@@ -63,7 +57,7 @@
      the page does not jump when the data lands. No values are shown —
      a placeholder reading would be a claim about a machine. -->
 <ng-container *ngIf="loading && !views.has('kpis')">
-  <app-skeleton kind="kpis" [count]="5" label="Loading dashboard"></app-skeleton>
+  <app-skeleton kind="kpis" [count]="canViewBreakdown ? 6 : 5" label="Loading dashboard"></app-skeleton>
 </ng-container>
 
 <ng-container *ngIf="views.tab !== 'breakdown' && views.has('kpis')">
@@ -138,6 +132,19 @@
         {{ data.kpis.compliance_basis.judged }} judged
       </p>
     </div>
+
+    <div *ngIf="canViewBreakdown" class="mexa-kpi kpi2 mexa-kpi-drill">
+      <div class="mexa-kpi-head">
+        <span id="peBreakdownLabel" class="mexa-kpi-label">Breakdown Count</span>
+        <span class="mexa-kpi-icon red" aria-hidden="true"><mat-icon>build</mat-icon></span>
+      </div>
+      <p class="mexa-kpi-value">
+        <button type="button" class="mexa-kpi-open" (click)="openBreakdowns()" aria-labelledby="peBreakdownLabel peBreakdownValue">
+          <span id="peBreakdownValue">{{ breakdowns?.total ?? (breakdownError ? '—' : '…') }}</span>
+        </button>
+      </p>
+      <p class="mexa-kpi-sub">{{ breakdownError ? 'Open to retry' : 'Affected machines' }}</p>
+    </div>
   </div>
 
 </ng-container>
@@ -150,7 +157,50 @@
 
 <div class="ui-tab-content">
   <div *ngIf="views.tab === 'breakdown'" id="dashPanel-breakdown" role="tabpanel" aria-labelledby="dashTab-breakdown">
-    <app-preventive-dashboard [machines]="machines" [selectedMachine]="selectedMachine"></app-preventive-dashboard>
+    <section class="mexa-card mb-4" aria-labelledby="peBreakdownTitle">
+      <div class="mexa-tablebar">
+        <h2 id="peBreakdownTitle" tabindex="-1" class="mexa-card-title mexa-card-title-left">
+          Current breakdowns <span *ngIf="breakdowns">({{ breakdowns.total }})</span>
+        </h2>
+        <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" [disabled]="!breakdowns && !breakdownError" (click)="loadBreakdowns()">
+          <mat-icon aria-hidden="true">refresh</mat-icon>{{ breakdownError ? 'Retry' : 'Refresh' }}
+        </button>
+      </div>
+      <p class="mexa-card-hint">Each machine with an open repair ticket or active fault appears once. Alarms stay active until the machine clears them. Routine schedules are excluded.</p>
+      <p *ngIf="breakdownError" class="mexa-note mexa-note-bad" role="alert">Could not load current breakdowns.</p>
+      <app-skeleton *ngIf="!breakdowns && !breakdownError" kind="table" [count]="3" label="Loading current breakdowns"></app-skeleton>
+      <p *ngIf="breakdowns?.total === 0" class="mexa-empty" role="status">No current breakdowns.</p>
+      <ng-container *ngIf="breakdowns && breakdowns.total">
+        <div class="mexa-tablewrap" tabindex="0" role="region" aria-label="Current breakdowns by machine">
+          <table class="mexa-table">
+            <caption class="sr-only">Machines with tickets or active alarms</caption>
+            <thead><tr>
+              <th scope="col">Machine</th><th scope="col">Source</th>
+              <th scope="col">Latest open ticket</th><th scope="col">Latest active alarm</th>
+              <th scope="col">Alarm started</th>
+            </tr></thead>
+            <tbody>
+              <tr *ngFor="let row of breakdowns.data">
+                <th class="strong" scope="row">{{ row.machine_serial_no }}</th>
+                <td>
+                  <span *ngIf="row.ticket_count" class="mexa-badge mexa-badge-info">Tickets {{ row.ticket_count }}</span>
+                  <span *ngIf="row.alarm_count" class="mexa-badge mexa-badge-bad">Alarms {{ row.alarm_count }}</span>
+                </td>
+                <td class="wrap">
+                  <ng-container *ngIf="row.ticket_id; else missing">#{{ row.ticket_id }} · {{ row.title }} ({{ row.status }})</ng-container>
+                </td>
+                <td class="wrap"><ng-container *ngIf="row.alarm_id; else missing">{{ row.alarm_code }} {{ row.alarm_type }}</ng-container></td>
+                <td>{{ row.started_at ? (row.started_at | date:'d MMM y, h:mm:ss a') : '—' }}</td>
+                <ng-template #missing>—</ng-template>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <app-mexa-pager [page]="breakdowns.page || 1" [totalPages]="breakdowns.totalPages || 1" [total]="breakdowns.total"
+                        [shown]="breakdowns.data?.length || 0" [limit]="limit" [sizes]="[limit]" (pageChange)="loadBreakdowns($event)"></app-mexa-pager>
+      </ng-container>
+    </section>
+    <app-preventive-dashboard [machines]="machines" [selectedMachine]="selectedMachine" (rulesEvaluated)="loadBreakdowns()"></app-preventive-dashboard>
   </div>
   <div *ngIf="views.tab === 'charts'" id="dashPanel-charts" role="tabpanel" aria-labelledby="dashTab-charts" class="mexa-card">
   <div *ngIf="loading && !views.has('charts')" class="mexa-grid lg:grid-cols-3">
@@ -531,10 +581,14 @@
                     (pageChange)="changePage($event - page)"></app-mexa-pager>
   </section>
 
-  <!-- ══════════ THE PLAN ══════════
-       Its schedules; Create Ticket (the title bar) adds one in the dialog. -->
+  <!-- ══════════ THE PLAN ══════════ -->
   <section class="mexa-card mt-4" id="pePlan" aria-labelledby="pePlanTitle">
-    <h2 id="pePlanTitle" tabindex="-1" class="mexa-card-title mexa-card-title-left">Maintenance Plan</h2>
+    <div class="mexa-tablebar">
+      <h2 id="pePlanTitle" tabindex="-1" class="mexa-card-title mexa-card-title-left">Maintenance Plan</h2>
+      <button *ngIf="canEditSchedule" type="button" class="ui-btn ui-btn-primary ui-btn-sm" (click)="openSchedule()" aria-haspopup="dialog">
+        <mat-icon aria-hidden="true">add</mat-icon>Add schedule
+      </button>
+    </div>
     <p class="mexa-card-hint">
       Each schedule generates tickets on its own cadence. Grace days delay when a
       ticket counts as overdue.
@@ -625,7 +679,7 @@
   <div class="ui-dialog ui-dialog-lg" role="dialog" aria-modal="true" aria-labelledby="peScHeading">
     <div class="ui-dialog-header">
       <div>
-        <h2 id="peScHeading" class="ui-dialog-title">{{ scheduleForm.id ? 'Edit schedule' : 'Create Ticket' }}</h2>
+        <h2 id="peScHeading" class="ui-dialog-title">{{ scheduleForm.id ? 'Edit schedule' : 'Add schedule' }}</h2>
         <p class="ui-dialog-subtitle">Maintenance on a cadence: the next ticket is raised now, and the one after it when that is done or due.</p>
       </div>
       <button type="button" class="ui-close" (click)="closeSchedule()" aria-label="Close without saving">

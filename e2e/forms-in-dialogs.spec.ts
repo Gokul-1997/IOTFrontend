@@ -276,9 +276,9 @@ test('the old /machines/create address opens the Machines list, not a dialog wit
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
-/* 30 Nov 2026, the user: "Schedule Dashboard — Create Ticket: all pages use a
+/* 30 Nov 2026, the user: "Schedule Dashboard — Add schedule: all pages use a
    modal, but this one shows in the page — why?" It is the same dialog now. */
-test('Schedule Dashboard: Create Ticket opens the dialog, checks what is missing, says why a save failed, saves, and shows where it went', async ({ authedPage: page }) => {
+test('Schedule Dashboard: Add schedule opens the dialog, checks what is missing, says why a save failed, saves, and shows where it went', async ({ authedPage: page }) => {
   await stubApi(page);
   const posted: any[] = [];
   await page.route('**/api/charts/meta*', json({ status: 'success', data: { machines: [{ id: 7, machine_serial_no: 'VMC - 7' }], shifts: [] } }));
@@ -298,9 +298,10 @@ test('Schedule Dashboard: Create Ticket opens the dialog, checks what is missing
   await page.goto('/periodic-maintenance');
   await expect(page.getByRole('tab', { name: 'Charts' })).toHaveAttribute('aria-selected', 'true');
 
-  // the title bar's button opens the dialog, over the page — not a form in the page
-  await page.getByRole('button', { name: 'Create Ticket' }).click();
-  const ct = dialog(page, 'Create Ticket');
+  // The maintenance plan opens a schedule dialog.
+  await page.getByRole('tab', { name: 'Maintenance Details' }).click();
+  await page.getByRole('button', { name: 'Add schedule' }).click();
+  const ct = dialog(page, 'Add schedule');
   await expect(ct).toBeVisible();
   await expect(page.locator('#pePlan form')).toHaveCount(0);
 
@@ -339,8 +340,8 @@ test('Schedule Dashboard: Create Ticket opens the dialog, checks what is missing
   expect(posted[1]).toMatchObject({ machine_ids: [7], title: 'Way lube refill', frequency: 'WEEKLY', next_due_at: '2026-12-01', grace_days: 2 });
 
   // Escape closes the dialog, as everywhere
-  await page.getByRole('button', { name: 'Create Ticket' }).click();
-  await expect(dialog(page, 'Create Ticket')).toBeVisible();
+  await page.getByRole('button', { name: 'Add schedule' }).click();
+  await expect(dialog(page, 'Add schedule')).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(dialog(page, 'Create Ticket')).toHaveCount(0);
+  await expect(dialog(page, 'Add schedule')).toHaveCount(0);
 });

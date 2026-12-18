@@ -1,7 +1,7 @@
 import { test, expect, localFixtureOrigin } from './fixtures/auth';
 
 /*
- * Schedule Dashboard → Create Ticket → Save schedule (27 Nov 2026, the user:
+ * Schedule Dashboard → Add schedule → Save schedule (27 Nov 2026, the user:
  * "ticket created but not showing in Upcoming, and Schedule not showing —
  * check this flow fully"). After saving: the plan lists the schedule, the
  * toast says a ticket was raised when one was due, Upcoming Maintenance shows
@@ -48,8 +48,8 @@ test('a saved schedule shows in the plan, in Upcoming and as a ticket', async ({
   const plan = page.locator('#pePlan');
   await expect(plan.getByText('No schedules configured yet.')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Create Ticket' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Create Ticket' });
+  await page.getByRole('button', { name: 'Add schedule' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add schedule' });
   await dialog.getByLabel('Machines').click();
   await page.getByRole('dialog', { name: 'Choose machines' }).getByRole('checkbox', { name: 'VMC - 7' }).check();
   await page.keyboard.press('Escape');

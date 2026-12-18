@@ -1,3 +1,4 @@
+import { PageGuideComponent } from '../../layout/header/page-guide.component';
 import { Component, OnInit, OnDestroy, ChangeDetectorRef } from '@angular/core';
 import { FormBuilder, Validators, ReactiveFormsModule, FormGroup } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
@@ -13,6 +14,7 @@ import { AuthService } from '../../core/services/auth.service';
     standalone: true,
 
     imports: [
+        PageGuideComponent,
         CommonModule,
         ReactiveFormsModule,
         RouterModule
