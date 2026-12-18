@@ -5,7 +5,7 @@ const path = require('node:path');
 const os = require('node:os');
 const { createHash } = require('node:crypto');
 const { stage } = require('./stage.cjs');
-const file = 'MEXA-Dashboard-' + require('../../package.json').version + '-x64-Setup.exe';
+const file = 'STM MEXA Setup ' + require('../../package.json').version + ' x64.exe';
 
 function fixture(t, text) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mexa-stage-'));
@@ -39,4 +39,16 @@ test('release rejects an unsigned binary without changing the download metadata'
 test('invalid files are never offered', async t => {
   const { root } = fixture(t, '<html>Not found</html>');
   await assert.rejects(stage(root, true), /Invalid Windows installer/);
+});
+
+test('Windows setup, shortcut and installed web app use the same STM MEXA name', () => {
+  const { build, version } = require('../../package.json');
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '../../public/manifest.webmanifest'), 'utf8'));
+  assert.equal(build.appId, 'com.stmcnc.iotdashboard');
+  assert.equal(build.productName, 'STM MEXA');
+  assert.equal(build.nsis.shortcutName, build.productName);
+  assert.equal(manifest.name, build.productName);
+  assert.equal(manifest.short_name, build.productName);
+  assert.equal(build.win.artifactName.replace('${version}', version)
+    .replace('${arch}', 'x64').replace('${ext}', 'exe'), file);
 });

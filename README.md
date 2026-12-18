@@ -63,8 +63,9 @@ npm run package:win
 npm run package:mac
 ```
 
-The Windows x64 installer is in `electron-dist/MEXA-Dashboard-1.0.0-x64-Setup.exe`.
-Install it, then use the MEXA Dashboard shortcut and sign in with a company account.
+The Windows x64 installer is in `electron-dist/STM MEXA Setup 1.0.1 x64.exe`.
+Close any running copy before installing version 1.0.1. Open the STM MEXA shortcut
+and sign in with a company account. The installed program is `STM MEXA.exe`.
 Windows opens `https://stmmexa.stmcnc.com/dashboard` with the website's access checks
 and requires a connection. Changes to the hosted dashboard appear after web deployment.
 The Windows client restricts navigation to that HTTPS origin and provides no native bridge.
@@ -78,7 +79,7 @@ their work. There is no need to reinstall for those changes.
 
 For Electron security updates or changes to the desktop shell, bump the package
 version and rebuild and sign the installer. Test installing over the previous
-version on Windows and stage it with the steps above. Version 1.0.0 has no
+version on Windows and stage it with the steps above. Versions 1.0.0 and 1.0.1 have no
 native auto-updater. Users need to run the newer installer for shell changes.
 
 For a customer rollout, verify the publisher signature and test on a Windows PC.

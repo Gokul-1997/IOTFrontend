@@ -11,7 +11,7 @@ export function validInstaller(value: unknown, local: boolean): value is Windows
   const item = value as Partial<WindowsInstaller>;
   return (item.channel === 'release' || (local && item.channel === 'test'))
     && typeof item.version === 'string' && /^\d+\.\d+\.\d+$/.test(item.version)
-    && item.file === 'MEXA-Dashboard-' + item.version + '-x64-Setup.exe'
+    && item.file === 'STM MEXA Setup ' + item.version + ' x64.exe'
     && typeof item.bytes === 'number' && Number.isSafeInteger(item.bytes) && item.bytes > 0
     && typeof item.sha256 === 'string' && /^[0-9a-f]{64}$/.test(item.sha256);
 }

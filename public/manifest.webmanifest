@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "MEXA Dashboard",
-  "short_name": "MEXA",
+  "name": "STM MEXA",
+  "short_name": "STM MEXA",
   "description": "Monitor your factory’s machines, production and alarms with STM MEXA.",
   "start_url": "/",
   "scope": "/",

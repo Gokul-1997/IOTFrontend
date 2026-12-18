@@ -18,7 +18,7 @@ function verifyPublisher(file) {
 
 async function stage(root, test) {
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error('Expected a numeric x.y.z package version.');
-  const file = 'MEXA-Dashboard-' + version + '-x64-Setup.exe';
+  const file = 'STM MEXA Setup ' + version + ' x64.exe';
   const source = path.join(root, 'electron-dist', file);
   const built = path.join(root, 'dist/FrontendIOT/browser');
   const out = test ? path.join(root, 'electron-dist/web-test') : built;

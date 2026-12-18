@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { validInstaller } from './windows-download';
 
 const entry = {
-  channel: 'release', version: '1.0.0', bytes: 117722313, sha256: 'c'.repeat(64),
-  file: 'MEXA-Dashboard-1.0.0-x64-Setup.exe',
+  channel: 'release', version: '1.0.1', bytes: 117722313, sha256: 'c'.repeat(64),
+  file: 'STM MEXA Setup 1.0.1 x64.exe',
 };
 
 describe('Windows download metadata', () => {

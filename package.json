@@ -1,7 +1,7 @@
 {
   "name": "frontend-iot",
-  "version": "1.0.0",
-  "description": "MEXA manufacturing dashboard",
+  "version": "1.0.1",
+  "description": "STM MEXA",
   "author": "STM CNC",
   "main": "electron/main.js",
   "scripts": {
@@ -25,7 +25,7 @@
   },
   "build": {
     "appId": "com.stmcnc.iotdashboard",
-    "productName": "MEXA Dashboard",
+    "productName": "STM MEXA",
     "copyright": "Copyright © 2026 STM CNC",
     "directories": {
       "output": "electron-dist"
@@ -37,7 +37,7 @@
     ],
     "win": {
       "icon": "electron/icon.png",
-      "artifactName": "MEXA-Dashboard-${version}-${arch}-Setup.${ext}",
+      "artifactName": "STM MEXA Setup ${version} ${arch}.${ext}",
       "target": [
         {
           "target": "nsis",
@@ -53,7 +53,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "MEXA Dashboard"
+      "shortcutName": "STM MEXA"
     },
     "mac": {
       "target": [
@@ -68,7 +68,7 @@
       "category": "public.app-category.business"
     },
     "dmg": {
-      "title": "MEXA Dashboard ${version}",
+      "title": "STM MEXA ${version}",
       "contents": [
         {
           "x": 130,

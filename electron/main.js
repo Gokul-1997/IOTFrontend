@@ -3,6 +3,8 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const { appUrl, externalUrl, appFile, dashboardUrl, dashboardNavigation } = require('./security');
 
+const productName = 'STM MEXA';
+
 protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { secure: true, standard: true, supportFetchAPI: true, corsEnabled: true } }
 ]);
@@ -20,11 +22,13 @@ function createWindow() {
       sandbox: true,
     },
     autoHideMenuBar: true,
-    title: 'MEXA Dashboard',
+    title: productName,
     icon: path.join(__dirname, 'icon.png'),
     show: false,
   });
 
+  // The hosted page can be deployed separately from the Windows client.
+  win.on('page-title-updated', event => event.preventDefault());
   win.once('ready-to-show', () => win.show());
 
   // Open external links in the system browser, not in Electron
@@ -51,7 +55,7 @@ function createWindow() {
     } catch (error) {
       if (win.isDestroyed() || error.code === 'ERR_ABORTED') return;
       const { response } = await dialog.showMessageBox(win, {
-        type: 'warning', title: 'MEXA Dashboard', message: 'Cannot connect to MEXA',
+        type: 'warning', title: productName, message: 'Cannot connect to STM MEXA',
         detail: 'Check your internet connection and try again.',
         buttons: ['Retry', 'Close'], cancelId: 1, defaultId: 0,
       });
@@ -66,6 +70,7 @@ function createWindow() {
 app.whenReady().then(() => {
   // A hosted Windows renderer never needs access to the local site.
   if (app.isPackaged && process.platform === 'win32') {
+    app.setAppUserModelId('com.stmcnc.iotdashboard');
     createWindow();
     return;
   }

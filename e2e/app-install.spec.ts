@@ -4,8 +4,8 @@ import { expect, test, localFixtureOrigin } from './fixtures/auth';
 const windows = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/143.0.0.0 Safari/537.36';
 const desktop = 'Get the desktop app';
 const manifest = {
-  file: 'MEXA-Dashboard-1.0.0-x64-Setup.exe', channel: 'test',
-  version: '1.0.0', bytes: 12, sha256: 'a'.repeat(64),
+  file: 'STM MEXA Setup 1.0.1 x64.exe', channel: 'test',
+  version: '1.0.1', bytes: 12, sha256: 'a'.repeat(64),
 };
 
 async function isolate(page: Page, ua = windows, valid = true) {
@@ -20,7 +20,7 @@ async function isolate(page: Page, ua = windows, valid = true) {
     if (url.origin !== origin) return r.abort();
     if (url.pathname.startsWith('/downloads/')) {
       const verb = r.request().method();
-      requests.push(verb + ' ' + url.pathname);
+      requests.push(verb + ' ' + decodeURIComponent(url.pathname));
       if (url.pathname.endsWith('windows.json')) return r.fulfill({ json: manifest });
       if (verb === 'HEAD') return r.fulfill({
         headers: { 'Content-Length':'12', 'Content-Type': valid ? 'application/octet-stream' : 'text/html' }
@@ -36,6 +36,7 @@ test('web login by default, download only on demand, continue without losing inp
   const requests = await isolate(page);
   await page.goto('/login');
   const email = page.getByLabel('Email', { exact:true });
+  await expect(page).toHaveTitle('STM MEXA');
   await email.fill('test@example.com');
   expect(requests).toEqual([]);
   await expect(page.getByRole('dialog')).toHaveCount(0);
