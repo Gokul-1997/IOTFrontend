@@ -181,7 +181,7 @@ test.describe('Energy: read at a glance', () => {
   test('each tile is a figure, one short line and an (i); the list that repeated the chart is gone', async ({ authedPage: page }) => {
     await openEnergy(page, energy());
     const tile = (name: RegExp) => page.locator('.mexa-kpi').filter({ hasText: name });
-    await expect(tile(/Total Energy\s*Cost/).locator('.mexa-kpi-value')).toHaveText('₹13,672');
+    await expect(tile(/Total Energy\s*Cost/).locator('.mexa-kpi-value')).toHaveText('₹13,672.17');
     await expect(tile(/Total Energy\s*Cost/)).toContainText('₹10.95 per Unit');
     await expect(tile(/Energy\s*per Part/)).toContainText('12,560 parts');
     await expect(tile(/Average\s*Voltage/)).toContainText('Not reported');
